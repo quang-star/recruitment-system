@@ -14,6 +14,22 @@ from app.extraction.evidence import attach_source_evidence, skill_locations
 PARSER_VERSION = "rules-v0.4.2"
 _EVIDENCE_NAMESPACE = UUID("6d3d1b4f-1d29-4eaa-8a8f-bcc2a66f7ce4")
 _PREFERRED_MARKERS = ("nice to have", "preferred", "ưu tiên", "lợi thế", "điểm cộng")
+_REQUIRED_MARKERS = (
+    "required",
+    "requirements",
+    "must have",
+    "bắt buộc",
+    "yêu cầu chính",
+    "yêu cầu công việc",
+    "yêu cầu ứng viên",
+    "qualifications",
+)
+_YEARS_RE = re.compile(r"(\d+)\s*(?:\+\s*)?(?:năm|years?)\b", re.I)
+_COMPANY_HISTORY_RE = re.compile(
+    r"\b(?:founded|established|in business|history|thành lập|phát triển|hình thành)\b",
+    re.I,
+)
+_EXP_CONTEXT_RE = re.compile(r"\b(?:experience|kinh nghiệm|exp)\b", re.I)
 _HTML_TAG_RE = re.compile(r"</?(?:p|div|br|ul|ol|li|h[1-6]|strong|b|em|i|span|a)\b[^>]*>", re.I)
 _BLOCK_BREAK_RE = re.compile(r"</?(?:p|div|ul|ol|li|h[1-6]|br\s*/?)[^>]*>", re.I)
 
@@ -85,7 +101,7 @@ def parse_jd(job_version_id: str, source_hash: str, title: str,
         "requirements": {
             "requiredSkills": required_skills,
             "preferredSkills": preferred_skills,
-            "minimumRelevantExperienceMonths": _minimum_months(combined, ""),
+            "minimumRelevantExperienceMonths": _minimum_experience_months(requirements_text, description),
             "education": education,
             "languages": languages,
         },
@@ -107,39 +123,70 @@ def _skills(job_version_id: str, title: str, description: str,
     required: list[dict[str, object]] = []
     preferred: list[dict[str, object]] = []
     seen: set[str] = set()
-    preferred_mode = False
-    lines = [title, description, *requirements_text.splitlines()]
-    for line_number, line in enumerate(lines, start=1):
-        lowered = line.casefold().strip()
-        if not lowered:
-            continue
-        if any(marker in lowered for marker in _PREFERRED_MARKERS):
-            preferred_mode = True
-        if any(marker in lowered for marker in ("required", "must have", "bắt buộc", "yêu cầu chính")):
-            preferred_mode = False
-        for skill in extract_known_skills(line):
-            if skill.stable_id in seen:
+    sections = (
+        [title, *description.splitlines()],
+        requirements_text.splitlines(),
+    )
+    line_number = 0
+    for section_lines in sections:
+        preferred_mode = False
+        for line in section_lines:
+            line_number += 1
+            lowered = line.casefold().strip()
+            if not lowered:
                 continue
-            seen.add(skill.stable_id)
-            item: dict[str, object] = {
-                "raw": skill.raw,
-                "canonicalSkillId": skill.stable_id,
-                "normalizationStatus": "KNOWN",
-                "criticality": "NORMAL" if preferred_mode else "CRITICAL",
-                "minimumMonths": _minimum_months(requirements_text, skill.raw),
-                "evidenceIds": [str(uuid5(
-                    _EVIDENCE_NAMESPACE,
-                    f"{job_version_id}:skill:{skill.stable_id}:line:{line_number}",
-                ))],
-                "confidence": 0.94,
-                "confirmedByRecruiter": False,
-            }
-            (preferred if preferred_mode else required).append(item)
+            if any(marker in lowered for marker in _PREFERRED_MARKERS):
+                preferred_mode = True
+            if any(marker in lowered for marker in _REQUIRED_MARKERS):
+                preferred_mode = False
+            for skill in extract_known_skills(line):
+                if skill.stable_id in seen:
+                    continue
+                seen.add(skill.stable_id)
+                item: dict[str, object] = {
+                    "raw": skill.raw,
+                    "canonicalSkillId": skill.stable_id,
+                    "normalizationStatus": "KNOWN",
+                    "criticality": "NORMAL" if preferred_mode else "CRITICAL",
+                    "minimumMonths": _minimum_months(requirements_text, skill.raw),
+                    "evidenceIds": [str(uuid5(
+                        _EVIDENCE_NAMESPACE,
+                        f"{job_version_id}:skill:{skill.stable_id}:line:{line_number}",
+                    ))],
+                    "confidence": 0.94,
+                    "confirmedByRecruiter": False,
+                }
+                (preferred if preferred_mode else required).append(item)
     return required, preferred
 
 
 def _sentences(value: str) -> list[str]:
     return [part.strip(" -•\t") for part in re.split(r"[\n!?;]+|(?<!\d)\.|\.(?!\d)", value) if part.strip(" -•\t")]
+
+
+def _minimum_experience_months(requirements_text: str, description: str) -> int | None:
+    req_lines = [line.strip() for line in requirements_text.splitlines() if line.strip()]
+    for line in req_lines:
+        if _COMPANY_HISTORY_RE.search(line) and not _EXP_CONTEXT_RE.search(line):
+            continue
+        if _EXP_CONTEXT_RE.search(line):
+            match = _YEARS_RE.search(line)
+            if match:
+                return int(match.group(1)) * 12
+    for line in req_lines:
+        if _COMPANY_HISTORY_RE.search(line):
+            continue
+        match = _YEARS_RE.search(line)
+        if match:
+            return int(match.group(1)) * 12
+    for line in description.splitlines():
+        cleaned = line.strip()
+        if not cleaned or _COMPANY_HISTORY_RE.search(cleaned) or not _EXP_CONTEXT_RE.search(cleaned):
+            continue
+        match = _YEARS_RE.search(cleaned)
+        if match:
+            return int(match.group(1)) * 12
+    return None
 
 
 def _minimum_months(value: str, alias: str) -> int | None:
@@ -148,7 +195,7 @@ def _minimum_months(value: str, alias: str) -> int | None:
         if not match:
             match = re.search(rf"{re.escape(alias)}[^\n,;.]{{0,80}}(\d+)\s*(?:năm|years?)\b", value.casefold())
     else:
-        match = re.search(r"(\d+)\s*(?:\+\s*)?(?:năm|years?)\b", value.casefold())
+        match = _YEARS_RE.search(value.casefold())
     return int(match.group(1)) * 12 if match else None
 
 

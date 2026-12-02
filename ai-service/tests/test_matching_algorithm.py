@@ -384,3 +384,154 @@ def test_confidence_and_component_claims_reflect_evidence_and_limitations() -> N
     assert set(claims_by_comp) == {"PREFERRED_SKILLS", "EXPERIENCE", "TITLE_SENIORITY", "RESPONSIBILITY_SIMILARITY"}
     assert claims_by_comp["EXPERIENCE"]["cvLocations"] == [{"id": "ev3", "page": 1, "start": 10, "end": 40}]
     assert claims_by_comp["RESPONSIBILITY_SIMILARITY"]["limitationCode"] == "LEXICAL_NGRAM_SIMILARITY_ONLY"
+
+
+def test_unverified_user_asserted_critical_skill_does_not_bypass_penalty() -> None:
+    res = compute_match(
+        {
+            "skills": [
+                {"canonicalSkillId": JAVA, "normalizationStatus": "KNOWN", "provenance": "USER_ASSERTED", "evidenceIds": []},
+            ],
+            "experiences": [],
+            "summary": {"totalExperienceMonths": 0},
+        },
+        {
+            "title": {"canonicalFamily": "OTHER"},
+            "requirements": {
+                "requiredSkills": [{"canonicalSkillId": JAVA, "raw": "Java", "criticality": "CRITICAL", "confirmedByRecruiter": True}],
+                "preferredSkills": [], "minimumRelevantExperienceMonths": None, "education": [], "languages": [],
+            },
+            "responsibilities": [],
+        },
+    )
+    assert res.penalty == 15.0
+    assert "CRITICAL_REQUIREMENT_PENALTY" in res.quality_flags
+
+
+def test_missing_required_language_is_unmet_not_unverified() -> None:
+    result = _metadata_result(
+        cv_languages=[],
+        jd_languages=[{"raw": "English IELTS 6.5", "normalizedValue": "en"}],
+    )
+    component = _metadata_component(result)
+    assert component["score"] == 0.0
+    assert component["details"]["languages"]["unverifiedRequirements"] == 0
+    assert "LANGUAGE_PROFICIENCY_UNVERIFIED" not in result.quality_flags
+
+
+def test_short_field_of_study_does_not_falsely_match_unrelated_requirements() -> None:
+    for short_field in ("it", "a"):
+        result = _metadata_result(
+            cv_education=[{"degreeLevel": "BACHELOR", "fieldOfStudy": short_field}],
+            jd_education=[{"raw": "Information Technology", "normalizedValue": "information technology"},
+                          {"raw": "Data Science", "normalizedValue": "data science"}],
+        )
+        assert _metadata_component(result)["score"] == 0.0
+
+
+def test_related_skill_awards_partial_credit_and_half_critical_penalty() -> None:
+    # Seed taxonomy: "2" (Spring Boot) -> RELATED "1" (Java)
+    cv = {
+        "skills": [
+            {"canonicalSkillId": "2", "raw": "Spring Boot", "normalizationStatus": "KNOWN",
+             "provenance": "EXTRACTED", "evidenceIds": ["ev-sb"]},
+        ],
+        "evidence": [{"id": "ev-sb", "page": 1, "start": 10, "end": 21}],
+        "experiences": [],
+    }
+    jd = {
+        "title": {"canonicalFamily": "OTHER"},
+        "requirements": {
+            "requiredSkills": [
+                {"canonicalSkillId": "1", "raw": "Java", "criticality": "CRITICAL", "confirmedByRecruiter": True},
+            ],
+            "preferredSkills": [],
+            "minimumRelevantExperienceMonths": None,
+            "education": [],
+            "languages": [],
+        },
+        "responsibilities": [],
+    }
+
+    res = compute_match(cv, jd)
+    req_comp = next(c for c in res.components if c["name"] == "REQUIRED_SKILLS")
+    assert req_comp["score"] == 0.5
+    assert req_comp["details"]["relatedMatched"] == 1
+    assert res.penalty == 7.5
+    assert "RELATED_SKILL_INFERRED" in res.quality_flags
+    claim = next(c for c in res.claims if c["component"] == "REQUIRED_SKILLS")
+    assert claim["type"] == "UNCERTAIN"
+    assert claim["limitationCode"] == "RELATED_SKILL_MATCH"
+    assert claim["relatedSkills"] == ["Spring Boot"]
+    assert claim["cvLocations"] == [{"id": "ev-sb", "page": 1, "start": 10, "end": 21}]
+
+
+def test_related_skill_directionality_does_not_infer_framework_from_language() -> None:
+    # Having "1" (Java) does not imply "2" (Spring Boot)
+    cv = {
+        "skills": [
+            {"canonicalSkillId": "1", "raw": "Java", "normalizationStatus": "KNOWN",
+             "provenance": "EXTRACTED", "evidenceIds": ["ev-java"]},
+        ],
+        "experiences": [],
+    }
+    jd = {
+        "title": {"canonicalFamily": "OTHER"},
+        "requirements": {
+            "requiredSkills": [
+                {"canonicalSkillId": "2", "raw": "Spring Boot", "criticality": "CRITICAL", "confirmedByRecruiter": True},
+            ],
+            "preferredSkills": [],
+            "minimumRelevantExperienceMonths": None,
+            "education": [],
+            "languages": [],
+        },
+        "responsibilities": [],
+    }
+
+    res = compute_match(cv, jd)
+    req_comp = next(c for c in res.components if c["name"] == "REQUIRED_SKILLS")
+    assert req_comp["score"] == 0.0
+    assert res.penalty == 15.0
+    claim = next(c for c in res.claims if c["component"] == "REQUIRED_SKILLS")
+    assert claim["type"] == "MISSING"
+    assert claim["limitationCode"] == "NOT_FOUND_IN_CV"
+
+
+def test_fullstack_role_compatibility_across_backend_and_frontend() -> None:
+    cv_fullstack = {"experiences": [
+        {"titleRaw": "Fullstack Developer", "startMonth": "2024-01", "endMonth": "2025-12"}
+    ]}
+    for target_family in ("BACKEND", "FRONTEND"):
+        res = compute_match(
+            cv_fullstack,
+            {"title": {"canonicalFamily": target_family}, "requirements": {
+                "requiredSkills": [], "preferredSkills": [],
+                "minimumRelevantExperienceMonths": 24, "education": [], "languages": [],
+            }, "responsibilities": []},
+            as_of_month="2026-01",
+        )
+        by_name = {c["name"]: c for c in res.components}
+        assert by_name["TITLE_SENIORITY"]["score"] == 0.8
+        assert by_name["EXPERIENCE"]["details"]["actualMonths"] == 24
+        assert by_name["EXPERIENCE"]["score"] == 1.0
+
+    cv_backend = {"experiences": [{"titleRaw": "Backend Developer", "startMonth": "2024-01", "endMonth": "2025-12"}]}
+    res_to_fullstack = compute_match(
+        cv_backend,
+        {"title": {"canonicalFamily": "FULLSTACK"}, "requirements": {
+            "requiredSkills": [], "preferredSkills": [],
+            "minimumRelevantExperienceMonths": None, "education": [], "languages": [],
+        }, "responsibilities": []},
+    )
+    assert next(c for c in res_to_fullstack.components if c["name"] == "TITLE_SENIORITY")["score"] == 0.5
+
+    cv_frontend = {"experiences": [{"titleRaw": "Frontend Developer", "startMonth": "2024-01", "endMonth": "2025-12"}]}
+    res_cross = compute_match(
+        cv_frontend,
+        {"title": {"canonicalFamily": "BACKEND"}, "requirements": {
+            "requiredSkills": [], "preferredSkills": [],
+            "minimumRelevantExperienceMonths": None, "education": [], "languages": [],
+        }, "responsibilities": []},
+    )
+    assert next(c for c in res_cross.components if c["name"] == "TITLE_SENIORITY")["score"] == 0.0

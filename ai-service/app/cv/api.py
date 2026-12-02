@@ -200,8 +200,12 @@ def _validate_user_payload(cv_version_id: BusinessId, payload: dict[str, Any],
         raise ApiContractError(422, "PARSED_CV_SCHEMA_INVALID", "payload.summary must be an object")
     document["taxonomyVersion"] = taxonomy_version()
     prior_skills: dict[str, dict[str, Any]] = {}
-    # Source coordinates are parser-owned, including after candidate edits.
+    # Source coordinates and spelling warnings are parser-owned, including after candidate edits.
     payload["evidence"] = list((prior_payload or {}).get("evidence", []))
+    if prior_payload and "spellingWarnings" in prior_payload:
+        payload["spellingWarnings"] = list(prior_payload["spellingWarnings"])
+    else:
+        payload.pop("spellingWarnings", None)
     for prior in (prior_payload or {}).get("skills", []):
         if isinstance(prior, dict):
             prior_skills[_skill_key(prior)] = prior

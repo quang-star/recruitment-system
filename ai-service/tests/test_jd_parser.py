@@ -103,3 +103,33 @@ def test_negated_degree_requirement_is_not_scored_and_languages_are_not_dropped(
     )
     assert payload["requirements"]["education"] == []
     assert {item["normalizedValue"] for item in payload["requirements"]["languages"]} == {"en", "ja"}
+
+
+def test_preferred_words_in_description_do_not_bleed_into_requirements_text():
+    payload = parse_jd(
+        str(legacy_id('779494ac-c858-4570-a884-6e88423b8e2b')), "0" * 64,
+        "Backend Engineer",
+        "Môi trường năng động, ưu tiên ứng viên ham học hỏi.",
+        "Yêu cầu công việc:\n- Java\n- PostgreSQL",
+    )
+    assert {skill["raw"] for skill in payload["requirements"]["requiredSkills"]} == {"Java", "PostgreSQL"}
+    assert payload["requirements"]["preferredSkills"] == []
+
+
+def test_minimum_experience_ignores_company_history_phrases():
+    jd_id = str(legacy_id('779494ac-c858-4570-a884-6e88423b8e2b'))
+    with_req = parse_jd(
+        jd_id, "0" * 64,
+        "Backend Engineer",
+        "Founded 15 years ago with 10 năm phát triển hệ thống.",
+        "Yêu cầu 2 năm kinh nghiệm Java.",
+    )
+    assert with_req["requirements"]["minimumRelevantExperienceMonths"] == 24
+
+    history_only = parse_jd(
+        jd_id, "0" * 64,
+        "Backend Engineer",
+        "Founded 15 years ago with 10 năm phát triển hệ thống.",
+        "Thành thạo Java và PostgreSQL.",
+    )
+    assert history_only["requirements"]["minimumRelevantExperienceMonths"] is None

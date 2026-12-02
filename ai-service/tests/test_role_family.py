@@ -34,6 +34,12 @@ def test_role_family_classifies_common_title_spellings(title, family):
 @pytest.mark.parametrize("title", [
     "Back-end Developer", "Full-stack Developer", "Machine Learning Engineer",
     "Quality Assurance Engineer", "Database Administrator", "Mobile Developer",
+    "Senior QA Engineer", "Android Developer", "Flutter Developer",
+    "Security Engineer", "Site Reliability Engineer", "AI Engineer",
 ])
 def test_cv_and_jd_use_the_same_role_family(title):
     assert _family(title) == _role_family({"titleRaw": title})
+
+
+def test_role_family_falls_back_to_title_raw_when_canonical_is_other():
+    assert _role_family({"titleRaw": "Senior QA Engineer", "titleCanonical": "SOFTWARE_ENGINEER"}) == "QA"

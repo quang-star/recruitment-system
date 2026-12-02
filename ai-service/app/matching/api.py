@@ -9,10 +9,12 @@ from sqlalchemy.orm import Session
 from app.cv.repository import ParsedCvRevisionRepository
 from app.jd.repository import ParsedJdRevisionRepository
 from app.matching.algorithm import ALGORITHM_VERSION, compute_match
+from app.matching.shadow import supported_job
 from app.shared.api import ApiContractError
 from app.shared.database import get_session
 from app.shared.security import AuthenticatedPrincipal, require_access_token
-from app.taxonomy.normalizer import taxonomy_version
+from app.taxonomy.catalog import SkillCatalogRecord, snapshot
+from app.taxonomy.normalizer import taxonomy_version, use_taxonomy
 
 router = APIRouter(
     prefix="/api/v2/matching-requests",
@@ -58,6 +60,8 @@ def preview_match(
     principal: AuthenticatedPrincipal = Depends(require_access_token),
     session: Session = Depends(get_session),
 ) -> MatchPreviewResponse:
+    if "CANDIDATE" not in principal.roles:
+        raise ApiContractError(403, "FORBIDDEN", "Candidate role is required")
     cv_repo = ParsedCvRevisionRepository(session)
     if cv_repo.find_owned(request.cvVersionId, principal.subject) is None:
         raise ApiContractError(404, "CV_NOT_FOUND", "Parsed CV was not found for this user")
@@ -70,9 +74,19 @@ def preview_match(
     jd_revision = jd_repo.find_confirmed(request.jobVersionId)
     if jd_revision is None:
         raise ApiContractError(404, "JD_NOT_FOUND", "Confirmed JD was not found for this position")
+    if not supported_job(session, request.jobVersionId):
+        raise ApiContractError(409, "JOB_MATCHING_UNSUPPORTED", "AI matching is only supported for IT jobs")
 
     as_of_month = datetime.now(UTC).strftime("%Y-%m")
-    computed = compute_match(cv_revision.payload, jd_revision.payload, as_of_month=as_of_month)
+    if session.get(SkillCatalogRecord, 1) is not None:
+        with use_taxonomy(snapshot(session)):
+            computed = compute_match(cv_revision.payload, jd_revision.payload, as_of_month=as_of_month)
+            resolved_taxonomy_version = taxonomy_version()
+    else:
+        computed = compute_match(cv_revision.payload, jd_revision.payload, as_of_month=as_of_month)
+        resolved_taxonomy_version = str(
+            jd_revision.payload.get("document", {}).get("taxonomyVersion") or taxonomy_version()
+        )
 
     skills_by_type: dict[str, list[str]] = {"SUPPORTED": [], "MISSING": [], "UNCERTAIN": []}
     total_required = 0
@@ -114,10 +128,21 @@ def preview_match(
     # A high score from weak signals must not read as a confident recommendation.
     if "NO_REQUIRED_SKILLS" in computed.quality_flags:
         headline = "Tin tuyển dụng chưa nêu kỹ năng bắt buộc, kết quả chỉ mang tính tham khảo."
+        advice = "Tin tuyển dụng chưa xác định rõ kỹ năng bắt buộc. Hãy đọc kỹ mô tả công việc trước khi quyết định ứng tuyển."
     elif "CV_SKILLS_UNAVAILABLE" in computed.quality_flags:
         headline = "CV chưa có kỹ năng được xác minh, kết quả chỉ mang tính tham khảo."
+        advice = "CV chưa có kỹ năng được xác minh. Hãy kiểm tra và bổ sung bằng chứng kỹ năng trong CV để đánh giá chính xác hơn."
     if skills_by_type["UNCERTAIN"]:
-        advice += " Một số kỹ năng bạn tự khai chưa có minh chứng trong CV; hãy bổ sung dự án hoặc kinh nghiệm cụ thể để được tính điểm."
+        uncertain_claims = [
+            claim for claim in computed.claims
+            if claim.get("component", "REQUIRED_SKILLS") == "REQUIRED_SKILLS" and claim.get("type") == "UNCERTAIN"
+        ]
+        has_user_asserted = any(claim.get("limitationCode") == "USER_ASSERTED_NO_EVIDENCE" for claim in uncertain_claims)
+        has_related = any(claim.get("limitationCode") == "RELATED_SKILL_MATCH" for claim in uncertain_claims)
+        if has_user_asserted or not has_related:
+            advice += " Một số kỹ năng bạn tự khai chưa có minh chứng trong CV; hãy bổ sung dự án hoặc kinh nghiệm cụ thể để được tính điểm."
+        if has_related:
+            advice += " Một số kỹ năng được ghi nhận bán phần từ công nghệ liên quan trong CV; hãy nêu rõ kỹ năng yêu cầu nếu bạn đã có kinh nghiệm trực tiếp."
 
     summary = MatchPreviewSummary(
         matchLevel=match_level,
@@ -147,7 +172,7 @@ def preview_match(
             },
         },
         algorithmVersion=ALGORITHM_VERSION,
-        taxonomyVersion=taxonomy_version(),
+        taxonomyVersion=resolved_taxonomy_version,
         cvVersionId=request.cvVersionId,
         jobVersionId=request.jobVersionId,
         summary=summary,

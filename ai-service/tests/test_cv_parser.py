@@ -346,3 +346,19 @@ def test_skill_location_points_to_actual_page_and_text_span():
     locations = skill_locations(text, [{"raw": "Java", "evidenceIds": ["test-evidence"]}], pages)
     assert locations[0]["page"] == 3
     assert text[locations[0]["start"]:locations[0]["end"]] == "Java"
+
+
+@pytest.mark.parametrize("raw_title,expected_canonical", [
+    ("Senior QA Engineer", "QA_ENGINEER"),
+    ("Android Developer", "MOBILE_DEVELOPER"),
+    ("Flutter Developer", "MOBILE_DEVELOPER"),
+    ("Security Engineer", "SECURITY_ENGINEER"),
+    ("Site Reliability Engineer", "DEVOPS_ENGINEER"),
+    ("AI Engineer", "AI_ENGINEER"),
+])
+def test_cv_parser_assigns_specific_it_canonical_titles(raw_title: str, expected_canonical: str) -> None:
+    from app.cv.parser import _title
+
+    parsed_raw, parsed_canonical = _title(raw_title)
+    assert parsed_raw == raw_title
+    assert parsed_canonical == expected_canonical

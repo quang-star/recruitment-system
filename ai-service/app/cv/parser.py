@@ -9,6 +9,7 @@ from uuid import UUID, uuid5
 from pypdf import PdfReader
 
 from app.cv.ocr import OcrProcessingError, OcrUnavailableError, extract_pdf_text
+from app.cv.spelling import detect_spelling_warnings
 from app.taxonomy.normalizer import extract_known_skills, normalize_skill, taxonomy_version
 from app.extraction.evidence import attach_source_evidence, skill_locations
 from app.extraction.skill_proposals import propose_skill, skill_name_key
@@ -25,9 +26,26 @@ _TITLE_MARKERS: tuple[tuple[str, str], ...] = (
     ("full-stack", "FULLSTACK_DEVELOPER"),
     ("full stack", "FULLSTACK_DEVELOPER"),
     ("devops", "DEVOPS_ENGINEER"),
+    ("sre", "DEVOPS_ENGINEER"),
+    ("site reliability", "DEVOPS_ENGINEER"),
     ("data engineer", "DATA_ENGINEER"),
     ("data scientist", "DATA_SCIENTIST"),
     ("machine learning", "MACHINE_LEARNING_ENGINEER"),
+    ("ml engineer", "MACHINE_LEARNING_ENGINEER"),
+    ("deep learning", "AI_ENGINEER"),
+    ("ai engineer", "AI_ENGINEER"),
+    ("qa", "QA_ENGINEER"),
+    ("quality assurance", "QA_ENGINEER"),
+    ("mobile", "MOBILE_DEVELOPER"),
+    ("android", "MOBILE_DEVELOPER"),
+    ("ios", "MOBILE_DEVELOPER"),
+    ("flutter", "MOBILE_DEVELOPER"),
+    ("react native", "MOBILE_DEVELOPER"),
+    ("security", "SECURITY_ENGINEER"),
+    ("cybersecurity", "SECURITY_ENGINEER"),
+    ("pentester", "SECURITY_ENGINEER"),
+    ("pentest", "SECURITY_ENGINEER"),
+    ("bảo mật", "SECURITY_ENGINEER"),
     ("software engineer", "SOFTWARE_ENGINEER"),
     ("software developer", "SOFTWARE_DEVELOPER"),
     ("developer", "SOFTWARE_DEVELOPER"),
@@ -155,6 +173,9 @@ def parse_pdf(cv_version_id: str, source_hash: str, content: bytes, *,
         quality_flags.append("PARTIAL_SOURCE_EVIDENCE")
     if text and not quality_flags:
         quality_flags.append("RULE_BASED_EXTRACTION")
+    spelling_warnings = detect_spelling_warnings(
+        text, source_pages, is_ocr=(extraction_method == "OCR"),
+    )
     payload: dict[str, Any] = {
         "$schema": "https://smart-recruitment.local/contracts/schemas/parsed-cv-v2.schema.json",
         "schemaVersion": "parsed-cv/2.0",
@@ -180,6 +201,7 @@ def parse_pdf(cv_version_id: str, source_hash: str, content: bytes, *,
             ),
             "qualityFlags": quality_flags,
         },
+        "spellingWarnings": spelling_warnings,
     }
     return enricher("cv", text, payload) if enricher is not None else payload
 

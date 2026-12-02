@@ -11,6 +11,7 @@ import re
 from typing import Any
 
 from app.extraction.skill_proposals import skill_name_key
+from app.taxonomy.normalizer import canonical_skill_name, related_skill_targets
 from app.taxonomy.roles import SENIORITY_ORDER, role_family, role_level
 
 
@@ -18,6 +19,7 @@ ALGORITHM_VERSION = "baseline-v7"
 PENALTY_VERSION = "penalty-v1"
 
 _MAX_CRITICAL_PENALTY = 15.0
+_RELATED_SKILL_CREDIT = 0.5
 _STOPWORDS = frozenset({
     "and", "for", "with", "from", "that", "this", "into", "using", "build", "work",
     "have", "will", "able", "team", "các", "của", "cho", "với", "trên", "trong",
@@ -98,32 +100,48 @@ def compute_match(cv_payload: dict[str, Any], jd_payload: dict[str, Any], *,
     preferred = set(preferred_items)
     required_hits = required & cv_skills
     preferred_hits = preferred & cv_skills
+    related_required = _related_matches(required - unverified_cv_skills, cv_skills)
+    related_preferred = _related_matches(preferred - unverified_cv_skills, cv_skills)
     components: list[dict[str, Any]] = []
     claims: list[dict[str, Any]] = []
 
-    required_score = _ratio(required_hits, required)
+    required_score = (len(required_hits) + _RELATED_SKILL_CREDIT * len(related_required)) / len(required) if required else 0.0
     components.append(_component("REQUIRED_SKILLS", 45 if required else 0, required_score,
                                  {"matched": len(required_hits), "required": len(required),
+                                  "relatedMatched": len(related_required),
                                   "unverifiedAssertions": len(required & unverified_cv_skills),
                                   "jobScoped": len(required & job_items.keys())}))
     for skill_id in sorted(required):
         jd_item = required_items[skill_id]
+        related_sources: list[str] = []
         if skill_id in cv_skills:
             claim_type = "SUPPORTED"
+            cv_ev_ids = sorted(set(cv_items.get(skill_id, {}).get("evidenceIds", [])))
+        elif skill_id in related_required:
+            claim_type = "UNCERTAIN"
+            related_sources = related_required[skill_id]
+            cv_ev_ids = sorted({
+                str(eid)
+                for cid in related_sources
+                for eid in (cv_items.get(cid, {}).get("evidenceIds") or [])
+                if eid
+            })
         elif skill_id in unverified_cv_skills:
             claim_type = "UNCERTAIN"
+            cv_ev_ids = sorted(set(cv_items.get(skill_id, {}).get("evidenceIds", [])))
         else:
             claim_type = "MISSING"
-        cv_ev_ids = sorted(set(cv_items.get(skill_id, {}).get("evidenceIds", [])))
+            cv_ev_ids = sorted(set(cv_items.get(skill_id, {}).get("evidenceIds", [])))
         cv_locs = _locations(cv_payload.get("evidence"), cv_ev_ids)
         jd_ev_ids = sorted(set(jd_item.get("evidenceIds", [])))
         jd_locs = _locations(jd_payload.get("evidence"), jd_ev_ids)
         limitation = (
             "NOT_FOUND_IN_CV" if claim_type == "MISSING"
+            else "RELATED_SKILL_MATCH" if related_sources
             else "USER_ASSERTED_NO_EVIDENCE" if claim_type == "UNCERTAIN"
             else (None if cv_locs else "CV_OFFSET_UNAVAILABLE")
         )
-        claims.append({
+        claim: dict[str, Any] = {
             "type": claim_type,
             "component": "REQUIRED_SKILLS",
             "subject": "JOB_REQUIRED_SKILL" if skill_id in job_items else "REQUIRED_SKILL",
@@ -135,11 +153,18 @@ def compute_match(cv_payload: dict[str, Any], jd_payload: dict[str, Any], *,
             "cvLocations": cv_locs,
             "jdLocations": jd_locs,
             "limitationCode": limitation,
-        })
+        }
+        if related_sources:
+            claim["relatedSkills"] = [
+                canonical_skill_name(cid) or str(cv_items.get(cid, {}).get("raw") or cid)
+                for cid in related_sources
+            ]
+        claims.append(claim)
 
-    preferred_score = _ratio(preferred_hits, preferred)
+    preferred_score = (len(preferred_hits) + _RELATED_SKILL_CREDIT * len(related_preferred)) / len(preferred) if preferred else 0.0
     components.append(_component("PREFERRED_SKILLS", 15 if preferred else 0, preferred_score,
                                  {"matched": len(preferred_hits), "preferred": len(preferred),
+                                  "relatedMatched": len(related_preferred),
                                   "jobScoped": len(preferred & job_items.keys())}))
     cv_experiences = list(cv_payload.get("experiences") or [])
     required_months = jd_payload.get("requirements", {}).get("minimumRelevantExperienceMonths")
@@ -197,10 +222,12 @@ def compute_match(cv_payload: dict[str, Any], jd_payload: dict[str, Any], *,
 
     critical_required = [sid for sid, item in required_items.items()
                          if str(item.get("criticality") or "CRITICAL").upper() == "CRITICAL"]
-    missing_critical = [sid for sid in critical_required
-                        if sid not in cv_skills and sid not in unverified_cv_skills]
-    penalty = (round(min(_MAX_CRITICAL_PENALTY, _MAX_CRITICAL_PENALTY * len(missing_critical) / len(critical_required)), 2)
-               if applicable and critical_required and missing_critical else 0.0)
+    missing_critical_weight = sum(
+        0.0 if sid in cv_skills else (0.5 if sid in related_required else 1.0)
+        for sid in critical_required
+    )
+    penalty = (round(min(_MAX_CRITICAL_PENALTY, _MAX_CRITICAL_PENALTY * missing_critical_weight / len(critical_required)), 2)
+               if applicable and critical_required and missing_critical_weight > 0 else 0.0)
     final_score = round(max(0.0, min(100.0, base_score - penalty)), 2) if applicable else 0.0
 
     unresolved = [item for field in ("requiredSkills", "preferredSkills")
@@ -210,6 +237,8 @@ def compute_match(cv_payload: dict[str, Any], jd_payload: dict[str, Any], *,
     flags: list[str] = []
     if job_items:
         flags.append("JOB_SCOPED_SKILLS")
+    if related_required or related_preferred:
+        flags.append("RELATED_SKILL_INFERRED")
     if unresolved:
         flags.append("UNCONFIRMED_JOB_SKILLS")
     if experience_applicable and experience_fact["undatedRelevantJobs"]:
@@ -260,6 +289,28 @@ def compute_match(cv_payload: dict[str, Any], jd_payload: dict[str, Any], *,
     )
 
 
+def _related_matches(targets: set[str], verified_cv_skills: set[str]) -> dict[str, list[str]]:
+    matches: dict[str, list[str]] = {}
+    sorted_cv = sorted(verified_cv_skills)
+    for req_id in sorted(targets - verified_cv_skills):
+        sources = [cv_sid for cv_sid in sorted_cv if req_id in related_skill_targets(cv_sid)]
+        if sources:
+            matches[req_id] = sources
+    return matches
+
+
+def _family_compatibility(cv_family: str, jd_family: str) -> float:
+    if jd_family == "OTHER" or cv_family == "OTHER":
+        return 0.0
+    if cv_family == jd_family:
+        return 1.0
+    if cv_family == "FULLSTACK" and jd_family in {"BACKEND", "FRONTEND"}:
+        return 0.8
+    if jd_family == "FULLSTACK" and cv_family in {"BACKEND", "FRONTEND"}:
+        return 0.5
+    return 0.0
+
+
 def _job_skill_id(item: dict[str, Any], job_version: str | None) -> str | None:
     raw = item.get("raw")
     if not item.get("confirmedByRecruiter") or not isinstance(raw, str) or not raw.strip():
@@ -296,7 +347,8 @@ def _collect_evidence_ids(items: Any) -> list[str]:
 
 
 def _role_family(item: dict[str, Any]) -> str:
-    return role_family(item.get("titleCanonical") or item.get("titleRaw"))
+    canonical = role_family(item.get("titleCanonical"))
+    return canonical if canonical != "OTHER" else role_family(item.get("titleRaw"))
 
 
 def _experience_level(item: dict[str, Any]) -> str | None:
@@ -312,8 +364,15 @@ def _title_seniority_fact(title: dict[str, Any], family: str, cv_experiences: li
     if jd_level not in SENIORITY_ORDER:
         jd_level = None
     applicable = (family != "OTHER") or (jd_level is not None)
-    matched_jobs = [item for item in cv_experiences if family != "OTHER" and _role_family(item) == family]
-    family_matched = bool(matched_jobs) if family != "OTHER" else False
+    if family != "OTHER":
+        compat = [(_family_compatibility(_role_family(item), family), item) for item in cv_experiences]
+        best_family_score = max((c for c, _ in compat), default=0.0)
+        matched_jobs = [item for c, item in compat if c > 0]
+        family_matched = best_family_score > 0
+    else:
+        best_family_score = 0.0
+        matched_jobs = []
+        family_matched = False
     pool = matched_jobs if family != "OTHER" else cv_experiences
     candidate_levels = [lvl for lvl in (_experience_level(item) for item in pool) if lvl]
     best_cv_level = (
@@ -337,9 +396,9 @@ def _title_seniority_fact(title: dict[str, Any], family: str, cv_experiences: li
         else:
             seniority_score = 0.0 if (family != "OTHER" and not family_matched) or not cv_experiences else 0.5
             seniority_unverified = bool(pool)
-        score = seniority_score if family == "OTHER" else (0.0 if not family_matched else round(0.6 + 0.4 * seniority_score, 4))
+        score = seniority_score if family == "OTHER" else (0.0 if not family_matched else round(0.6 * best_family_score + 0.4 * seniority_score, 4))
     else:
-        score = float(family_matched)
+        score = best_family_score
     return {
         "applicable": applicable,
         "score": score,
@@ -368,7 +427,7 @@ def _relevant_experience(jobs, family: str, required: set[str], as_of_month: str
     missing = 0
     relevant = 0
     for job in jobs:
-        if not ((family != "OTHER" and _role_family(job) == family)
+        if not ((family != "OTHER" and _family_compatibility(_role_family(job), family) >= 0.8)
                 or required.intersection(job.get("skillIds") or [])):
             continue
         relevant += 1
@@ -501,7 +560,7 @@ def _component_claims(
     if by_name.get("EXPERIENCE", {}).get("weight", 0) > 0:
         relevant_jobs = [
             job for job in cv_experiences
-            if (family != "OTHER" and _role_family(job) == family) or required.intersection(job.get("skillIds") or [])
+            if (family != "OTHER" and _family_compatibility(_role_family(job), family) >= 0.8) or required.intersection(job.get("skillIds") or [])
         ]
         exp_cv_ids = _collect_evidence_ids(relevant_jobs)
         req_months = by_name["EXPERIENCE"]["details"].get("requiredMonths")
@@ -513,7 +572,7 @@ def _component_claims(
         )
 
     if by_name.get("TITLE_SENIORITY", {}).get("weight", 0) > 0:
-        title_jobs = [job for job in cv_experiences if (family != "OTHER" and _role_family(job) == family) or family == "OTHER"]
+        title_jobs = [job for job in cv_experiences if (family != "OTHER" and _family_compatibility(_role_family(job), family) > 0) or family == "OTHER"]
         title_cv_ids = _collect_evidence_ids(title_jobs)
         title_jd_ids = sorted({str(eid) for eid in (jd_payload.get("title", {}).get("evidenceIds") or []) if eid})
         lvl_note = f" · cấp {title_fact['jdLevel']}" if title_fact.get("jdLevel") else ""
@@ -618,12 +677,14 @@ def _language_fact(requirements: list[dict[str, Any]], languages: list[dict[str,
 def _language_outcome(requirement: dict[str, Any], code: str, languages: list[dict[str, Any]]) -> str:
     minimum = _proficiency(_language_segment(str(requirement.get("raw", "")), code))
     candidates = [item for item in languages if _language_code(item.get("languageCode")) == code]
+    if not candidates:
+        return "UNMET"
     levels = [_proficiency(str(item.get("proficiency") or "")) for item in candidates]
-    if candidates and (minimum is None or any(
+    if minimum is None or any(
         level is not None and level[0] == minimum[0] and level[1] >= minimum[1] for level in levels
-    )):
+    ):
         return "SATISFIED"
-    if minimum is not None and not any(level and level[0] == minimum[0] for level in levels):
+    if not any(level and level[0] == minimum[0] for level in levels):
         return "UNVERIFIED"
     return "UNMET"
 
@@ -677,4 +738,4 @@ def _language_code(value: Any) -> str:
 
 
 def _values_match(required: str, actual: str) -> bool:
-    return required == actual or (len(required) >= 4 and (required in actual or actual in required))
+    return required == actual or (len(required) >= 4 and len(actual) >= 4 and (required in actual or actual in required))

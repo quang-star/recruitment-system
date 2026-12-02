@@ -23,7 +23,7 @@ from app.matching.repository import MatchingResultRepository, _input_unavailable
 from app.matching.semantic import compare_hybrid
 from app.matching.shadow import register_job_domain, supported_job, save_comparison, MatchingShadowResult
 from app.taxonomy.normalizer import use_taxonomy
-from app.taxonomy.catalog import snapshot as taxonomy_snapshot
+from app.taxonomy.catalog import SkillCatalogRecord, snapshot as taxonomy_snapshot
 from app.taxonomy.occurrences import record_cv_revision, record_jd_revision, require_live_jd
 from app.shared.config import get_settings
 from app.extraction.policy import get_extractor
@@ -46,6 +46,13 @@ async def _catalog_parse(factory, parser, *args, **kwargs):
 
 def _input_taxonomy(cv: dict, jd: dict) -> str:
     return jd.get("document", {}).get("taxonomyVersion", "1.0.0")
+
+
+def _compute_match_with_catalog(session, cv_payload: dict, jd_payload: dict, as_of_month: str):
+    if session.get(SkillCatalogRecord, 1) is not None:
+        with use_taxonomy(taxonomy_snapshot(session)):
+            return compute_match(cv_payload, jd_payload, as_of_month=as_of_month)
+    return compute_match(cv_payload, jd_payload, as_of_month=as_of_month)
 
 
 async def _save_shadow(session, result, settings):
@@ -531,7 +538,7 @@ async def _process_application(envelope: dict, factory,
                 )
             else:
                 as_of_month = datetime.now(UTC).strftime("%Y-%m")
-                computed = compute_match(cv_revision.payload, jd_revision.payload, as_of_month=as_of_month)
+                computed = _compute_match_with_catalog(session, cv_revision.payload, jd_revision.payload, as_of_month)
                 result = results.save(
                     application_id, cv_version_id, job_version_id,
                     computed.status, computed.final_score, computed.quality_flags,
@@ -573,7 +580,7 @@ async def _retry_waiting_matches(envelope: dict, factory,
             if cv_revision is None or jd_revision is None:
                 continue
             as_of_month = datetime.now(UTC).strftime("%Y-%m")
-            computed = compute_match(cv_revision.payload, jd_revision.payload, as_of_month=as_of_month)
+            computed = _compute_match_with_catalog(session, cv_revision.payload, jd_revision.payload, as_of_month)
             result = MatchingResultRepository(session).save(
                 prior.application_id, prior.cv_version_id, prior.job_version_id,
                 computed.status, computed.final_score, computed.quality_flags,
