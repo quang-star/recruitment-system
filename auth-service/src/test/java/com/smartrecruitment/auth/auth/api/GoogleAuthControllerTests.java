@@ -82,7 +82,9 @@ class GoogleAuthControllerTests {
                 .thenThrow(new GoogleSignInException(GoogleSignInException.Reason.LINK_REQUIRED));
         http.perform(post("/api/v2/auth/google/login").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"credential\":\"sensitive-provider-token\",\"nonce\":\"" + "n".repeat(64) + "\"}"))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GOOGLE_LINK_REQUIRED"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("GOOGLE_LINK_REQUIRED"))
+                .andExpect(jsonPath("$.message").value("Email này đã đăng ký tài khoản bằng mật khẩu. Vui lòng đăng nhập bằng email và mật khẩu hiện có."))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("sensitive-provider-token"))));
     }
 }
