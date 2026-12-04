@@ -135,6 +135,33 @@ class CategoryServiceTests {
         verify(repository).update(child, approved, "backend engineering", actor, "APPROVE", "Canonical parent active", correlation);
     }
 
+    @Test
+    void listPublicCategoriesAvoidsPerRowParentLookupsAndCachesMergedParents() {
+        Long activeParentId = com.smartrecruitment.core.support.TestIds.next();
+        Long activeChildId = com.smartrecruitment.core.support.TestIds.next();
+        Long mergedParentId = com.smartrecruitment.core.support.TestIds.next();
+        Long childAId = com.smartrecruitment.core.support.TestIds.next();
+        Long childBId = com.smartrecruitment.core.support.TestIds.next();
+
+        var activeParent = new CategoryEntry(activeParentId, CategoryKind.INDUSTRY, null, "IT", "ACTIVE", null, 0L);
+        var activeChild = new CategoryEntry(activeChildId, CategoryKind.SPECIALIZATION, activeParentId, "Backend", "ACTIVE", null, 0L);
+        var mergedParent = new CategoryEntry(mergedParentId, CategoryKind.INDUSTRY, null, "Old IT", "MERGED", activeParentId, 1L);
+        var childA = new CategoryEntry(childAId, CategoryKind.SPECIALIZATION, mergedParentId, "Frontend", "ACTIVE", null, 0L);
+        var childB = new CategoryEntry(childBId, CategoryKind.SPECIALIZATION, mergedParentId, "QA", "ACTIVE", null, 0L);
+
+        when(repository.list(false)).thenReturn(List.of(activeParent, activeChild, childA, childB));
+        when(repository.find(mergedParentId)).thenReturn(Optional.of(mergedParent));
+        when(repository.find(activeParentId)).thenReturn(Optional.of(activeParent));
+
+        var result = service.list(false);
+
+        assertThat(result).extracting(CategoryEntry::parentId)
+                .containsExactly(null, activeParentId, activeParentId, activeParentId);
+        verify(repository, never()).find(activeChildId);
+        verify(repository, times(1)).find(mergedParentId);
+        verify(repository, times(1)).find(activeParentId);
+    }
+
     private CategoryEntry entry(String status, long version) {
         return new CategoryEntry(com.smartrecruitment.core.support.TestIds.next(), CategoryKind.INDUSTRY, null, "Synthetic category", status, null, version);
     }

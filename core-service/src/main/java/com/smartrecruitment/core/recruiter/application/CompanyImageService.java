@@ -73,7 +73,7 @@ public class CompanyImageService {
     @Transactional(readOnly = true)
     public InputStream download(Long companyId, String kind, UUID id) {
         validateKind(kind);
-        Company company = companies.findById(companyId).orElseThrow(CompanyNotFoundException::new);
+        Company company = companies.findByIdForImage(companyId).orElseThrow(CompanyNotFoundException::new);
         String current = kind.equals("logo") ? company.logoUrl() : company.coverImageUrl();
         if (!url(companyId, kind, id).equals(current)) throw new CompanyNotFoundException();
         return storage.openDownload(bucket, key(companyId, kind, id));

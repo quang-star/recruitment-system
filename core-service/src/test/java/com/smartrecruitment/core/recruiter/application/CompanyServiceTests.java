@@ -62,6 +62,27 @@ class CompanyServiceTests {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void suspendedCompanyCannotChangeLegalIdentityFields() {
+        InMemoryCompanies repository = new InMemoryCompanies();
+        Long owner = com.smartrecruitment.core.support.TestIds.next();
+        Company suspended = new Company(com.smartrecruitment.core.support.TestIds.next(), "Acme Legal", "Acme", "acme",
+                null, null, "VN", "0101234567", null, null, null,
+                CompanyStatus.SUSPENDED, CompanyVerificationStatus.UNVERIFIED, owner, 0);
+        repository.insertWithOwner(suspended, owner);
+        CompanyService service = new CompanyService(repository);
+
+        assertThatThrownBy(() -> service.updateMine(owner, suspended.id(), "Fake Other Corp", "Acme", "acme",
+                null, null, "VN", "0101234567", null, null, null, 0L))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.updateMine(owner, suspended.id(), "Acme Legal", "Acme", "acme",
+                null, null, "US", "0101234567", null, null, null, 0L))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.updateMine(owner, suspended.id(), "Acme Legal", "Acme", "acme",
+                null, null, "VN", "9999999999", null, null, null, 0L))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     private static final class InMemoryCompanies implements CompanyRepository {
         private final List<Company> companies = new ArrayList<>();
         private final List<Long> ownerIds = new ArrayList<>();

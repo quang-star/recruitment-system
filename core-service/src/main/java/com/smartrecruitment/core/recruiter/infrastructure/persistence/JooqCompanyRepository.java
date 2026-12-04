@@ -94,6 +94,7 @@ public class JooqCompanyRepository implements CompanyRepository {
                 .from(COMPANIES)
                 .join(COMPANY_MEMBERS).on(COMPANY_MEMBERS.COMPANY_ID.eq(COMPANIES.ID))
                 .where(COMPANIES.ID.eq(companyId))
+                .and(COMPANIES.STATUS.ne(CompanyStatus.CLOSED.name()))
                 .and(COMPANY_MEMBERS.USER_ID.eq(userId))
                 .and(COMPANY_MEMBERS.STATUS.eq("ACTIVE")));
     }
@@ -104,6 +105,7 @@ public class JooqCompanyRepository implements CompanyRepository {
                 .from(COMPANIES)
                 .join(COMPANY_MEMBERS).on(COMPANY_MEMBERS.COMPANY_ID.eq(COMPANIES.ID))
                 .where(COMPANIES.ID.eq(companyId))
+                .and(COMPANIES.STATUS.in(CompanyStatus.PENDING.name(), CompanyStatus.ACTIVE.name()))
                 .and(COMPANY_MEMBERS.USER_ID.eq(userId))
                 .and(COMPANY_MEMBERS.STATUS.eq("ACTIVE"))
                 .and(COMPANY_MEMBERS.ROLE.in("OWNER", "COMPANY_ADMIN")));
@@ -167,6 +169,7 @@ public class JooqCompanyRepository implements CompanyRepository {
                 .from(COMPANIES)
                 .join(COMPANY_MEMBERS).on(COMPANY_MEMBERS.COMPANY_ID.eq(COMPANIES.ID))
                 .where(COMPANIES.ID.eq(companyId))
+                .and(COMPANIES.STATUS.in(CompanyStatus.PENDING.name(), CompanyStatus.ACTIVE.name()))
                 .and(COMPANY_MEMBERS.USER_ID.eq(userId))
                 .and(COMPANY_MEMBERS.STATUS.eq("ACTIVE"))
                 .and(COMPANY_MEMBERS.ROLE.in("OWNER", "COMPANY_ADMIN", "RECRUITER")));
@@ -209,6 +212,15 @@ public class JooqCompanyRepository implements CompanyRepository {
                 .from(COMPANIES)
                 .where(COMPANIES.ID.eq(companyId))
                 .and(COMPANIES.STATUS.eq(CompanyStatus.ACTIVE.name()))
+                .fetchOptional(record -> toDomain(record.into(COMPANIES)));
+    }
+
+    @Override
+    public Optional<Company> findByIdForImage(Long companyId) {
+        return dsl.select(COMPANIES.fields())
+                .from(COMPANIES)
+                .where(COMPANIES.ID.eq(companyId))
+                .and(COMPANIES.STATUS.ne(CompanyStatus.CLOSED.name()))
                 .fetchOptional(record -> toDomain(record.into(COMPANIES)));
     }
 

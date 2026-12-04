@@ -40,6 +40,7 @@ class RecruiterCvDownloadTests {
         mvc.perform(get("/api/v2/recruiter/applications/{id}/cv", application))
                 .andExpect(status().isOk()).andExpect(request().asyncNotStarted())
                 .andExpect(content().contentType("application/pdf"))
+                .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(header().longValue("Content-Length", bytes.length))
                 .andExpect(content().bytes(bytes));
         verify(service).download(owner, application);

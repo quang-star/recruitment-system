@@ -77,7 +77,7 @@ public class CompanyService {
         if (expectedVersion == null || expectedVersion != existing.version()) {
             throw new CompanyConflictException();
         }
-        if (existing.status() == CompanyStatus.ACTIVE) {
+        if (existing.status() == CompanyStatus.ACTIVE || existing.status() == CompanyStatus.SUSPENDED) {
             String nextLegal = legalName == null ? null : legalName.trim();
             String nextCountry = countryCode == null ? null : countryCode.trim().toUpperCase(Locale.ROOT);
             String nextReg = (registrationNumber == null || registrationNumber.isBlank()) ? null : registrationNumber.trim();

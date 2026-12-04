@@ -205,25 +205,20 @@ public class JooqJobRepository implements JobRepository {
 
     @Override
     public Optional<Job> findByIdForMember(Long jobId, Long userId) {
-        return baseQuery(userId).and(JOBS.ID.eq(jobId)).fetchOptional(record -> {
-            var jobRecord = record.into(JOBS);
-            return toDomain(jobRecord, activeVersion(jobRecord.getActiveVersionId()), record.get(COMPANIES.ID));
-        });
+        return baseQuery(userId).and(JOBS.ID.eq(jobId)).fetchOptional(record ->
+                toDomain(record.into(JOBS), record.into(JOB_VERSIONS), record.get(COMPANIES.ID)));
     }
 
     @Override
     public List<Job> findAllForMember(Long companyId, Long userId) {
         return baseQuery(userId).and(COMPANIES.ID.eq(companyId))
                 .orderBy(JOBS.UPDATED_AT.desc())
-                .fetch(record -> {
-                    var jobRecord = record.into(JOBS);
-                    return toDomain(jobRecord, activeVersion(jobRecord.getActiveVersionId()), companyId);
-                });
+                .fetch(record -> toDomain(record.into(JOBS), record.into(JOB_VERSIONS), companyId));
     }
 
     @Override
     public List<Job> findPublished() {
-        return dsl.select(JOBS.fields()).select(COMPANIES.ID)
+        return dsl.select(JOBS.fields()).select(JOB_VERSIONS.fields()).select(COMPANIES.ID)
                 .from(JOBS).join(COMPANIES).on(COMPANIES.ID.eq(JOBS.COMPANY_ID))
                 .join(JOB_VERSIONS).on(JOB_VERSIONS.ID.eq(JOBS.ACTIVE_VERSION_ID))
                 .where(JOBS.STATUS.eq(JobStatus.PUBLISHED.name()))
@@ -231,10 +226,7 @@ public class JooqJobRepository implements JobRepository {
                 .and(JOB_VERSIONS.APPLICATION_DEADLINE.isNull()
                         .or(JOB_VERSIONS.APPLICATION_DEADLINE.gt(OffsetDateTime.now(ZoneOffset.UTC))))
                 .orderBy(JOBS.PUBLISHED_AT.desc())
-                .fetch(record -> {
-                    var jobRecord = record.into(JOBS);
-                    return toDomain(jobRecord, activeVersion(jobRecord.getActiveVersionId()), record.get(COMPANIES.ID));
-                });
+                .fetch(record -> toDomain(record.into(JOBS), record.into(JOB_VERSIONS), record.get(COMPANIES.ID)));
     }
 
     @Override
@@ -355,10 +347,12 @@ public class JooqJobRepository implements JobRepository {
     }
 
     private org.jooq.SelectConditionStep<org.jooq.Record> baseQuery(Long userId) {
-        return dsl.select(JOBS.fields()).select(COMPANIES.ID)
+        return dsl.select(JOBS.fields()).select(JOB_VERSIONS.fields()).select(COMPANIES.ID)
                 .from(JOBS).join(COMPANIES).on(COMPANIES.ID.eq(JOBS.COMPANY_ID))
+                .join(JOB_VERSIONS).on(JOB_VERSIONS.ID.eq(JOBS.ACTIVE_VERSION_ID))
                 .join(COMPANY_MEMBERS).on(COMPANY_MEMBERS.COMPANY_ID.eq(COMPANIES.ID))
-                .where(COMPANY_MEMBERS.USER_ID.eq(userId)).and(COMPANY_MEMBERS.STATUS.eq("ACTIVE"));
+                .where(COMPANY_MEMBERS.USER_ID.eq(userId)).and(COMPANY_MEMBERS.STATUS.eq("ACTIVE"))
+                .and(COMPANIES.STATUS.ne("CLOSED"));
     }
 
     private Condition categoryFilter(org.jooq.Field<Long> field, Long id) {
@@ -416,10 +410,6 @@ public class JooqJobRepository implements JobRepository {
                 .set(JOB_VERSIONS.CREATED_BY_USER_ID, version.createdByUserId())
                 .set(JOB_VERSIONS.CREATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
                 .returning().fetchOne();
-    }
-
-    private com.smartrecruitment.core.infrastructure.jooq.generated.tables.records.JobVersionsRecord activeVersion(Long id) {
-        return dsl.selectFrom(JOB_VERSIONS).where(JOB_VERSIONS.ID.eq(id)).fetchOne();
     }
 
     private Job toDomain(com.smartrecruitment.core.infrastructure.jooq.generated.tables.records.JobsRecord job,

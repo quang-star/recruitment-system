@@ -3,6 +3,7 @@ package com.smartrecruitment.core.recruiter.infrastructure.persistence;
 import com.smartrecruitment.core.recruiter.application.port.CompanyInvitationRepository;
 import com.smartrecruitment.core.recruiter.domain.CompanyInvitation;
 import com.smartrecruitment.core.recruiter.domain.CompanyMember;
+import com.smartrecruitment.core.recruiter.domain.CompanyStatus;
 import com.smartrecruitment.core.shared.infrastructure.persistence.TimestampGuards;
 import org.jooq.DSLContext;
 import org.jooq.Record;
@@ -76,6 +77,7 @@ public class JooqCompanyInvitationRepository implements CompanyInvitationReposit
                 .from(COMPANY_INVITATIONS)
                 .join(COMPANIES).on(COMPANIES.ID.eq(COMPANY_INVITATIONS.COMPANY_ID))
                 .where(COMPANY_INVITATIONS.TOKEN_HASH.eq(tokenHash))
+                .and(COMPANIES.STATUS.in(CompanyStatus.PENDING.name(), CompanyStatus.ACTIVE.name()))
                 .and(COMPANY_INVITATIONS.ACCEPTED_AT.isNull())
                 .and(COMPANY_INVITATIONS.REVOKED_AT.isNull())
                 .and(COMPANY_INVITATIONS.EXPIRES_AT.gt(now))

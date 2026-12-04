@@ -26,5 +26,6 @@ public interface CompanyRepository {
     }
     default List<Company> findPublic() { return List.of(); }
     default Optional<Company> findById(Long companyId) { return Optional.empty(); }
+    default Optional<Company> findByIdForImage(Long companyId) { return findById(companyId); }
     Optional<Company> update(Company company, long expectedVersion);
 }

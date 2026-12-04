@@ -60,11 +60,14 @@ class CompanyImageServiceTest {
         assertThat(updated.logoUrl()).isNull();
         verify(storage).put(startsWith("company-images/10/cover/"), any(), anyLong(), eq("image/png"));
         UUID id = UUID.fromString(updated.coverImageUrl().substring(updated.coverImageUrl().lastIndexOf('/') + 1));
-        when(companies.findById(10L)).thenReturn(Optional.of(updated));
+        when(companies.findByIdForImage(10L)).thenReturn(Optional.of(updated));
         assertThatThrownBy(() -> service.download(10L, "cover", UUID.randomUUID())).isInstanceOf(CompanyNotFoundException.class);
         assertThatThrownBy(() -> service.download(10L, "logo", id)).isInstanceOf(CompanyNotFoundException.class);
         service.download(10L, "cover", id);
         verify(storage).openDownload("bucket", "company-images/10/cover/" + id + ".png");
+
+        when(companies.findByIdForImage(10L)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.download(10L, "cover", id)).isInstanceOf(CompanyNotFoundException.class);
     }
 
     @Test void removesObjectOnConflictOrRollback() throws Exception {

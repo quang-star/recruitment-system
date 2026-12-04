@@ -3,6 +3,7 @@ package com.smartrecruitment.core.dashboard.application;
 import com.smartrecruitment.core.dashboard.application.port.DashboardRepository;
 import com.smartrecruitment.core.recruiter.application.CompanyNotFoundException;
 import com.smartrecruitment.core.recruiter.application.port.CompanyRepository;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,8 +27,11 @@ public class DashboardService {
 
     @Transactional(readOnly = true)
     public DashboardResult get(Long userId, List<String> roles, Long companyId, Integer days) {
-        if (roles.contains("RECRUITER")) {
-            if (companyId == null || !companies.isActiveMember(companyId, userId)) {
+        if (companyId != null) {
+            if (!roles.contains("RECRUITER")) {
+                throw new AccessDeniedException("Recruiter role is required");
+            }
+            if (!companies.isActiveMember(companyId, userId)) {
                 throw new CompanyNotFoundException();
             }
             Integer normalizedDays = days != null && days > 0 ? Math.min(days, 3650) : null;
@@ -39,7 +43,13 @@ public class DashboardService {
                     pendingJob != null ? pendingJob.jobTitle() : null
             );
         }
-        return new DashboardResult("CANDIDATE", dashboard.candidateMetrics(userId), null, null);
+        if (roles.contains("CANDIDATE")) {
+            return new DashboardResult("CANDIDATE", dashboard.candidateMetrics(userId), null, null);
+        }
+        if (roles.contains("RECRUITER")) {
+            throw new CompanyNotFoundException();
+        }
+        throw new AccessDeniedException("Dashboard is available only for candidate or recruiter accounts");
     }
 
     public record DashboardResult(
