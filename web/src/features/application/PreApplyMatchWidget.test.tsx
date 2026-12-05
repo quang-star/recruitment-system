@@ -334,4 +334,37 @@ describe("PreApplyMatchWidget", () => {
     fireEvent.click(screen.getByRole("button", { name: "Xem đơn ứng tuyển" }));
     expect(onViewApplication).toHaveBeenCalledWith("app-existing");
   });
+
+  it("skips CV fetch and shows candidate-only notice for non-candidate sessions", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const recruiterSession: AuthSession = { ...sampleSession, roles: ["RECRUITER"] };
+    render(
+      <PreApplyMatchWidget
+        job={sampleJob}
+        session={recruiterSession}
+        onApplyJob={vi.fn()}
+      />
+    );
+    expect(
+      screen.getByText(/Tính năng đối chiếu CV trước khi nộp dành cho tài khoản Ứng viên/)
+    ).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("renders localized error message when backend returns JOB_MATCHING_UNSUPPORTED", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url.endsWith("/api/v2/cvs")) return jsonResponse(confirmedCvs);
+        return jsonResponse({ code: "JOB_MATCHING_UNSUPPORTED", message: "AI matching is only supported for IT jobs" }, 409);
+      })
+    );
+    render(<PreApplyMatchWidget job={sampleJob} session={sampleSession} onApplyJob={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Kiểm tra ngay" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Vị trí này thuộc nhóm xem xét hồ sơ thủ công, không áp dụng chấm điểm AI tự động."
+    );
+  });
 });

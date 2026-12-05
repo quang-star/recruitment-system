@@ -7,6 +7,7 @@ import { EnsureRouter, routes, useSafeNavigate } from "../../shared/router";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, cn, ErrorBanner, PageHeader, Skeleton } from "../../shared/ui";
 import { AccountSecurityPanel } from "../auth/AccountSecurityPanel";
 import { NotificationCenter } from "../notification/NotificationCenter";
+import { useUnreadNotificationCount } from "../notification/useUnreadNotificationCount";
 import { PublicHomePage } from "../public/PublicHomePage";
 import { CandidateCvPanel } from "./CandidateCvPanel";
 import { CandidateDashboard } from "./CandidateDashboard";
@@ -144,6 +145,7 @@ function CandidateProfilePageInner({ session, onLogout }: CandidateProfilePagePr
   const [draggingAvatar, setDraggingAvatar] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const loadedUserIdRef = useRef<string | null>(null);
+  const unreadNotifications = useUnreadNotificationCount(session);
 
   const searchParams = new URLSearchParams(location.search);
   const legacyView = searchParams.get("candidate");
@@ -368,8 +370,10 @@ function CandidateProfilePageInner({ session, onLogout }: CandidateProfilePagePr
         name: candidateDisplayName,
         avatarUrl: savedAvatar,
         activeView,
+        unreadNotifications,
         onNavigate: navigateView,
         onOpenRecruiter: session.roles.includes("RECRUITER") ? () => navigate(routes.recruiter.dashboard) : undefined,
+        onOpenAdmin: session.roles.includes("SYSTEM_ADMIN") ? () => navigate(routes.admin.companies) : undefined,
         onLogout,
       }}
     >

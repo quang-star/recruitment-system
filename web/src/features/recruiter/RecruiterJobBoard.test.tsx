@@ -547,3 +547,139 @@ it("opens the new-job workspace directly when mounted at /recruiter/jobs/new", (
   expect(screen.getByRole("heading", { name: "Tạo tin tuyển dụng mới" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "+ Tạo JD mới" })).not.toBeInTheDocument();
 });
+
+it("requires confirmation before closing a published job", async () => {
+  const publishedJob = {
+    jobId: "job-pub-1",
+    jobVersionId: "ver-pub-1",
+    jobVersionNumber: 1,
+    companyId: "company",
+    title: "Senior Backend Engineer",
+    description: "<p>Design APIs</p>",
+    requirementsText: "<ul><li>Java</li></ul>",
+    status: "PUBLISHED",
+    version: 3,
+    openings: 2,
+    salaryNegotiable: true,
+    externalAiConsent: false,
+    matchingSupported: false,
+    category: { industryId: "2", industryName: "Kinh doanh" }
+  };
+  vi.mocked(apiRequest).mockImplementation(async (path, options) => {
+    if (path === "/api/v2/public/job-categories") return [];
+    if (path === "/api/v2/jobs/job-pub-1") return publishedJob;
+    if (path === "/api/v2/jobs/job-pub-1/close?version=3" && options?.method === "POST") {
+      return { ...publishedJob, status: "CLOSED", version: 4 };
+    }
+    if (path.startsWith("/api/v2/recruiter/applications")) return { items: [], total: 0, page: 0, size: 10 };
+    return { items: [publishedJob], total: 1, page: 0, size: 12 };
+  });
+
+  render(<RecruiterJobBoard session={session} companyId="company" canRecruit initialJobId="job-pub-1" />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Đóng JD" }));
+  expect(screen.getByRole("dialog", { name: "Đóng tin tuyển dụng" })).toBeVisible();
+  expect(vi.mocked(apiRequest).mock.calls.some(([p]) => p.includes("/close"))).toBe(false);
+
+  fireEvent.click(screen.getByRole("button", { name: "Xác nhận đóng tin" }));
+  await waitFor(() =>
+    expect(vi.mocked(apiRequest)).toHaveBeenCalledWith(
+      "/api/v2/jobs/job-pub-1/close?version=3",
+      expect.objectContaining({ method: "POST" })
+    )
+  );
+});
+
+it("renders an empty state when companyId is missing and invokes onCreateCompany", () => {
+  const onCreateCompany = vi.fn();
+  const { rerender } = render(
+    <RecruiterJobBoard session={session} companyId={null} canRecruit={false} onCreateCompany={onCreateCompany} />
+  );
+
+  expect(screen.getByText("Chưa có hồ sơ công ty")).toBeVisible();
+  const createBtn = screen.getByRole("button", { name: "Tạo hồ sơ công ty" });
+  expect(createBtn).toBeVisible();
+  fireEvent.click(createBtn);
+  expect(onCreateCompany).toHaveBeenCalledOnce();
+
+  rerender(<RecruiterJobBoard session={session} companyId={null} canRecruit={false} />);
+  expect(screen.getByText("Chưa có hồ sơ công ty")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Tạo hồ sơ công ty" })).not.toBeInTheDocument();
+});
+
+it("disables ParsedJD review inputs and actions for VIEWER (canRecruit=false)", async () => {
+  const draftJob = {
+    jobId: "viewer-job",
+    jobVersionId: "viewer-ver",
+    jobVersionNumber: 1,
+    companyId: "company",
+    title: "Viewer Role",
+    description: "<p>Desc</p>",
+    requirementsText: "<p>Req</p>",
+    status: "DRAFT",
+    version: 0,
+    openings: 1,
+    salaryNegotiable: true,
+    externalAiConsent: false,
+    matchingSupported: true,
+    category: { industryId: "1", industryName: "IT" }
+  };
+  vi.mocked(apiRequest).mockImplementation(async (path) => {
+    if (path === "/api/v2/public/job-categories") return [];
+    if (path === "/api/v2/jobs/viewer-job") return draftJob;
+    if (path === "/api/v2/parsed-jds/viewer-ver") {
+      return {
+        revisionId: "rev-1",
+        jobVersionId: "viewer-ver",
+        revisionNumber: 1,
+        status: "PARSED",
+        payload: {
+          title: { canonicalFamily: "BACKEND", level: "MID" },
+          overallConfidence: 0.85,
+          qualityFlags: [],
+          requirements: {
+            requiredSkills: [{ raw: "Java", normalizationStatus: "KNOWN" }],
+            preferredSkills: [],
+            minimumRelevantExperienceMonths: 24
+          }
+        }
+      };
+    }
+    return { items: [], total: 0, page: 0, size: 12 };
+  });
+
+  render(<RecruiterJobBoard session={session} companyId="company" canRecruit={false} initialJobId="viewer-job" />);
+  expect(await screen.findByRole("heading", { name: "Viewer Role" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Kiểm tra yêu cầu" }));
+
+  const skillInput = await screen.findByLabelText("Kỹ năng bắt buộc 1");
+  expect(skillInput).toBeDisabled();
+  expect(screen.getByText(/Bạn chỉ có quyền xem yêu cầu tuyển dụng/)).toBeInTheDocument();
+  for (const addBtn of screen.getAllByRole("button", { name: "+ Thêm kỹ năng" })) {
+    expect(addBtn).toBeDisabled();
+  }
+  expect(screen.getByRole("button", { name: "Xóa" })).toBeDisabled();
+  expect(screen.getByLabelText("Kinh nghiệm liên quan tối thiểu (tháng)")).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Lưu thay đổi yêu cầu" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Xác nhận yêu cầu tuyển dụng" })).toBeDisabled();
+});
+
+it("syncs statusFilter with ?status= in the URL when changed", async () => {
+  render(
+    <MemoryRouter initialEntries={["/recruiter/jobs?status=DRAFT"]}>
+      <LocationProbe />
+      <RecruiterJobBoard session={session} companyId="company" canRecruit />
+    </MemoryRouter>
+  );
+
+  await waitFor(() =>
+    expect(apiRequest).toHaveBeenCalledWith(expect.stringMatching(/status=DRAFT/), expect.anything())
+  );
+  expect(screen.getByTestId("location-probe").textContent).toBe("/recruiter/jobs?status=DRAFT");
+
+  fireEvent.click(screen.getByRole("button", { name: "Tất cả" }));
+  expect(screen.getByTestId("location-probe").textContent).toBe("/recruiter/jobs");
+
+  fireEvent.click(screen.getByRole("button", { name: "Bản nháp" }));
+  expect(screen.getByTestId("location-probe").textContent).toBe("/recruiter/jobs?status=DRAFT");
+});

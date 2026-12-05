@@ -84,6 +84,12 @@ export function extractNotificationApplicationTarget(
   }
 }
 
+export function isRecruiterNotificationContext(pathname: string, roles: string[]): boolean {
+  if (pathname.startsWith("/recruiter")) return true;
+  if (pathname.startsWith("/candidate")) return false;
+  return roles.includes("RECRUITER") && !roles.includes("CANDIDATE");
+}
+
 export function resolveNotificationActionTarget(
   notification: Pick<Notification, "type" | "linkUrl">,
   isRecruiter: boolean
@@ -113,26 +119,19 @@ export function resolveNotificationActionTarget(
     return { to: notification.linkUrl, label: "Đi tới trang liên quan →" };
   }
 
-  if (isRecruiter) {
-    if (notification.type === "COMPANY_INVITATION_ACCEPTED") {
-      return { to: `${routes.recruiter.company}?tab=team`, label: "Mở Công ty & Đội ngũ →" };
-    }
-    if (
-      notification.type === "APPLICATION_SUBMITTED" ||
-      notification.type === "APPLICATION_WITHDRAWN" ||
-      notification.type === "MATCHING_COMPLETED"
-    ) {
-      return { to: routes.recruiter.applications, label: "Mở danh sách ứng viên →" };
-    }
-    return null;
+  if (notification.type === "COMPANY_INVITATION_ACCEPTED") {
+    return { to: `${routes.recruiter.company}?tab=team`, label: "Mở Công ty & Đội ngũ →" };
   }
-
-  if (
-    notification.type === "MATCHING_COMPLETED" ||
-    notification.type === "APPLICATION_STATUS_CHANGED" ||
-    notification.type === "APPLICATION_WITHDRAWN"
-  ) {
+  if (notification.type === "APPLICATION_SUBMITTED") {
+    return { to: routes.recruiter.applications, label: "Mở danh sách ứng viên →" };
+  }
+  if (notification.type === "APPLICATION_STATUS_CHANGED") {
     return { to: routes.candidate.applications, label: "Mở hồ sơ ứng tuyển →" };
+  }
+  if (notification.type === "MATCHING_COMPLETED" || notification.type === "APPLICATION_WITHDRAWN") {
+    return isRecruiter
+      ? { to: routes.recruiter.applications, label: "Mở danh sách ứng viên →" }
+      : { to: routes.candidate.applications, label: "Mở hồ sơ ứng tuyển →" };
   }
   return null;
 }

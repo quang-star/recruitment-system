@@ -32,7 +32,7 @@ function setupFetch(failure = false) {
     if (String(url).endsWith("/google/config")) return json({ clientId: "test.apps.googleusercontent.com" });
     if (String(url).endsWith("/google/challenge")) return json({ nonce: "server-nonce", expiresAt: "2026-10-15T12:00:00Z" });
     if (String(url).endsWith("/google/login")) return failure
-      ? json({ code: "GOOGLE_LINK_REQUIRED", message: "Hãy đăng nhập tài khoản hiện có rồi liên kết Google." }, 409)
+      ? json({ code: "GOOGLE_LINK_REQUIRED", message: "Email này đã đăng ký tài khoản bằng mật khẩu. Vui lòng đăng nhập bằng email và mật khẩu hiện có." }, 409)
       : json(session);
     if (String(url).endsWith("/google/link")) return new Response(null, { status: 204 });
     if (String(url).endsWith("/auth/me")) {
@@ -81,7 +81,7 @@ describe("Google sign-in", () => {
     const onSuccess = vi.fn();
     render(<LoginPage onSuccess={onSuccess} />);
     fireEvent.click(await screen.findByRole("button", { name: "Google popup" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("liên kết Google");
+    expect(await screen.findByRole("alert")).toHaveTextContent("email và mật khẩu");
     expect(loadSession()).toBeNull();
     expect(onSuccess).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Thử lại Google" })).toBeEnabled();

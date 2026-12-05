@@ -115,3 +115,21 @@ it("does not refresh public/auth endpoints, forbidden responses, or a failed net
   expect(fetchMock).toHaveBeenCalledTimes(4);
   expect(loadSession()).toEqual(original);
 });
+
+it("does not refresh or clear the session when change-password rejects wrong current password", async () => {
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    json({ code: "INVALID_CREDENTIALS", message: "Current password is incorrect" }, 401)
+  );
+  await expect(
+    apiRequest("/api/v2/auth/change-password", {
+      method: "POST",
+      accessToken: original.accessToken,
+      body: JSON.stringify({ currentPassword: "wrong-password", newPassword: "new-password-123" })
+    })
+  ).rejects.toMatchObject({
+    status: 401,
+    error: { code: "INVALID_CREDENTIALS", message: "Current password is incorrect" }
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(loadSession()).toEqual(original);
+});

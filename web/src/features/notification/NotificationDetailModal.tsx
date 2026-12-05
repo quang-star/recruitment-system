@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 
 import { ApiClientError, apiRequest } from "../../shared/api/client";
 import { AuthSession } from "../../shared/auth/session";
@@ -15,6 +16,7 @@ import {
   Notification,
   extractNotificationApplicationTarget,
   getNotificationTypeInfo,
+  isRecruiterNotificationContext,
   resolveNotificationActionTarget
 } from "./notificationPresentation";
 
@@ -43,7 +45,8 @@ export function NotificationDetailModal({
   onNavigateToTarget,
   onLogout
 }: Props) {
-  const isRecruiter = session.roles.includes("RECRUITER");
+  const location = useLocation();
+  const isRecruiter = isRecruiterNotificationContext(location.pathname, session.roles);
   const applicationTarget = notification
     ? extractNotificationApplicationTarget(notification.linkUrl, isRecruiter)
     : null;

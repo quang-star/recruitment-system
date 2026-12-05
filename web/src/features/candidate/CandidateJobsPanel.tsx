@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 
-import { ApiClientError, apiRequest } from "../../shared/api/client";
+import { ApiClientError, apiRequest, createCorrelationId } from "../../shared/api/client";
 import { PageResult, usePagedResource } from "../../shared/api/pagination";
 import { AuthSession } from "../../shared/auth/session";
 import { ConfirmDialog } from "../../shared/components/ConfirmDialog";
@@ -51,9 +52,14 @@ function CandidateJobsPanelInner({
   onClose,
   onApplied
 }: Props) {
+  const location = useLocation();
   const navigate = useSafeNavigate();
-  const [linkedApplicationId, setLinkedApplicationId] = useState<string | null>(() => new URLSearchParams(window.location.search).get("application"));
-  const [selectedApplicationId, setSelectedApplicationId] = useState<string | null>(() => new URLSearchParams(window.location.search).get("application"));
+  const [linkedApplicationId, setLinkedApplicationId] = useState<string | null>(
+    () => new URLSearchParams(location.search).get("application")
+  );
+  const [selectedApplicationId, setSelectedApplicationId] = useState<string | null>(
+    () => new URLSearchParams(location.search).get("application")
+  );
   const [pendingJob, setPendingJob] = useState<Job | null>(null);
   const [missingInitialJobNotice, setMissingInitialJobNotice] = useState<string | null>(null);
   const [cvs, setCvs] = useState<Cv[]>([]);
@@ -83,7 +89,7 @@ function CandidateJobsPanelInner({
     filename?: string;
     page?: number;
   } | null>(null);
-  const submissionKey = useRef(crypto.randomUUID());
+  const submissionKey = useRef(createCorrelationId());
 
   const [pendingTargetJobId] = useState<string | null>(() => initialJobId ?? (!dialogOnly ? getPendingJobId() : null));
   const [jobQuery, setJobQuery] = useState("");
@@ -125,6 +131,13 @@ function CandidateJobsPanelInner({
       setPendingJobId(null);
     }
   }, [dialogOnly]);
+
+  // Sync deep-linked ?application= filter/selection when navigating between links while mounted.
+  useEffect(() => {
+    const applicationId = new URLSearchParams(location.search).get("application");
+    setLinkedApplicationId(applicationId);
+    setSelectedApplicationId(applicationId);
+  }, [location.search]);
 
   // Load candidate CVs for application modal (skipped in applicationsOnly when modal isn't opened until needed).
   useEffect(() => {
@@ -184,7 +197,7 @@ function CandidateJobsPanelInner({
         if (found) {
           setConsentAccepted(false);
           setCoverLetter("");
-          submissionKey.current = crypto.randomUUID();
+          submissionKey.current = createCorrelationId();
           setPendingJob(found);
           setMissingInitialJobNotice(null);
         } else {
@@ -263,7 +276,7 @@ function CandidateJobsPanelInner({
     setError(null);
     setConsentAccepted(false);
     setCoverLetter("");
-    submissionKey.current = crypto.randomUUID();
+    submissionKey.current = createCorrelationId();
     setPendingJob(job);
   }
 
@@ -293,7 +306,7 @@ function CandidateJobsPanelInner({
           policyVersion: "cv-sharing-v1"
         })
       });
-      submissionKey.current = crypto.randomUUID();
+      submissionKey.current = createCorrelationId();
       const successText = `Đã nộp hồ sơ ứng tuyển vào vị trí "${pendingJob.title}".`;
       setPendingJob(null);
       setConsentAccepted(false);

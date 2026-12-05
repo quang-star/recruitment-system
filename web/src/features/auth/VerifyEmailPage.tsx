@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ApiClientError, apiRequest } from "../../shared/api/client";
 import { BrandMark } from "../../shared/components/BrandMark";
 import { CheckCircleIcon } from "../../shared/components/Icon";
+import { routes } from "../../shared/router";
 import { Card, ErrorBanner } from "../../shared/ui";
 
 export function VerifyEmailPage() {
@@ -66,7 +67,7 @@ export function VerifyEmailPage() {
 
         <div className="pt-2">
           <a
-            href="/"
+            href={routes.login}
             className="inline-flex h-10 w-full items-center justify-center rounded-md bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 transition-colors no-underline"
           >
             Quay lại trang chủ đăng nhập

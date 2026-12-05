@@ -318,4 +318,79 @@ describe("NotificationCenter", () => {
     expect(await screen.findByText("0 chưa đọc")).toBeInTheDocument();
     expect(fetchMock.mock.calls[1][0]).toBe("/api/v2/notifications/notif-system/read?version=0");
   });
+
+  it("uses workspace context for dual-role users on candidate notifications and routes APPLICATION_STATUS_CHANGED to candidate", async () => {
+    window.history.replaceState(null, "", "/candidate/notifications");
+    const dualRoleSession: AuthSession = { ...session, roles: ["CANDIDATE", "RECRUITER"] };
+    const items = [
+      {
+        notificationId: "notif-cand-status",
+        type: "APPLICATION_STATUS_CHANGED",
+        title: "Cập nhật trạng thái hồ sơ",
+        message: "Hồ sơ của bạn đã chuyển sang Phỏng vấn.",
+        linkUrl: "/",
+        readAt: "2026-11-18T09:00:00Z",
+        createdAt: "2026-11-18T09:00:00Z",
+        version: 1
+      },
+      {
+        notificationId: "notif-legacy-app",
+        type: "SYSTEM_NOTICE",
+        title: "Chi tiết hồ sơ cũ",
+        message: "Xem lại hồ sơ ứng tuyển.",
+        linkUrl: "/applications/57",
+        readAt: "2026-11-18T10:00:00Z",
+        createdAt: "2026-11-18T10:00:00Z",
+        version: 1
+      }
+    ];
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/v2/notifications?limit=30") {
+        return new Response(JSON.stringify({ unreadCount: 0, totalCount: 2, applicationCount: 1, items }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+      if (url === "/api/v2/candidate/applications/57") {
+        return new Response(
+          JSON.stringify({
+            applicationId: "57",
+            jobId: "12",
+            jobTitle: "Backend Engineer",
+            status: "SHORTLISTED",
+            appliedAt: "2026-11-18T08:00:00Z",
+            version: 1
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url === "/api/v2/applications/57/history") {
+        return new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url === "/api/v2/applications/57/match") {
+        return new Response(JSON.stringify({ finalScore: 80, status: "COMPLETED", qualityFlags: [], explanation: { components: [], claims: [] } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    const user = userEvent.setup();
+    render(<NotificationCenter session={dualRoleSession} onLogout={vi.fn()} />);
+
+    await user.click(await screen.findByText("Cập nhật trạng thái hồ sơ"));
+    await waitFor(() => {
+      expect(window.location.pathname).toBe("/candidate/applications");
+    });
+
+    window.history.replaceState(null, "", "/candidate/notifications");
+    await user.click(screen.getByText("Chi tiết hồ sơ cũ"));
+    await waitFor(() => {
+      expect(window.location.pathname + window.location.search).toBe("/candidate/applications?application=57");
+    });
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/api/v2/recruiter/"))).toBe(false);
+  });
 });

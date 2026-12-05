@@ -46,13 +46,13 @@ export function JobSearchPage({ discovery, onSelectJob, restoreFocusJobId, onFoc
     setDraftKeyword("");
     navigate({
       q: null, location: null, mode: null, level: null, type: null,
-      salary: null, industry: null, specialization: null, sort: null, page: null, job: null
+      salary: null, industry: null, specialization: null, categoryName: null, sort: null, page: null, job: null
     });
   };
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      if (draftKeyword !== keyword) updateFilter("q", draftKeyword);
+      if (draftKeyword !== keyword) navigate({ q: draftKeyword || null, page: null, job: null }, true);
     }, 220);
     return () => window.clearTimeout(timer);
   }, [draftKeyword, keyword]);
@@ -192,6 +192,7 @@ export function JobSearchPage({ discovery, onSelectJob, restoreFocusJobId, onFoc
                   navigate({
                     industry: nextIndustry,
                     specialization: nextSpec,
+                    categoryName: null,
                     page: null,
                     job: null
                   })
@@ -319,7 +320,7 @@ export function JobSearchPage({ discovery, onSelectJob, restoreFocusJobId, onFoc
                     type="button"
                     aria-label={`Xóa ${chip.name}`}
                     onClick={() => chip.key === "category"
-                      ? navigate({ industry: null, specialization: null, page: null, job: null })
+                      ? navigate({ industry: null, specialization: null, categoryName: null, page: null, job: null })
                       : chip.key === "q"
                       ? (() => { setDraftKeyword(""); updateFilter("q", ""); })()
                       : updateFilter(chip.key, "")}

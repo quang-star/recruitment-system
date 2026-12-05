@@ -221,11 +221,12 @@ export function LoginPage({
 
       <div
         className="grid grid-cols-2 rounded-lg bg-slate-100 p-1 gap-1"
-        role="tablist"
+        role="group"
         aria-label="Account action"
       >
         <button
           type="button"
+          aria-pressed={mode === "login"}
           onClick={() => switchMode("login")}
           className={cn(
             "rounded-md px-3 py-1.5 text-sm font-medium transition-all cursor-pointer",
@@ -238,6 +239,7 @@ export function LoginPage({
         </button>
         <button
           type="button"
+          aria-pressed={mode === "register"}
           onClick={() => switchMode("register")}
           className={cn(
             "rounded-md px-3 py-1.5 text-sm font-medium transition-all cursor-pointer",
@@ -342,6 +344,18 @@ export function LoginPage({
             className="text-xs font-medium text-ink-600 hover:text-brand-700 hover:underline disabled:opacity-45 disabled:cursor-not-allowed bg-transparent border-0 p-0 cursor-pointer"
           >
             Gửi lại email xác minh
+          </button>
+        </div>
+      )}
+
+      {mode === "forgot" && (
+        <div className="pt-1 text-center">
+          <button
+            type="button"
+            onClick={() => switchMode("login")}
+            className="text-xs font-medium text-brand-700 hover:text-brand-800 hover:underline bg-transparent border-0 p-0 cursor-pointer"
+          >
+            Quay lại đăng nhập
           </button>
         </div>
       )}

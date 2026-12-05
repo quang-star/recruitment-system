@@ -13,6 +13,7 @@ import {
   UsersIcon
 } from "../../shared/components/Icon";
 import { RichTextContent } from "../../shared/components/RichTextEditor";
+import { routes } from "../../shared/router";
 import { Badge, Button, Card, ErrorBanner } from "../../shared/ui";
 import { PreApplyMatchWidget } from "../application/PreApplyMatchWidget";
 import { applicationStatusLabel } from "../candidate/candidateJobTypes";
@@ -118,8 +119,9 @@ function CompanyInfoSidebarCard({ meta, job, openJobsCount, onViewCompany }: Com
 
 function RelatedJobItem({ job, onSelectJob }: { job: PublicJob; onSelectJob: (job: PublicJob) => void }) {
   const shareParams = new URLSearchParams(window.location.search);
-  shareParams.set("job", job.jobId);
-  const shareHref = `${window.location.pathname}?${shareParams.toString()}`;
+  shareParams.delete("job");
+  const qs = shareParams.toString();
+  const shareHref = `${routes.jobDetail(job.jobId)}${qs ? `?${qs}` : ""}`;
 
   return (
     <Card as="article" interactive padding="sm" className="group hover:bg-slate-50/70">
@@ -176,7 +178,10 @@ export function JobDetailPage({
 
   const isCandidate = Boolean(session?.roles?.includes("CANDIDATE"));
   const isSaved = Boolean(savedIds[job.jobId]);
-  const skills = job.skills ?? extractSkillsFromJob(job.requirementsText, job.description, job.title);
+  const skills =
+    job.skills && job.skills.length > 0
+      ? job.skills
+      : extractSkillsFromJob(job.requirementsText, job.description, job.title);
   const remainingLabel = deadlineRemainingLabel(job.applicationDeadline);
   const fullLocation = formatJobLocation(job, "full");
   const locationSummary = `${fullLocation} · ${workModeLabel(job.workMode)}`;

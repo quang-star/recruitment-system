@@ -133,3 +133,20 @@ it("renders salary period, remaining deadline days, and structured company sideb
   expect(within(aside).getByText("Việt Nam")).toBeInTheDocument();
   expect(await within(aside).findByText("2 việc làm đang tuyển")).toBeInTheDocument();
 });
+
+it("builds canonical related job hrefs without stale job query params and extracts skills when job.skills is empty", async () => {
+  window.history.replaceState(null, "", "/?q=Java&mode=REMOTE&job=10");
+  try {
+    const emptySkillsJob: PublicJob = { ...job, skills: [] };
+    render(<JobDetailPage job={emptySkillsJob} company={company} {...callbacks()} />);
+
+    const skillsGroup = screen.getByLabelText("Kỹ năng trong tin tuyển dụng");
+    expect(within(skillsGroup).getByText("Java")).toBeInTheDocument();
+    expect(within(skillsGroup).getByText("SQL")).toBeInTheDocument();
+
+    const relatedLink = await screen.findByRole("link", { name: /Platform Engineer/ });
+    expect(relatedLink).toHaveAttribute("href", "/jobs/11?q=Java&mode=REMOTE");
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});

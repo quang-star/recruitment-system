@@ -25,6 +25,7 @@ describe("ResetPasswordPage", () => {
     await user.click(screen.getByRole("button", { name: "Đặt lại mật khẩu" }));
 
     expect(await screen.findByText(/Tất cả phiên đăng nhập cũ/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Đăng nhập lại" })).toHaveAttribute("href", "/login");
     const [path, init] = fetchMock.mock.calls[0];
     expect(path).toBe("/api/v2/auth/reset-password");
     expect(JSON.parse(String(init?.body))).toEqual({ token, newPassword: "NewPassword!2026" });

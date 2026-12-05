@@ -139,7 +139,9 @@ it("switches to kanban board view, displays stages, and supports quick card stag
   expect(within(kanban).getByText("Danh sách rút gọn")).toBeInTheDocument();
   expect(within(kanban).getByText("Đã từ chối")).toBeInTheDocument();
   expect(within(kanban).getAllByRole("heading")).toHaveLength(4);
-  expect(within(kanban).getByText("Ứng viên từ dữ liệu cũ").closest("[data-stage]")).toHaveAttribute("data-stage", "SHORTLISTED");
+  const hiredCard = within(kanban).getByText("Ứng viên từ dữ liệu cũ").closest("[data-stage]")!;
+  expect(hiredCard).toHaveAttribute("data-stage", "SHORTLISTED");
+  expect(within(hiredCard as HTMLElement).getByText("Đã tuyển dụng")).toBeInTheDocument();
 
   fireEvent.click(within(kanban).getByText("Ứng viên đã qua vòng CV"));
   expect(screen.queryByRole("button", { name: "Đang phỏng vấn" })).not.toBeInTheDocument();

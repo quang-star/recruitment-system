@@ -249,6 +249,7 @@ export default function CvBuilder({
     const timer = window.setTimeout(() => {
       const targetDraft = activeDraftRef.current;
       if (!targetDraft || operation.current) return;
+      operation.current = true;
       const snapshotAtSend = JSON.stringify(docRef.current);
       setAutoSaving(true);
       void (async () => {
@@ -272,6 +273,7 @@ export default function CvBuilder({
             setError("Bản nháp đã được cập nhật ở nơi khác. Hãy đóng và mở lại bản mới nhất.");
           }
         } finally {
+          operation.current = false;
           if (active.current) setAutoSaving(false);
         }
       })();
@@ -279,15 +281,33 @@ export default function CvBuilder({
     return () => window.clearTimeout(timer);
   }, [activeDraft, busy, currentSnapshot, dirty, galleryOpen, onDraftSaved, pending, pendingAvatarFile, session.accessToken, uploadModalOpen]);
 
+  const shortcutRef = useRef({
+    busy,
+    pending,
+    pendingAvatarFile,
+    saveToServer,
+    handleUndo,
+    handleRedo,
+  });
+  shortcutRef.current = {
+    busy,
+    pending,
+    pendingAvatarFile,
+    saveToServer,
+    handleUndo,
+    handleRedo,
+  };
+
   // Global studio keyboard shortcuts (Ctrl+S save, Ctrl+Z/Y history outside raw inputs).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey)) return;
       const key = event.key.toLowerCase();
+      const latest = shortcutRef.current;
       if (key === "s") {
         event.preventDefault();
-        if (!busy && !pending && !pendingAvatarFile) {
-          void saveToServer();
+        if (!latest.busy && !latest.pending && !latest.pendingAvatarFile) {
+          void latest.saveToServer();
         }
         return;
       }
@@ -295,15 +315,15 @@ export default function CvBuilder({
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (key === "z" && !event.shiftKey) {
         event.preventDefault();
-        handleUndo();
+        latest.handleUndo();
       } else if (key === "y" || (key === "z" && event.shiftKey)) {
         event.preventDefault();
-        handleRedo();
+        latest.handleRedo();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  });
+  }, []);
 
   function invalidatePreview() {
     if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
@@ -449,9 +469,10 @@ export default function CvBuilder({
 
   async function importSource() {
     const cv = importable.find(item => item.cvId === sourceId);
-    if (!cv) return;
+    const cvVersionId = cv?.activeVersion?.cvVersionId;
+    if (!cv || !cvVersionId) return;
     await run("import", async signal => {
-      const review = await apiRequest<ParsedCvReviewData>(`/api/v2/cvs/${cv.cvId}/parsed-review`, {
+      const review = await apiRequest<ParsedCvReviewData>(`/api/v2/parsed-cvs/${encodeURIComponent(cvVersionId)}`, {
         accessToken: session.accessToken,
         signal,
       });

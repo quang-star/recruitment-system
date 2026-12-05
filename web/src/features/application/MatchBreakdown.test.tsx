@@ -103,6 +103,31 @@ describe("MatchBreakdown", () => {
     expect(screen.getByText(/Giảm trừ thiếu tiêu chí trọng yếu \(penalty-v1\): −7\.5/)).toBeInTheDocument();
     expect(screen.getByText("1 đáp ứng")).toBeInTheDocument();
     expect(screen.getByText(/Chức danh nhóm BACKEND · cấp SENIOR/)).toBeInTheDocument();
-    expect(screen.getByText(/LEXICAL_NGRAM_SIMILARITY_ONLY/)).toBeInTheDocument();
+    expect(screen.getByText(/Chỉ so sánh mức độ trùng khớp từ khóa mô tả công việc/)).toBeInTheDocument();
+  });
+
+  it("renders related skill source note and Vietnamese quality flag descriptions", () => {
+    render(<MatchBreakdown match={{
+      status: "COMPLETED",
+      finalScore: 60,
+      algorithmVersion: "baseline-v7",
+      taxonomyVersion: "1.0.0",
+      qualityFlags: ["RELATED_SKILL_INFERRED"],
+      explanation: {
+        components: [],
+        claims: [
+          {
+            type: "UNCERTAIN",
+            component: "REQUIRED_SKILLS",
+            subject: "REQUIRED_SKILL",
+            label: "Java",
+            limitationCode: "RELATED_SKILL_MATCH",
+            relatedSkills: ["Spring Boot"]
+          }
+        ]
+      }
+    }} />);
+    expect(screen.getByText(/ghi nhận bán phần từ: Spring Boot/)).toBeInTheDocument();
+    expect(screen.getByText(/Có kỹ năng được ghi nhận bán phần qua công nghệ liên quan/)).toBeInTheDocument();
   });
 });

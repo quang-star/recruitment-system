@@ -77,6 +77,9 @@ async function authenticatedFetch(path: string, requestInit: RequestInit, header
   requestInit.signal?.throwIfAborted();
   const error = await readError(response);
   if (generation !== sessionGeneration()) throw new SessionChangedError();
+  if (path.split("?")[0] === "/api/v2/auth/change-password" && error.code === "INVALID_CREDENTIALS") {
+    throw new ApiClientError(401, error);
+  }
   if (error.code === "CURRENT_USER_UNAVAILABLE") { clearSession(); throw new ApiClientError(401, error); }
   let session = loadSession();
   if (!session || generation !== sessionGeneration()) throw new SessionChangedError();
@@ -126,7 +129,7 @@ export async function apiDownload(path: string, options: RequestOptions = {}): P
   };
 }
 
-function createCorrelationId(): string {
+export function createCorrelationId(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
 
   // randomUUID is restricted to secure contexts, while getRandomValues is also

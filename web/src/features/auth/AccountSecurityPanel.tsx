@@ -44,6 +44,7 @@ export function AccountSecurityPanel({ session, onLogout }: Props) {
   const [passwordSetupMessage, setPasswordSetupMessage] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [accountEmail, setAccountEmail] = useState<string | null>(session.email ?? null);
   const [hasPassword, setHasPassword] = useState(session.hasPassword ?? true);
   const [accountStatusLoading, setAccountStatusLoading] = useState(session.hasPassword === undefined);
@@ -152,7 +153,7 @@ export function AccountSecurityPanel({ session, onLogout }: Props) {
   async function sendPasswordSetupEmail() {
     if (!accountEmail || sendingPasswordSetup) return;
     setSendingPasswordSetup(true);
-    setError(null);
+    setPasswordError(null);
     setMessage(null);
     setPasswordSetupMessage(null);
     try {
@@ -164,7 +165,7 @@ export function AccountSecurityPanel({ session, onLogout }: Props) {
         `Đã gửi hướng dẫn tạo mật khẩu tới ${accountEmail}. Mở liên kết trong email (có hiệu lực 30 phút) để thiết lập mật khẩu.`
       );
     } catch (requestError) {
-      setError(errorMessage(requestError));
+      setPasswordError(errorMessage(requestError));
     } finally {
       setSendingPasswordSetup(false);
     }
@@ -174,12 +175,12 @@ export function AccountSecurityPanel({ session, onLogout }: Props) {
     event.preventDefault();
     if (changing) return;
     if (newPassword !== confirmation) {
-      setError("Hai mật khẩu mới chưa trùng khớp.");
+      setPasswordError("Hai mật khẩu mới chưa trùng khớp.");
       return;
     }
     setChanging(true);
     setMessage(null);
-    setError(null);
+    setPasswordError(null);
     try {
       await apiRequest<void>("/api/v2/auth/change-password", {
         method: "POST",
@@ -189,8 +190,15 @@ export function AccountSecurityPanel({ session, onLogout }: Props) {
       setMessage("Mật khẩu đã đổi. Hệ thống đang đăng xuất các phiên cũ…");
       onLogout();
     } catch (requestError) {
-      if (requestError instanceof ApiClientError && requestError.status === 401) onLogout();
-      else setError(errorMessage(requestError));
+      if (
+        requestError instanceof ApiClientError &&
+        requestError.status === 401 &&
+        requestError.error.code !== "INVALID_CREDENTIALS"
+      ) {
+        onLogout();
+      } else {
+        setPasswordError(errorMessage(requestError));
+      }
     } finally {
       setChanging(false);
     }
@@ -288,6 +296,7 @@ export function AccountSecurityPanel({ session, onLogout }: Props) {
               )}
             </div>
           )}
+          {passwordError && <ErrorBanner tone="error" message={passwordError} />}
         </Card>
 
       <Card as="section" padding="lg" className="space-y-4">

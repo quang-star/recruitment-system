@@ -148,8 +148,13 @@ function AppContent() {
     setSession(authenticated);
   };
 
-  const opensRecruiter = session?.roles.includes("RECRUITER") &&
-    (!session.roles.includes("CANDIDATE") || /^\/recruiter(\/|$)/.test(location.pathname));
+  const hasAdmin = Boolean(session?.roles.includes("SYSTEM_ADMIN"));
+  const hasRecruiter = Boolean(session?.roles.includes("RECRUITER"));
+  const hasCandidate = Boolean(session?.roles.includes("CANDIDATE"));
+  const isAdminRoute = /^\/admin(\/|$)/.test(location.pathname);
+  const isRecruiterRoute = /^\/recruiter(\/|$)/.test(location.pathname);
+  const opensRecruiter = hasRecruiter && (isRecruiterRoute || (!hasCandidate && !hasAdmin));
+  const opensAdmin = hasAdmin && !opensRecruiter && (isAdminRoute || (!hasCandidate && !hasRecruiter));
 
   return (
     <main className={`min-h-screen bg-canvas ${session ? "authenticated-shell" : "public-portal-shell"}`}>
@@ -181,7 +186,7 @@ function AppContent() {
           {location.pathname === routes.acceptInvitation ? (
             <AcceptCompanyInvitationPage key={location.search} session={session} onLogout={logout}
               isNarrowViewport={isNarrowViewport} />
-          ) : session.roles.includes("SYSTEM_ADMIN") ? (
+          ) : opensAdmin ? (
             isNarrowViewport ? (
               <div className="min-h-screen flex items-center justify-center px-4 py-12">
                 <section
@@ -195,6 +200,11 @@ function AppContent() {
                     Giao diện điện thoại chỉ dành cho khách tìm việc và ứng viên. Vui lòng mở bằng máy tính để sử dụng không gian Quản trị viên, hoặc đăng xuất để đổi tài khoản.
                   </p>
                   <div className="flex flex-wrap gap-2">
+                    {hasCandidate && (
+                      <Button type="button" variant="secondary" onClick={() => navigate(routes.candidate.dashboard)}>
+                        Về không gian Ứng viên
+                      </Button>
+                    )}
                     <Button type="button" variant="primary" onClick={() => { void logout(); }}>
                       Đăng xuất
                     </Button>

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent, type Po
 import { ApiClientError, apiRequest } from "../../../shared/api/client";
 import type { AuthSession } from "../../../shared/auth/session";
 import { ExternalAiConsent, externalAiPolicyVersion } from "../../../shared/components/ExternalAiConsent";
+import { ConfirmDialog } from "../../../shared/components/ConfirmDialog";
 import { Button, ErrorBanner, Modal } from "../../../shared/ui";
 import type { CandidateCvRecord } from "../CandidateCvPanel";
 import { AvatarCropModal } from "./AvatarCropModal";
@@ -55,6 +56,8 @@ export function PdfOverlayEditor({
   const [pendingStampFile, setPendingStampFile] = useState<File | null>(null);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [externalAiConsent, setExternalAiConsent] = useState(false);
+  const [savedAfterEdit, setSavedAfterEdit] = useState(true);
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -67,6 +70,8 @@ export function PdfOverlayEditor({
     origY: number;
     origW: number;
     origH: number;
+    snapshot: PdfOverlayItem[];
+    moved: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -77,6 +82,7 @@ export function PdfOverlayEditor({
     setUndoStack([]);
     setRedoStack([]);
     setSelectedId(null);
+    setSavedAfterEdit(true);
   }, [initialBytes, initialTitle]);
 
   useEffect(() => {
@@ -129,6 +135,7 @@ export function PdfOverlayEditor({
       setRedoStack([]);
     }
     setOverlays(next);
+    setSavedAfterEdit(false);
   }
 
   function handleUndo() {
@@ -137,6 +144,7 @@ export function PdfOverlayEditor({
     setUndoStack(s => s.slice(0, -1));
     setRedoStack(s => [...s.slice(-24), overlays]);
     setOverlays(prev);
+    setSavedAfterEdit(false);
   }
 
   function handleRedo() {
@@ -145,6 +153,7 @@ export function PdfOverlayEditor({
     setRedoStack(s => s.slice(0, -1));
     setUndoStack(s => [...s.slice(-24), overlays]);
     setOverlays(restored);
+    setSavedAfterEdit(false);
   }
 
   async function handleSelectLocalPdf(event: ChangeEvent<HTMLInputElement>) {
@@ -168,6 +177,7 @@ export function PdfOverlayEditor({
     setUndoStack([]);
     setRedoStack([]);
     setSelectedId(null);
+    setSavedAfterEdit(true);
     setError(null);
     setNotice("Đã mở PDF gốc. Chọn công cụ bên trên rồi nhấp trực tiếp lên trang để chỉnh sửa.");
   }
@@ -208,9 +218,7 @@ export function PdfOverlayEditor({
       const target = overlays.find(o => o.id === id);
       if (!target) return;
       setSelectedId(id);
-      event.currentTarget.setPointerCapture(event.pointerId);
-      setUndoStack(prev => [...prev.slice(-24), overlays]);
-      setRedoStack([]);
+      event.currentTarget.setPointerCapture?.(event.pointerId);
       dragState.current = {
         id,
         mode,
@@ -220,6 +228,8 @@ export function PdfOverlayEditor({
         origY: target.yPct,
         origW: target.wPct,
         origH: target.hPct,
+        snapshot: overlays,
+        moved: false,
       };
     };
   }
@@ -228,9 +238,18 @@ export function PdfOverlayEditor({
     const drag = dragState.current;
     if (!drag || !stageRef.current) return;
     const rect = stageRef.current.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
     const dxPct = ((event.clientX - drag.startX) / rect.width) * 100;
     const dyPct = ((event.clientY - drag.startY) / rect.height) * 100;
+    if (dxPct === 0 && dyPct === 0) return;
 
+    if (!drag.moved) {
+      drag.moved = true;
+      setUndoStack(prev => [...prev.slice(-24), drag.snapshot]);
+      setRedoStack([]);
+    }
+
+    setSavedAfterEdit(false);
     setOverlays(prev =>
       prev.map(item => {
         if (item.id !== drag.id) return item;
@@ -278,6 +297,7 @@ export function PdfOverlayEditor({
       a.download = `${(docTitle.trim() || "cv-chinh-sua").replace(/[\\/:*?"<>|]+/g, "_")}.pdf`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setSavedAfterEdit(true);
       setNotice("Đã xuất và tải xuống file PDF đã chỉnh sửa.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Chưa xuất được file PDF.");
@@ -308,6 +328,7 @@ export function PdfOverlayEditor({
       });
       setExternalAiConsent(false);
       setUploadModalOpen(false);
+      setSavedAfterEdit(true);
       onCvUploaded?.();
       setNotice("Đã lưu file PDF mới vào thư viện CV (CV gốc không thay đổi).");
     } catch (failure) {
@@ -323,11 +344,19 @@ export function PdfOverlayEditor({
     }
   }
 
+  const hasUnsavedOverlays = overlays.length > 0 && !savedAfterEdit;
+
   return (
     <>
       <Modal
-        open={!uploadModalOpen && !pendingStampFile}
-        onClose={onClose}
+        open={!uploadModalOpen && !pendingStampFile && !confirmCloseOpen}
+        onClose={() => {
+          if (hasUnsavedOverlays && !busy) {
+            setConfirmCloseOpen(true);
+          } else {
+            onClose();
+          }
+        }}
         title="Sửa nhanh trực tiếp trên PDF gốc"
         eyebrow="PDF VISUAL OVERLAY EDITOR"
         description="Che chữ cũ, chèn chữ mới tiếng Việt hoặc thêm ảnh trực tiếp lên từng trang PDF, rồi xuất bản PDF mới sắc nét."
@@ -570,6 +599,7 @@ export function PdfOverlayEditor({
                         onPointerDown={startOverlayDrag(item.id, "move")}
                         onPointerMove={handleOverlayMove}
                         onPointerUp={endOverlayDrag}
+                        onPointerCancel={endOverlayDrag}
                         onClick={e => {
                           e.stopPropagation();
                           setSelectedId(item.id);
@@ -603,6 +633,7 @@ export function PdfOverlayEditor({
                             onPointerDown={startOverlayDrag(item.id, "resize")}
                             onPointerMove={handleOverlayMove}
                             onPointerUp={endOverlayDrag}
+                            onPointerCancel={endOverlayDrag}
                             className="absolute right-0 bottom-0 h-3 w-3 cursor-nwse-resize bg-brand-600"
                           />
                         )}
@@ -651,6 +682,19 @@ export function PdfOverlayEditor({
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={confirmCloseOpen}
+        title="Đóng trình sửa PDF?"
+        description="Bạn có các vùng che, chữ hoặc ảnh chưa xuất bản. Đóng ngay sẽ bỏ toàn bộ thay đổi trên bản PDF này."
+        confirmLabel="Đóng và bỏ thay đổi"
+        busy={Boolean(busy)}
+        onCancel={() => setConfirmCloseOpen(false)}
+        onConfirm={() => {
+          setConfirmCloseOpen(false);
+          onClose();
+        }}
+      />
     </>
   );
 }

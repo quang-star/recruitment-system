@@ -23,6 +23,15 @@ export type ParsedExperience = {
   confidence: number;
 };
 
+export type ParsedSpellingWarning = {
+  kind: "SKILL_TYPO" | "COMMON_TYPO" | "REPEATED_WORD" | string;
+  section: string;
+  page?: number | null;
+  token: string;
+  suggestion?: string | null;
+  fromOcr?: boolean;
+};
+
 export type ParsedCvPayload = CvDetails & {
   skills: ParsedSkill[];
   experiences: ParsedExperience[];
@@ -31,6 +40,7 @@ export type ParsedCvPayload = CvDetails & {
     overallConfidence?: number;
     qualityFlags?: string[];
   };
+  spellingWarnings?: ParsedSpellingWarning[];
 };
 
 export type ParsedCvReviewData = {
@@ -49,6 +59,7 @@ type Props = {
   confirming: boolean;
   onDraftChange: (next: ParsedCvPayload) => void;
   onSave: () => void;
+  onDiscard?: () => void;
   onConfirm: () => void;
   onClose: () => void;
 };
@@ -58,6 +69,18 @@ const inputClass =
 const textareaClass =
   "w-full rounded-lg border border-border-strong bg-white px-3 py-2 text-sm text-ink-900 focus:border-brand-600 focus:outline-none disabled:bg-slate-100 disabled:text-ink-500";
 
+const sectionLabels: Record<string, string> = {
+  SUMMARY: "Giới thiệu / Mục tiêu",
+  SKILLS: "Kỹ năng",
+  EXPERIENCE: "Kinh nghiệm làm việc",
+  PROJECTS: "Dự án",
+  EDUCATION: "Học vấn",
+  LANGUAGES: "Ngoại ngữ",
+  CERTIFICATES: "Chứng chỉ",
+  ACTIVITIES: "Hoạt động / Giải thưởng",
+  GENERAL: "Nội dung CV"
+};
+
 export function ParsedCvReview({
   review,
   draft,
@@ -66,6 +89,7 @@ export function ParsedCvReview({
   confirming,
   onDraftChange,
   onSave,
+  onDiscard,
   onConfirm,
   onClose
 }: Props) {
@@ -74,6 +98,7 @@ export function ParsedCvReview({
   const hasIncompleteAnalysis = (review.payload.summary?.qualityFlags ?? []).some(
     (flag) => incompleteFlags.includes(flag) || flag.startsWith("EXTERNAL_AI_")
   );
+  const spellingWarnings = review.payload.spellingWarnings ?? [];
 
   return (
     <Card padding="lg" className="space-y-5">
@@ -101,6 +126,49 @@ export function ParsedCvReview({
           tone="warning"
           message="Phân tích tự động chưa đầy đủ, vui lòng kiểm tra và bổ sung."
         />
+      )}
+
+      {spellingWarnings.length > 0 && (
+        <div
+          className="rounded-lg border border-amber-200 bg-amber-50/75 px-4 py-3 space-y-2"
+          role="region"
+          aria-label="Gợi ý kiểm tra chính tả"
+        >
+          <div className="space-y-0.5">
+            <strong className="block text-sm font-bold text-amber-950">
+              Gợi ý kiểm tra chính tả ({spellingWarnings.length})
+            </strong>
+            <p className="text-xs text-amber-900 m-0">
+              Chỉ hỏi lại để bạn tự dò trên bản CV gốc; hệ thống không tự sửa dữ liệu và không ảnh hưởng việc xác nhận.
+            </p>
+          </div>
+          <ul className="space-y-1 pl-4 m-0 text-xs text-amber-950 list-disc">
+            {spellingWarnings.map((warning, index) => {
+              const sectionLabel = sectionLabels[warning.section] ?? "Nội dung CV";
+              return (
+                <li key={`${warning.section}-${warning.kind}-${warning.token}-${index}`} className="leading-relaxed">
+                  <strong>
+                    Mục {sectionLabel}
+                    {warning.page ? ` (Trang ${warning.page})` : ""}:
+                  </strong>{" "}
+                  {warning.kind === "REPEATED_WORD" ? (
+                    <>Lặp từ &ldquo;{warning.token}&rdquo; — kiểm tra lại có bị gõ thừa không?</>
+                  ) : warning.suggestion ? (
+                    <>
+                      &ldquo;{warning.token}&rdquo; — có phải bạn muốn viết{" "}
+                      <strong>&ldquo;{warning.suggestion}&rdquo;</strong>?
+                    </>
+                  ) : (
+                    <>Kiểm tra lại từ &ldquo;{warning.token}&rdquo;.</>
+                  )}
+                  {warning.fromOcr && (
+                    <span className="text-amber-800"> (có thể do nhận dạng OCR từ bản scan)</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
 
       <fieldset disabled={locked} className="space-y-6 border-0 p-0 m-0">
@@ -232,10 +300,7 @@ export function ParsedCvReview({
                         itemIndex === index
                           ? {
                               ...item,
-                              responsibilities: event.target.value
-                                .split("\n")
-                                .map((value) => value.trim())
-                                .filter(Boolean)
+                              responsibilities: event.target.value === "" ? [] : event.target.value.split("\n")
                             }
                           : item
                       )
@@ -353,6 +418,11 @@ export function ParsedCvReview({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          {dirty && onDiscard && (
+            <Button type="button" variant="ghost" onClick={onDiscard} disabled={locked}>
+              Hủy thay đổi
+            </Button>
+          )}
           <Button type="button" variant="secondary" onClick={onSave} disabled={locked || !dirty}>
             {saving ? "Đang lưu…" : "Lưu thay đổi"}
           </Button>

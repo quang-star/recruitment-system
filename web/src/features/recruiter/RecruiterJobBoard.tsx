@@ -14,8 +14,9 @@ import {
 } from "../../shared/components/Icon";
 import { RichTextContent, richTextToPlainText } from "../../shared/components/RichTextEditor";
 import { EnsureRouter, routes } from "../../shared/router";
+import { ConfirmDialog } from "../../shared/components/ConfirmDialog";
 import { useUnsavedChanges } from "../../shared/useUnsavedChanges";
-import { Badge, Button, Card, ErrorBanner, cn } from "../../shared/ui";
+import { Badge, Button, Card, EmptyState, ErrorBanner, cn } from "../../shared/ui";
 import { formatJobLocation, workModeLabel } from "../public/jobPresentation";
 import { CategoryFilterValue, emptyCategoryFilter } from "./JobCategoryFilter";
 import { unclassifiedPositionName } from "./JobCategoryFields";
@@ -45,10 +46,16 @@ type BoardCompanyOption = {
 };
 
 const validWorkspaceTabs: readonly WorkspaceTab[] = ["editor", "review", "preview", "pipeline", "analytics"];
+const validStatusFilters = ["DRAFT", "PUBLISHED", "CLOSED"] as const;
 
 function parseWorkspaceTab(search: string): WorkspaceTab | null {
   const tab = new URLSearchParams(search).get("tab");
   return tab && validWorkspaceTabs.includes(tab as WorkspaceTab) ? (tab as WorkspaceTab) : null;
+}
+
+function parseStatusFilter(search: string): string {
+  const param = new URLSearchParams(search).get("status");
+  return param && (validStatusFilters as readonly string[]).includes(param) ? param : "ALL";
 }
 
 type RecruiterJobBoardProps = {
@@ -57,6 +64,7 @@ type RecruiterJobBoardProps = {
   companyName?: string | null;
   companies?: BoardCompanyOption[];
   onSelectCompany?: (companyId: string) => void;
+  onCreateCompany?: () => void;
   canRecruit: boolean;
   companyStatus?: "PENDING" | "ACTIVE" | "SUSPENDED" | "CLOSED";
   initialJobId?: string | null;
@@ -69,6 +77,7 @@ function RecruiterJobBoardContent({
   companyName = null,
   companies = [],
   onSelectCompany,
+  onCreateCompany,
   canRecruit,
   companyStatus = "PENDING",
   initialJobId,
@@ -91,6 +100,7 @@ function RecruiterJobBoardContent({
   const [parsedJdRefreshTick, setParsedJdRefreshTick] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [closingJob, setClosingJob] = useState<Job | null>(null);
 
   const [viewMode, setViewMode] = useState<"list" | "workspace">(
     initialJobId || routeIsNewJob ? "workspace" : "list"
@@ -99,10 +109,7 @@ function RecruiterJobBoardContent({
     routeTab ?? (initialJobId ? "pipeline" : "editor")
   );
   const [jobSearch, setJobSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>(() => {
-    const param = new URLSearchParams(window.location.search).get("status");
-    return param && ["DRAFT", "PUBLISHED", "CLOSED"].includes(param) ? param : "ALL";
-  });
+  const [statusFilter, setStatusFilter] = useState<string>(() => parseStatusFilter(location.search));
   const [sort, setSort] = useState("newest");
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilterValue>(emptyCategoryFilter);
   const [companyCounts, setCompanyCounts] = useState<{
@@ -161,6 +168,11 @@ function RecruiterJobBoardContent({
       rawNavigate(routes.recruiter.jobs, { replace: true });
     }
   }, [companyId, normalizedPath, rawNavigate]);
+
+  useEffect(() => {
+    const nextStatus = parseStatusFilter(location.search);
+    setStatusFilter((current) => (current === nextStatus ? current : nextStatus));
+  }, [location.search]);
 
   useEffect(() => {
     const prev = prevLocationRef.current;
@@ -612,7 +624,34 @@ function RecruiterJobBoardContent({
     });
   }
 
-  if (!companyId) return null;
+  function handleStatusFilterChange(nextStatus: string) {
+    setStatusFilter(nextStatus);
+    const params = new URLSearchParams(location.search);
+    if (nextStatus === "ALL" || !(validStatusFilters as readonly string[]).includes(nextStatus)) {
+      params.delete("status");
+    } else {
+      params.set("status", nextStatus);
+    }
+    const nextSearch = params.toString();
+    rawNavigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ""}`, { replace: true });
+  }
+
+  if (!companyId) {
+    return (
+      <EmptyState
+        icon={<CompanyIcon size={28} />}
+        title="Chưa có hồ sơ công ty"
+        description="Tạo hoặc chọn một hồ sơ công ty để bắt đầu đăng và quản lý tin tuyển dụng."
+        action={
+          onCreateCompany ? (
+            <Button type="button" variant="primary" size="sm" onClick={onCreateCompany}>
+              Tạo hồ sơ công ty
+            </Button>
+          ) : undefined
+        }
+      />
+    );
+  }
 
   const selectedJob = selectedRecord;
   const canPublish = canRecruit && companyStatus === "ACTIVE";
@@ -633,7 +672,7 @@ function RecruiterJobBoardContent({
           jobSearch={jobSearch}
           onJobSearchChange={setJobSearch}
           statusFilter={statusFilter}
-          onStatusFilterChange={setStatusFilter}
+          onStatusFilterChange={handleStatusFilterChange}
           sort={sort}
           onSortChange={setSort}
           categoryFilter={categoryFilter}
@@ -642,7 +681,10 @@ function RecruiterJobBoardContent({
           error={error}
           onNewJob={newJob}
           onSelectJob={selectJob}
-          onChangeState={(job, action) => void changeState(job, action)}
+          onChangeState={(job, action) => {
+            if (action === "close") setClosingJob(job);
+            else void changeState(job, action);
+          }}
         />
       )}
 
@@ -668,7 +710,7 @@ function RecruiterJobBoardContent({
           </span>
         </nav>
 
-        <main className="space-y-5">
+        <div className="space-y-5">
           {selectedJobId && activeTab !== "editor" && activeTab !== "review" && (
             <>
               {message && <ErrorBanner tone="success" message={message} />}
@@ -722,7 +764,7 @@ function RecruiterJobBoardContent({
                       </Button>
                     )}
                     {selectedJob.status === "PUBLISHED" && (
-                      <Button variant="danger" size="sm" onClick={() => void changeState(selectedJob, "close")}>
+                      <Button variant="danger" size="sm" disabled={saving} onClick={() => setClosingJob(selectedJob)}>
                         Đóng JD
                       </Button>
                     )}
@@ -868,6 +910,7 @@ function RecruiterJobBoardContent({
               saving={saving}
               message={message}
               error={error}
+              canRecruit={canRecruit}
               onAddSkill={addJdSkill}
               onUpdateSkill={updateJdSkill}
               onRemoveSkill={removeJdSkill}
@@ -977,7 +1020,10 @@ function RecruiterJobBoardContent({
               error={error}
               onUpdateForm={updateForm}
               onSubmit={save}
-              onChangeState={(job, action) => void changeState(job, action)}
+              onChangeState={(job, action) => {
+                if (action === "close") setClosingJob(job);
+                else void changeState(job, action);
+              }}
               onDuplicate={duplicateJob}
               onSuggestionApplied={(value) => {
                 updateForm("category", value);
@@ -993,8 +1039,29 @@ function RecruiterJobBoardContent({
               message="Bạn có quyền xem JD và pipeline, nhưng không thể sửa hoặc chuyển trạng thái."
             />
           )}
-        </main>
+        </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(closingJob)}
+        title="Đóng tin tuyển dụng"
+        description={
+          closingJob
+            ? `Bạn chắc chắn muốn đóng tin "${closingJob.title}"? Tin đã đóng sẽ ngừng tiếp nhận hồ sơ mới và không thể mở lại.`
+            : ""
+        }
+        confirmLabel={saving ? "Đang đóng…" : "Xác nhận đóng tin"}
+        busy={saving}
+        onCancel={() => {
+          if (!saving) setClosingJob(null);
+        }}
+        onConfirm={() => {
+          if (!closingJob) return;
+          const target = closingJob;
+          setClosingJob(null);
+          void changeState(target, "close");
+        }}
+      />
     </div>
   );
 }

@@ -316,13 +316,20 @@ export function CandidateCvPanel({ session, onLogout }: Props) {
     if (!review || !draft || !activeCv || saving) return;
     setSaving(true);
     setError(null);
+    const sanitizedPayload: ParsedCvPayload = {
+      ...draft,
+      experiences: draft.experiences.map((exp) => ({
+        ...exp,
+        responsibilities: exp.responsibilities.map((line) => line.trim()).filter(Boolean)
+      }))
+    };
     try {
       const updated = await apiRequest<ParsedCvReviewData>(
         `/api/v2/parsed-cvs/${review.cvVersionId}`,
         {
           method: "PUT",
           accessToken: session.accessToken,
-          body: JSON.stringify({ cvId: activeCv.cvId, expectedRevisionId: review.revisionId, payload: draft })
+          body: JSON.stringify({ cvId: activeCv.cvId, expectedRevisionId: review.revisionId, payload: sanitizedPayload })
         }
       );
       setReview(updated);
@@ -417,11 +424,13 @@ export function CandidateCvPanel({ session, onLogout }: Props) {
 
   async function openCvInBuilder(cv: CandidateCvRecord) {
     if (openingActionKey) return;
+    const cvVersionId = cv.activeVersion?.cvVersionId;
+    if (!cvVersionId) return;
     setOpeningActionKey(`builder:${cv.cvId}`);
     setError(null);
     try {
       const reviewData = await apiRequest<ParsedCvReviewData>(
-        `/api/v2/cvs/${cv.cvId}/parsed-review?cvVersionId=${cv.activeVersion.cvVersionId}`,
+        `/api/v2/parsed-cvs/${encodeURIComponent(cvVersionId)}`,
         { accessToken: session.accessToken }
       );
       const base = createCvDocument();
@@ -838,6 +847,11 @@ export function CandidateCvPanel({ session, onLogout }: Props) {
                 confirming={confirming}
                 onDraftChange={setDraft}
                 onSave={() => void saveDraft()}
+                onDiscard={() => {
+                  if (!review) return;
+                  setDraft(structuredClone(review.payload));
+                  setError(null);
+                }}
                 onConfirm={() => void confirmReview()}
                 onClose={closeReview}
               />

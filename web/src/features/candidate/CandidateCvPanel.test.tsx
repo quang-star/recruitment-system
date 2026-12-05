@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { CandidateCvPanel } from "./CandidateCvPanel";
-import { apiRequest } from "../../shared/api/client";
+import { apiDownload, apiRequest } from "../../shared/api/client";
 import { AuthSession } from "../../shared/auth/session";
 
 vi.mock("../../shared/api/client", async (original) => ({ ...await original<typeof import("../../shared/api/client")>(), apiRequest: vi.fn(), apiDownload: vi.fn(() => new Promise(() => {})) }));
@@ -260,4 +260,45 @@ it("duplicates a server draft and opens direct PDF overlay editor", { timeout: 1
   expect(
     await screen.findByRole("heading", { name: "Sửa nhanh trực tiếp trên PDF gốc" }, { timeout: 10000 }),
   ).toBeInTheDocument();
+});
+
+it("fetches parsed-cvs by cvVersionId when opening a parsed CV in CV Builder", { timeout: 15000 }, async () => {
+  vi.mocked(apiDownload).mockRejectedValueOnce(new Error("unavailable"));
+  vi.mocked(apiRequest).mockImplementation(async (path) => {
+    if (path === "/api/v2/cvs") return [cv];
+    if (path === "/api/v2/cvs/drafts") return [];
+    if (path === "/api/v2/parsed-cvs/version") return structuredClone(review);
+    throw new Error(`Unexpected path: ${path}`);
+  });
+  render(<CandidateCvPanel session={session} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Tinh chỉnh bằng CV Builder" }));
+  expect(await screen.findByRole("article", { name: /Bản xem nhanh CV/ }, { timeout: 10000 })).toBeInTheDocument();
+  expect(vi.mocked(apiRequest)).toHaveBeenCalledWith(
+    "/api/v2/parsed-cvs/version",
+    expect.objectContaining({ accessToken: "test" }),
+  );
+  expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.includes("parsed-review"))).toBe(false);
+});
+
+it("preserves spaces and newlines while typing responsibilities, sanitizes on save, and supports discarding edits", async () => {
+  render(<CandidateCvPanel session={session} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Xem bản phân tích" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Thêm kinh nghiệm" }));
+  const textarea = screen.getByLabelText("Trách nhiệm 1");
+  fireEvent.change(textarea, { target: { value: "Build API \nWrite tests" } });
+  expect(textarea).toHaveValue("Build API \nWrite tests");
+
+  fireEvent.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+  await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.some(([, options]) => options?.method === "PUT")).toBe(true));
+  const saveCall = vi.mocked(apiRequest).mock.calls.find(([, options]) => options?.method === "PUT")!;
+  expect(JSON.parse(saveCall[1]!.body as string).payload.experiences[0].responsibilities).toEqual([
+    "Build API",
+    "Write tests"
+  ]);
+
+  fireEvent.change(screen.getByLabelText("Kỹ năng 1"), { target: { value: "Go" } });
+  fireEvent.click(screen.getByRole("button", { name: "Hủy thay đổi" }));
+  expect(screen.getByLabelText("Kỹ năng 1")).toHaveValue("Java");
+  fireEvent.click(screen.getByRole("button", { name: "Đóng bản phân tích" }));
+  expect(screen.queryByLabelText("Kỹ năng 1")).not.toBeInTheDocument();
 });

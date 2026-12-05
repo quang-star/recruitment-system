@@ -1,4 +1,5 @@
 import { KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 
 import { ApiClientError, apiRequest } from "../../shared/api/client";
 import { AuthSession } from "../../shared/auth/session";
@@ -10,8 +11,10 @@ import {
   Notification,
   getNotificationTypeInfo,
   isApplicationNotificationType,
+  isRecruiterNotificationContext,
   resolveNotificationActionTarget
 } from "./notificationPresentation";
+import { dispatchUnreadNotificationCount } from "./useUnreadNotificationCount";
 
 export type { Notification } from "./notificationPresentation";
 
@@ -61,8 +64,9 @@ function applyReadUpdate(items: Notification[], notificationId: string, readAt: 
 }
 
 function NotificationCenterInner({ session, onLogout }: Props) {
+  const location = useLocation();
   const navigate = useSafeNavigate();
-  const isRecruiter = session.roles.includes("RECRUITER");
+  const isRecruiter = isRecruiterNotificationContext(location.pathname, session.roles);
   const [feed, setFeed] = useState<Feed>({ items: [], unreadCount: 0 });
   const [unreadSlice, setUnreadSlice] = useState<TabSlice | null>(null);
   const [applicationSlice, setApplicationSlice] = useState<TabSlice | null>(null);
@@ -74,6 +78,13 @@ function NotificationCenterInner({ session, onLogout }: Props) {
   const [activeTab, setActiveTab] = useState<TabType>("ALL");
   const [selectedNotification, setSelectedNotification] = useState<Notification | null>(null);
   const allStaleRef = useRef(false);
+  const loadedOnceRef = useRef(false);
+
+  useEffect(() => {
+    if (loadedOnceRef.current) {
+      dispatchUnreadNotificationCount(feed.unreadCount);
+    }
+  }, [feed.unreadCount]);
 
   const currentOffsetForTab = useCallback(
     (tab: TabType): number => {
@@ -95,6 +106,7 @@ function NotificationCenterInner({ session, onLogout }: Props) {
           accessToken: session.accessToken
         });
         const nextHasMore = Boolean(result.hasMore);
+        loadedOnceRef.current = true;
 
         setFeed((current) => ({
           ...current,

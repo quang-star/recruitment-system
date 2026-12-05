@@ -46,3 +46,22 @@ it("shows an error instead of stale results and supports retry", async () => {
   await waitFor(() => expect(result.current.items).toEqual(["restored"]));
   expect(result.current.error).toBeNull();
 });
+
+it("does not refetch or flash loading when accessToken rotates", async () => {
+  vi.mocked(apiRequest).mockResolvedValue({ items: ["kept"], page: 0, total: 1, size: 12 });
+  const { result, rerender } = renderHook(
+    ({ token }) => usePagedResource<string>("/jobs", {}, token),
+    { initialProps: { token: "token-1" } }
+  );
+  await waitFor(() => expect(result.current.items).toEqual(["kept"]));
+  expect(apiRequest).toHaveBeenCalledTimes(1);
+
+  rerender({ token: "token-2" });
+  expect(result.current.loading).toBe(false);
+  expect(result.current.items).toEqual(["kept"]);
+  expect(apiRequest).toHaveBeenCalledTimes(1);
+
+  act(() => result.current.refresh());
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(apiRequest).mock.calls[1][1]).toMatchObject({ accessToken: "token-2" });
+});

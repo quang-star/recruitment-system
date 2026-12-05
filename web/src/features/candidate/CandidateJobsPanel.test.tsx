@@ -1,8 +1,9 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, it, vi } from "vitest";
+import { MemoryRouter, useNavigate } from "react-router-dom";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CandidateJobsPanel } from "./CandidateJobsPanel";
-import { apiRequest } from "../../shared/api/client";
+import { apiRequest, createCorrelationId } from "../../shared/api/client";
 import { setPendingJobId, getPendingJobId } from "../../shared/pendingApplication";
 import { AuthSession } from "../../shared/auth/session";
 
@@ -10,6 +11,10 @@ vi.mock("../../shared/api/client", async (original) => ({
   ...await original<typeof import("../../shared/api/client")>(), apiRequest: vi.fn()
 }));
 const session = { accessToken: "test-token", userId: "candidate", roles: ["CANDIDATE"] } as AuthSession;
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 beforeEach(() => {
   vi.mocked(apiRequest).mockClear();
   vi.mocked(apiRequest).mockImplementation(async (path) => {
@@ -334,4 +339,99 @@ it("supports quick inline CV upload, confirmation, and submission from the apply
       })
     })
   );
+});
+
+it("falls back to crypto.getRandomValues for correlation/idempotency IDs when randomUUID is unavailable", async () => {
+  const originalCrypto = globalThis.crypto;
+  vi.stubGlobal("crypto", {
+    getRandomValues: originalCrypto.getRandomValues.bind(originalCrypto)
+  });
+
+  const fallbackId = createCorrelationId();
+  expect(fallbackId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+
+  const original = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation(async (path, options) => {
+    if (path === "/api/v2/cvs") return [{ cvId: "cv", title: "Backend CV", activeVersion: { cvVersionId: "cv-version", processingStatus: "CONFIRMED" } }];
+    if (path === "/api/v2/candidate/applications" && options?.method === "POST") return { applicationId: "new-app", matchingSupported: true };
+    return original(path, options);
+  });
+
+  const onApplied = vi.fn();
+  const user = userEvent.setup();
+  render(<CandidateJobsPanel session={session} initialJobId="chosen" dialogOnly onApplied={onApplied} />);
+  await screen.findByRole("dialog", { name: "Chosen job" });
+  await user.click(screen.getByRole("checkbox"));
+  await user.click(screen.getByRole("button", { name: /^Ứng tuyển$/ }));
+  await waitFor(() => expect(onApplied).toHaveBeenCalledOnce());
+  expect(apiRequest).toHaveBeenCalledWith(
+    "/api/v2/candidate/applications",
+    expect.objectContaining({
+      idempotencyKey: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+    })
+  );
+});
+
+it("syncs linked application selection when navigating between ?application= links while mounted", async () => {
+  vi.mocked(apiRequest).mockImplementation(async (path) => {
+    if (path.includes("applicationId=57")) {
+      return {
+        items: [{
+          applicationId: "57",
+          jobId: "9",
+          jobTitle: "First App Job",
+          companyName: "Alpha Corp",
+          status: "SUBMITTED",
+          appliedAt: "2026-11-01T00:00:00Z",
+          version: 1,
+          matchingSupported: false
+        }],
+        total: 1,
+        page: 0,
+        size: 8
+      };
+    }
+    if (path.includes("applicationId=58")) {
+      return {
+        items: [{
+          applicationId: "58",
+          jobId: "10",
+          jobTitle: "Second App Job",
+          companyName: "Beta Corp",
+          status: "INTERVIEW",
+          appliedAt: "2026-11-02T00:00:00Z",
+          version: 2,
+          matchingSupported: false
+        }],
+        total: 1,
+        page: 0,
+        size: 8
+      };
+    }
+    return [];
+  });
+
+  function Harness() {
+    const navigate = useNavigate();
+    return (
+      <>
+        <button type="button" onClick={() => navigate("/candidate/applications?application=58")}>
+          Chuyển sang hồ sơ 58
+        </button>
+        <CandidateJobsPanel session={session} applicationsOnly />
+      </>
+    );
+  }
+
+  const user = userEvent.setup();
+  render(
+    <MemoryRouter initialEntries={["/candidate/applications?application=57"]}>
+      <Harness />
+    </MemoryRouter>
+  );
+
+  expect(await screen.findByText("First App Job")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Chuyển sang hồ sơ 58" }));
+  expect(await screen.findByText("Second App Job")).toBeVisible();
+  expect(apiRequest).toHaveBeenCalledWith(expect.stringMatching(/applicationId=58/), expect.anything());
 });

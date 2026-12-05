@@ -3,6 +3,7 @@ import { apiRequest } from "../../shared/api/client";
 import { PageResult } from "../../shared/api/pagination";
 import { AuthSession } from "../../shared/auth/session";
 import { CheckCircleIcon, CvIcon, JobsIcon } from "../../shared/components/Icon";
+import { EnsureRouter, routes, useSafeNavigate } from "../../shared/router";
 import { Badge, Button, Card, EmptyState, ErrorBanner } from "../../shared/ui";
 import { workModeLabel } from "../public/jobPresentation";
 import { CvOverview, pendingCvStatuses, reviewCvStatuses } from "./cvStatus";
@@ -51,7 +52,8 @@ function applicationTone(status: string): "brand" | "success" | "warning" | "dan
   }
 }
 
-export function CandidateDashboard({ session, profile, onNavigate, onOpenJob }: Props) {
+function CandidateDashboardInner({ session, profile, onNavigate, onOpenJob }: Props) {
+  const navigate = useSafeNavigate();
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
   const [cvs, setCvs] = useState<CvOverview[] | null>(null);
   const [jobs, setJobs] = useState<Job[] | null>(null);
@@ -244,22 +246,24 @@ export function CandidateDashboard({ session, profile, onNavigate, onOpenJob }: 
                 ) : (
                   <div className="divide-y divide-border-subtle">
                     {recent.map((application) => (
-                      <article
+                      <button
+                        type="button"
                         key={application.applicationId}
-                        className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                        onClick={() => navigate(`${routes.candidate.applications}?application=${encodeURIComponent(application.applicationId)}`)}
+                        className="w-full py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-left bg-transparent border-0 hover:bg-slate-50/70 rounded-md px-2 -mx-2 transition-colors cursor-pointer"
                       >
-                        <div className="min-w-0">
-                          <h3 className="text-sm font-bold text-ink-900 m-0 truncate">
+                        <span className="min-w-0">
+                          <strong className="block text-sm font-bold text-ink-900 truncate">
                             {application.jobTitle || jobs?.find((job) => job.jobId === application.jobId)?.title || "Vị trí đã ứng tuyển"}
-                          </h3>
-                          <small className="text-xs text-ink-500">
+                          </strong>
+                          <small className="block text-xs text-ink-500">
                             {application.companyName ? `${application.companyName} · ` : ""}Đã gửi {new Date(application.appliedAt).toLocaleDateString("vi-VN")}
                           </small>
-                        </div>
+                        </span>
                         <Badge tone={applicationTone(application.status)}>
                           {applicationLabels[application.status] ?? application.status}
                         </Badge>
-                      </article>
+                      </button>
                     ))}
                   </div>
                 )}
@@ -377,5 +381,14 @@ export function CandidateDashboard({ session, profile, onNavigate, onOpenJob }: 
         </>
       )}
     </div>
+  );
+}
+
+/** Candidate home overview wrapped with router fallback for standalone tests. */
+export function CandidateDashboard(props: Props) {
+  return (
+    <EnsureRouter>
+      <CandidateDashboardInner {...props} />
+    </EnsureRouter>
   );
 }
