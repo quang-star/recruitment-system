@@ -95,6 +95,24 @@ class AuthIdentityTokenTests {
         }
     }
 
+    @Test
+    void rejectsSignedTokensWithMissingAudienceWithoutNullPointerException() throws Exception {
+        var config = new AuthSecurityConfig();
+        var key = new RSAKeyGenerator(2048).keyID("identity-test").generate();
+        var properties = properties();
+        var encoder = config.jwtEncoder(key);
+        var decoder = config.jwtDecoder(key, properties);
+        var claims = JwtClaimsSet.builder().issuer(properties.jwt().issuer())
+                .subject("42")
+                .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build();
+        String token = encoder.encode(JwtEncoderParameters.from(
+                JwsHeader.with(SignatureAlgorithm.RS256).keyId(key.getKeyID()).build(), claims)).getTokenValue();
+
+        assertThatThrownBy(() -> decoder.decode(token))
+                .isInstanceOf(JwtValidationException.class)
+                .hasMessageContaining("JWT audience is not accepted");
+    }
+
     private static AuthTokenProperties properties() {
         return new AuthTokenProperties(
                 new AuthTokenProperties.Jwt("http://identity-test", "identity-api", Duration.ofMinutes(15), Duration.ofDays(30)),

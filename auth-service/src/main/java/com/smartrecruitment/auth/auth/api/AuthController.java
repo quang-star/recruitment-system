@@ -111,7 +111,7 @@ public class AuthController {
         return sid == null || sid.isBlank() ? null : SubjectId.parse(sid);
     }
     public record RegisterRequest(@NotBlank @Email @Size(max = 320) String email,
-                                  @NotBlank @Size(min = 8, max = 128) String password,
+                                  @NotBlank @Size(min = 8, max = 128) @MaxUtf8Bytes(72) String password,
                                   @jakarta.validation.constraints.Pattern(regexp = "CANDIDATE|RECRUITER")
                                   String accountType) {}
     public record LoginRequest(@NotBlank @Email @Size(max = 320) String email,
@@ -123,9 +123,9 @@ public class AuthController {
     public record VerifyEmailRequest(@NotBlank @Size(min = 64, max = 128) String token) {}
     public record EmailRequest(@NotBlank @Email @Size(max = 320) String email) {}
     public record ResetPasswordRequest(@NotBlank @Size(min = 64, max = 128) String token,
-                                       @NotBlank @Size(min = 12, max = 128) String newPassword) {}
+                                       @NotBlank @Size(min = 12, max = 128) @MaxUtf8Bytes(72) String newPassword) {}
     public record ChangePasswordRequest(@NotBlank @Size(min = 8, max = 128) String currentPassword,
-                                        @NotBlank @Size(min = 12, max = 128) String newPassword) {}
+                                        @NotBlank @Size(min = 12, max = 128) @MaxUtf8Bytes(72) String newPassword) {}
     public record GenericAcceptedResponse(String message) {
         static GenericAcceptedResponse emailAction() {
             return new GenericAcceptedResponse(

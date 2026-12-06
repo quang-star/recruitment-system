@@ -83,6 +83,19 @@ class AuthAuthenticationServiceTests {
         assertThat(service.refresh(result.refreshToken(), null).refreshToken()).isEqualTo("refresh-token-2");
     }
 
+    @Test
+    void rejectsPasswordsOver72Utf8BytesOnLoginWithInvalidCredentials() {
+        Fixtures fixtures = new Fixtures(UserStatus.ACTIVE);
+        AuthAuthenticationService service = fixtures.service();
+
+        for (String password : List.of("a".repeat(73), "á".repeat(37))) {
+            assertThatThrownBy(() -> service.login(
+                    "candidate@example.com", password, "WEB", null, null, null))
+                    .isInstanceOf(InvalidCredentialsException.class);
+        }
+        assertThat(fixtures.sessionCreated).isFalse();
+    }
+
     private static final class Fixtures {
         private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
         private final AuthUser user;

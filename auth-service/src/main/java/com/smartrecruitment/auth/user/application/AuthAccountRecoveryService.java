@@ -91,6 +91,9 @@ public class AuthAccountRecoveryService {
 
     @Transactional
     public void resetPassword(String rawToken, String newPassword) {
+        if (newPassword == null || newPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new PasswordPolicyException("Password must not exceed 72 UTF-8 bytes");
+        }
         Instant now = Instant.now(clock);
         OneTimeTokenRepository.OneTimeToken token = tokens
                 .findActivePasswordResetToken(tokenGenerator.hash(rawToken), now)
@@ -111,13 +114,18 @@ public class AuthAccountRecoveryService {
 
     @Transactional
     public void changePassword(Long userId, String currentPassword, String newPassword) {
+        if (newPassword == null || newPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new PasswordPolicyException("Password must not exceed 72 UTF-8 bytes");
+        }
         Instant now = Instant.now(clock);
         AuthUser user = users.findById(userId)
                 .filter(value -> value.status() == UserStatus.ACTIVE)
                 .orElseThrow(CurrentUserUnavailableException::new);
         PasswordCredentialRepository.PasswordCredential current = credentials.findByUserId(user.id())
                 .orElseThrow(InvalidCredentialsException::new);
-        if (!passwordEncoder.matches(currentPassword, current.passwordHash())) {
+        if (currentPassword == null
+                || currentPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72
+                || !passwordEncoder.matches(currentPassword, current.passwordHash())) {
             throw new InvalidCredentialsException();
         }
         rejectReusedPassword(newPassword, current);

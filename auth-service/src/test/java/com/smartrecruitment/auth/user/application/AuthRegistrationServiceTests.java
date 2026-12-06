@@ -65,6 +65,18 @@ class AuthRegistrationServiceTests {
         assertThat(repositories.passwordInsertCount).isEqualTo(1);
     }
 
+    @Test
+    void rejectsPasswordsExceeding72Utf8Bytes() {
+        TestRepositories repositories = new TestRepositories();
+        AuthRegistrationService service = repositories.service();
+
+        for (String password : List.of("a".repeat(73), "á".repeat(37))) {
+            assertThatThrownBy(() -> service.register("candidate@example.com", password))
+                    .isInstanceOf(PasswordPolicyException.class);
+        }
+        assertThat(repositories.passwordInsertCount).isZero();
+    }
+
     private static final class TestRepositories {
         private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
         private final VerificationTokenGenerator tokenGenerator = new VerificationTokenGenerator() {

@@ -63,7 +63,10 @@ public class AuthAuthenticationService {
         AuthUser user = users.findByNormalizedEmail(normalizedEmail).orElse(null);
         PasswordCredentialRepository.PasswordCredential credential = user == null ? null
                 : credentials.findByUserId(user.id()).orElse(null);
-        boolean passwordMatches = credential != null && passwordEncoder.matches(password, credential.passwordHash());
+        boolean withinBcryptLimit = password != null
+                && password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 72;
+        boolean passwordMatches = withinBcryptLimit && credential != null
+                && passwordEncoder.matches(password, credential.passwordHash());
         Instant now = Instant.now(clock);
         if (!passwordMatches || user == null || user.status() != UserStatus.ACTIVE
                 || credential.lockedUntil() != null && credential.lockedUntil().isAfter(now)) {
