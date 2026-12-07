@@ -46,11 +46,21 @@ public class GatewaySecurityConfig {
                                 "/api/v2/auth/google/config").permitAll()
                         .pathMatchers("/api/v2/candidates/**", "/api/v2/cvs/**", "/api/v2/candidate/**",
                                 "/api/v2/parsed-cvs/**").hasRole("CANDIDATE")
-                        .pathMatchers("/api/v2/companies/invitations/accept-for-account").denyAll()
+                        .pathMatchers(
+                                "/api/v2/companies/invitations/accept-for-account",
+                                "/api/v2/jobs/versions/*/recruit-access",
+                                "/api/v2/jobs/versions/*/preview-access",
+                                "/api/v2/dashboard/reprocessing/eligibility"
+                        ).denyAll()
                         .pathMatchers("/api/v2/recruiter/**", "/api/v2/companies/**", "/api/v2/jobs/**",
                                 "/api/v2/parsed-jds/**").hasRole("RECRUITER")
                         .pathMatchers("/api/v2/applications/**").hasAnyRole("CANDIDATE", "RECRUITER")
-                        .pathMatchers("/api/v2/auth/admin/**").hasRole("SYSTEM_ADMIN")
+                        .pathMatchers(
+                                "/api/v2/auth/admin/**",
+                                "/api/v2/dashboard/companies/**",
+                                "/api/v2/dashboard/catalog/**",
+                                "/api/v2/taxonomy/**"
+                        ).hasRole("SYSTEM_ADMIN")
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer.jwt(jwt ->
                         jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)))
@@ -72,7 +82,8 @@ public class GatewaySecurityConfig {
                                    @Value("${AUTH_JWT_ISSUER:http://localhost:8080}") String issuer,
                                    @Value("${AUTH_JWT_AUDIENCE:smart-recruitment-api}") String audience) {
         NimbusReactiveJwtDecoder decoder = NimbusReactiveJwtDecoder.withJwkSetUri(jwksUri).build();
-        OAuth2TokenValidator<Jwt> audienceValidator = jwt -> jwt.getAudience().contains(audience)
+        OAuth2TokenValidator<Jwt> audienceValidator = jwt -> jwt.getAudience() != null
+                && jwt.getAudience().contains(audience)
                 ? OAuth2TokenValidatorResult.success()
                 : OAuth2TokenValidatorResult.failure(
                         new OAuth2Error("invalid_token", "JWT audience is not accepted", null));
