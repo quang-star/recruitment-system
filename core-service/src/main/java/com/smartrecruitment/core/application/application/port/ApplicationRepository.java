@@ -30,6 +30,9 @@ public interface ApplicationRepository {
     Optional<Application> findForCandidate(Long candidateUserId, Long applicationId);
     List<Application> findAllForRecruiter(Long recruiterUserId, Long jobId);
     Optional<Application> findForRecruiter(Long recruiterUserId, Long applicationId);
+    default Optional<Application> findForReviewer(Long recruiterUserId, Long applicationId) {
+        return findForRecruiter(recruiterUserId, applicationId);
+    }
     Optional<Application> updateStatus(Long recruiterUserId, Long applicationId, ApplicationStatus status,
                                        String reason, long expectedVersion);
     Optional<Application> withdraw(Long candidateUserId, Long applicationId, String reason, long expectedVersion);

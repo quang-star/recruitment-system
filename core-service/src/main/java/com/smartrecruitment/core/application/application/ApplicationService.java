@@ -11,6 +11,7 @@ import com.smartrecruitment.core.shared.application.PageResult;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -157,6 +158,9 @@ public class ApplicationService {
                                     String reason, long expectedVersion) {
         Application current = applications.findForRecruiter(recruiterUserId, applicationId)
                 .orElseThrow(ApplicationNotFoundException::new);
+        if (applications.findForReviewer(recruiterUserId, applicationId).isEmpty()) {
+            throw new AccessDeniedException("Reviewer role is required to update application status");
+        }
         validateTransition(current.status(), target, reason);
         Application updated = applications.updateStatus(recruiterUserId, applicationId, target, reason, expectedVersion)
                 .orElseThrow(ApplicationConflictException::new);

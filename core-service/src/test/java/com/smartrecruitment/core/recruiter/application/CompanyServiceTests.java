@@ -83,6 +83,23 @@ class CompanyServiceTests {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void rejectsJavascriptOrInvalidUrlsOnCompanyCreation() {
+        InMemoryCompanies repository = new InMemoryCompanies();
+        CompanyService service = new CompanyService(repository);
+        Long owner = com.smartrecruitment.core.support.TestIds.next();
+
+        assertThatThrownBy(() -> service.create(owner, "Acme Legal", "Acme", "acme", null, "javascript:alert(1)",
+                "VN", null, null, null, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.create(owner, "Acme Legal", "Acme", "acme", null, "https://acme.example.com",
+                "VN", null, null, "javascript:alert(1)", null))
+                .isInstanceOf(IllegalArgumentException.class);
+        Company valid = service.create(owner, "Acme Legal", "Acme", "acme", null, "https://acme.example.com",
+                "VN", null, null, "/companies/seed-expanded/acme-logo.webp", null);
+        assertThat(valid.logoUrl()).isEqualTo("/companies/seed-expanded/acme-logo.webp");
+    }
+
     private static final class InMemoryCompanies implements CompanyRepository {
         private final List<Company> companies = new ArrayList<>();
         private final List<Long> ownerIds = new ArrayList<>();

@@ -250,6 +250,13 @@ public class JobService {
     }
 
     @Transactional(readOnly = true)
+    public void requirePublicPreviewAccessForVersion(Long jobVersionId) {
+        if (!jobs.canPreviewJobVersion(jobVersionId)) {
+            throw new JobNotFoundException();
+        }
+    }
+
+    @Transactional(readOnly = true)
     public JobAnalytics analytics(Long userId, Long jobId) {
         return jobs.analyticsForMember(jobId, userId).orElseThrow(JobNotFoundException::new);
     }

@@ -1,5 +1,7 @@
 package com.smartrecruitment.core.recruiter.domain;
 
+import com.smartrecruitment.core.shared.domain.SafeUrls;
+
 import java.util.Objects;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -18,13 +20,13 @@ public record Company(Long id, String legalName, String displayName, String slug
         slug = required(slug, "slug", 160).toLowerCase(Locale.ROOT);
         if (!SLUG.matcher(slug).matches()) throw new IllegalArgumentException("slug has invalid format");
         description = optional(description, "description", 10000);
-        websiteUrl = optional(websiteUrl, "websiteUrl", 500);
+        websiteUrl = SafeUrls.requireHttpUrl(websiteUrl, "websiteUrl", 500);
         countryCode = required(countryCode, "countryCode", 2).toUpperCase();
         if (!countryCode.matches("^[A-Z]{2}$")) throw new IllegalArgumentException("countryCode has invalid format");
         registrationNumber = optional(registrationNumber, "registrationNumber", 80);
         sizeRange = optional(sizeRange, "sizeRange", 30);
-        logoUrl = optional(logoUrl, "logoUrl", 1000);
-        coverImageUrl = optional(coverImageUrl, "coverImageUrl", 1000);
+        logoUrl = SafeUrls.requireImageOrRelativeUrl(logoUrl, "logoUrl", 1000);
+        coverImageUrl = SafeUrls.requireImageOrRelativeUrl(coverImageUrl, "coverImageUrl", 1000);
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(verificationStatus, "verificationStatus");
         Objects.requireNonNull(createdByUserId, "createdByUserId");

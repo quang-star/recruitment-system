@@ -134,6 +134,12 @@ public class JobController {
         return Map.of("allowed", true);
     }
 
+    @GetMapping("/api/v2/jobs/versions/{jobVersionId}/preview-access")
+    public Map<String, Boolean> previewAccessForVersion(@PathVariable Long jobVersionId) {
+        jobs.requirePublicPreviewAccessForVersion(jobVersionId);
+        return Map.of("allowed", true);
+    }
+
     @GetMapping("/api/v2/jobs/{jobId}/analytics")
     public JobAnalytics analytics(@AuthenticationPrincipal Jwt jwt, @PathVariable Long jobId) {
         return jobs.analytics(userId(jwt), jobId);

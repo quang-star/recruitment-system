@@ -37,5 +37,7 @@ public interface JobRepository {
 
     default boolean canRecruitJobVersion(Long jobVersionId, Long userId) { return false; }
 
+    default boolean canPreviewJobVersion(Long jobVersionId) { return false; }
+
     default Optional<JobAnalytics> analyticsForMember(Long jobId, Long userId) { return Optional.empty(); }
 }

@@ -72,7 +72,13 @@ class GlobalExceptionHandlerTests {
         violations.add(mockViolation("upload.title", "size must be between 0 and 160"));
 
         var request = new MockHttpServletRequest("DELETE", "/api/v2/cvs/drafts/1");
-        var response = handler.handleConstraintViolation(new ConstraintViolationException(violations), request);
+        var exception = new ConstraintViolationException(violations) {
+            @Override
+            public Set<ConstraintViolation<?>> getConstraintViolations() {
+                return violations;
+            }
+        };
+        var response = handler.handleConstraintViolation(exception, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         ApiError body = response.getBody();
@@ -111,6 +117,22 @@ class GlobalExceptionHandlerTests {
                 .andExpect(jsonPath("$.message").value("Request contains invalid fields"))
                 .andExpect(jsonPath("$.details.fields.version").isNotEmpty())
                 .andExpect(jsonPath("$.details.fields.name").isNotEmpty());
+    }
+
+    @Test
+    void mapsAccessDeniedAndResponseStatusToApiError() {
+        var request = new MockHttpServletRequest("GET", "/api/v2/dashboard/metrics");
+        var denied = handler.handleAccessDenied(
+                new org.springframework.security.access.AccessDeniedException("Not allowed"), request);
+        assertEquals(HttpStatus.FORBIDDEN, denied.getStatusCode());
+        assertNotNull(denied.getBody());
+        assertEquals("FORBIDDEN", denied.getBody().code());
+
+        var rse = handler.handleResponseStatus(
+                new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "Admin required"), request);
+        assertEquals(HttpStatus.FORBIDDEN, rse.getStatusCode());
+        assertNotNull(rse.getBody());
+        assertEquals("Admin required", rse.getBody().message());
     }
 
     private void assertUploadError(String uri, String expectedCode, String expectedMessage,

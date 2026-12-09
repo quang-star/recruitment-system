@@ -53,4 +53,16 @@ class CandidateProfileTests {
         assertThat(profile.visibility()).isEqualTo(ProfileVisibility.PRIVATE);
         assertThat(profile.version()).isZero();
     }
+
+    @Test
+    void rejectsUnsafeUrlSchemesInLinksAndAvatar() {
+        assertThatThrownBy(() -> CandidateProfile.create(
+                com.smartrecruitment.core.support.TestIds.next(), "Nguyen Van A", null, null,
+                ProfileVisibility.PRIVATE, null, null, "javascript:alert(1)", null, null, null, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> CandidateProfile.create(
+                com.smartrecruitment.core.support.TestIds.next(), "Nguyen Van A", null, null,
+                ProfileVisibility.PRIVATE, null, null, null, null, null, "//evil.example.com/a.png", null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

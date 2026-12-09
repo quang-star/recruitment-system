@@ -136,6 +136,28 @@ class CategoryServiceTests {
     }
 
     @Test
+    void rejectsApprovingPendingChildWhenDuplicateExistsUnderCanonicalMergedParent() {
+        Long mergedParentId = com.smartrecruitment.core.support.TestIds.next();
+        Long canonicalIndustryId = com.smartrecruitment.core.support.TestIds.next();
+        Long pendingChildId = com.smartrecruitment.core.support.TestIds.next();
+        Long existingChildId = com.smartrecruitment.core.support.TestIds.next();
+        var mergedParent = new CategoryEntry(mergedParentId, CategoryKind.INDUSTRY, null, "Old Industry", "MERGED", canonicalIndustryId, 1L);
+        var canonicalIndustry = new CategoryEntry(canonicalIndustryId, CategoryKind.INDUSTRY, null, "Canonical Industry", "ACTIVE", null, 0L);
+        var pendingChild = new CategoryEntry(pendingChildId, CategoryKind.SPECIALIZATION, mergedParentId, "Backend Engineering", "PENDING", null, 0L);
+        var existingChild = new CategoryEntry(existingChildId, CategoryKind.SPECIALIZATION, canonicalIndustryId, "Backend Engineering", "ACTIVE", null, 0L);
+
+        when(repository.find(pendingChildId)).thenReturn(Optional.of(pendingChild));
+        when(repository.find(mergedParentId)).thenReturn(Optional.of(mergedParent));
+        when(repository.find(canonicalIndustryId)).thenReturn(Optional.of(canonicalIndustry));
+        when(repository.findAllByKindAndNormalizedName(CategoryKind.SPECIALIZATION, "backend engineering"))
+                .thenReturn(List.of(pendingChild, existingChild));
+
+        assertThatThrownBy(() -> service.act(actor, pendingChildId, 0, "APPROVE", null, null, "Duplicate check", correlation))
+                .isInstanceOf(CategoryConflictException.class);
+        verify(repository, never()).update(any(), any(), anyString(), any(), anyString(), anyString(), any());
+    }
+
+    @Test
     void listPublicCategoriesAvoidsPerRowParentLookupsAndCachesMergedParents() {
         Long activeParentId = com.smartrecruitment.core.support.TestIds.next();
         Long activeChildId = com.smartrecruitment.core.support.TestIds.next();

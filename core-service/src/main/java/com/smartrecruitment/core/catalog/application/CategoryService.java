@@ -110,6 +110,13 @@ public class CategoryService {
                 Long parentId = before.parentId() == null ? null : canonicalId(before.parentId());
                 validateParent(before.kind(), parentId, true);
                 if (name != null) clean = cleanName(name);
+                String normalized = normalize(clean);
+                for (CategoryEntry sibling : categories.findAllByKindAndNormalizedName(before.kind(), normalized)) {
+                    if (!sibling.id().equals(before.id())
+                            && Objects.equals(canonicalId(sibling.parentId()), parentId)) {
+                        throw new CategoryConflictException();
+                    }
+                }
                 status = "ACTIVE";
             }
             case "REJECT" -> {

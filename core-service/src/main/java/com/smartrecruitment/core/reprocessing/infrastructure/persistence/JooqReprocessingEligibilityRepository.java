@@ -47,15 +47,17 @@ public class JooqReprocessingEligibilityRepository implements ReprocessingEligib
     private Reason jd(ReprocessingEligibilityCheck check) {
         var canRecruit = DSL.field(DSL.exists(dsl.selectOne().from(COMPANY_MEMBERS)
                 .where(COMPANY_MEMBERS.COMPANY_ID.eq(JOBS.COMPANY_ID))
-                .and(COMPANY_MEMBERS.USER_ID.eq(JOB_VERSIONS.CREATED_BY_USER_ID))
                 .and(COMPANY_MEMBERS.STATUS.eq("ACTIVE"))
                 .and(COMPANY_MEMBERS.ROLE.in("OWNER", "COMPANY_ADMIN", "RECRUITER")))).as("can_recruit");
-        var source = dsl.select(JOBS.STATUS, JOBS.ACTIVE_VERSION_ID, JOB_VERSIONS.ID,
+        var source = dsl.select(JOBS.STATUS, JOBS.ACTIVE_VERSION_ID, COMPANIES.STATUS, JOB_VERSIONS.ID,
                         JOB_VERSIONS.CREATED_BY_USER_ID, JOB_VERSIONS.SOURCE_HASH, JOB_VERSIONS.MATCHING_DOMAIN, canRecruit)
                 .from(JOB_VERSIONS).join(JOBS).on(JOBS.ID.eq(JOB_VERSIONS.JOB_ID))
                 .join(COMPANIES).on(COMPANIES.ID.eq(JOBS.COMPANY_ID))
                 .where(JOB_VERSIONS.ID.eq(check.resourceId())).fetchOne();
-        if (source == null || "CLOSED".equals(source.get(JOBS.STATUS))) return Reason.SOURCE_NOT_AVAILABLE;
+        if (source == null || "CLOSED".equals(source.get(JOBS.STATUS))
+                || !"ACTIVE".equals(source.get(COMPANIES.STATUS))) {
+            return Reason.SOURCE_NOT_AVAILABLE;
+        }
         if (!check.sourceOwnerId().equals(source.get(JOB_VERSIONS.CREATED_BY_USER_ID))
                 || !check.sourceHash().equals(source.get(JOB_VERSIONS.SOURCE_HASH))
                 || !source.get(JOB_VERSIONS.ID).equals(source.get(JOBS.ACTIVE_VERSION_ID))) return Reason.SOURCE_CHANGED;

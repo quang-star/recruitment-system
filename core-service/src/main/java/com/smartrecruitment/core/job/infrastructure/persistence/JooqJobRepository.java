@@ -278,6 +278,20 @@ public class JooqJobRepository implements JobRepository {
     }
 
     @Override
+    public boolean canPreviewJobVersion(Long jobVersionId) {
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        return dsl.fetchExists(dsl.selectOne()
+                .from(JOB_VERSIONS)
+                .join(JOBS).on(JOBS.ACTIVE_VERSION_ID.eq(JOB_VERSIONS.ID).and(JOBS.ID.eq(JOB_VERSIONS.JOB_ID)))
+                .join(COMPANIES).on(COMPANIES.ID.eq(JOBS.COMPANY_ID))
+                .where(JOB_VERSIONS.ID.eq(jobVersionId))
+                .and(JOBS.STATUS.eq(JobStatus.PUBLISHED.name()))
+                .and(COMPANIES.STATUS.eq("ACTIVE"))
+                .and(JOB_VERSIONS.APPLICATION_DEADLINE.isNull()
+                        .or(JOB_VERSIONS.APPLICATION_DEADLINE.gt(now))));
+    }
+
+    @Override
     public Optional<JobAnalytics> analyticsForMember(Long jobId, Long userId) {
         Long internalId = internalIdForMember(jobId, userId);
         if (internalId == null) return Optional.empty();

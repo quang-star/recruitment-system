@@ -124,6 +124,14 @@ class JobServiceTests {
     }
 
     @Test
+    void requirePublicPreviewAccessRejectsUnpublishedVersions() {
+        FakeJobs jobs = new FakeJobs();
+        JobService service = new JobService(jobs, new AllowCompany());
+        assertThatThrownBy(() -> service.requirePublicPreviewAccessForVersion(999L))
+                .isInstanceOf(JobNotFoundException.class);
+    }
+
+    @Test
     void removesPrivateSnapshotWhenOutboxAppendFails() {
         FakeJobs jobs = new FakeJobs();
         RecordingStorage storage = new RecordingStorage();

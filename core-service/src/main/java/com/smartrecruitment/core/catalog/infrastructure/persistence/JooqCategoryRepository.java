@@ -52,6 +52,15 @@ public class JooqCategoryRepository implements CategoryRepository {
         return dsl.selectFrom(CATALOG).where(KIND.eq(kind.name())).and(parentId == null ? PARENT.isNull() : PARENT.eq(parentId))
                 .and(NORMALIZED.eq(name)).and(STATUS.in("ACTIVE", "PENDING", "DEFERRED")).fetchOptional(this::entry);
     }
+
+    @Override
+    public List<CategoryEntry> findAllByKindAndNormalizedName(CategoryKind kind, String normalizedName) {
+        return dsl.selectFrom(CATALOG)
+                .where(KIND.eq(kind.name()))
+                .and(NORMALIZED.eq(normalizedName))
+                .and(STATUS.in("ACTIVE", "PENDING", "DEFERRED"))
+                .fetch(this::entry);
+    }
     @Override
     public CategoryEntry insert(CategoryEntry entry, String normalizedName, Long actor, String reason, UUID correlationId) {
         try {

@@ -12,6 +12,9 @@ public interface CategoryRepository {
     List<CategoryEntry> list(boolean includeInactive);
     Optional<CategoryEntry> find(Long id);
     Optional<CategoryEntry> findByName(CategoryKind kind, Long parentId, String normalizedName);
+    default List<CategoryEntry> findAllByKindAndNormalizedName(CategoryKind kind, String normalizedName) {
+        return List.of();
+    }
     CategoryEntry insert(CategoryEntry entry, String normalizedName, Long actor, String reason, UUID correlationId);
     boolean update(CategoryEntry before, CategoryEntry after, String normalizedName, Long actor, String action,
                    String reason, UUID correlationId);

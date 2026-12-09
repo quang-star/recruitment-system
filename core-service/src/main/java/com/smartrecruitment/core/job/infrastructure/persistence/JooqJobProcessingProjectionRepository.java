@@ -26,9 +26,10 @@ public class JooqJobProcessingProjectionRepository {
         }
         var current = dsl.selectFrom(JOB_PROCESSING_PROJECTIONS)
                 .where(JOB_PROCESSING_PROJECTIONS.JOB_VERSION_ID.eq(jobVersionId))
+                .forUpdate()
                 .fetchOne();
         if (current == null) {
-            dsl.insertInto(JOB_PROCESSING_PROJECTIONS)
+            int inserted = dsl.insertInto(JOB_PROCESSING_PROJECTIONS)
                     .set(JOB_PROCESSING_PROJECTIONS.JOB_ID, jobId)
                     .set(JOB_PROCESSING_PROJECTIONS.JOB_VERSION_ID, jobVersionId)
                     .set(JOB_PROCESSING_PROJECTIONS.PROCESSING_TASK_ID, processingTaskId)
@@ -37,8 +38,19 @@ public class JooqJobProcessingProjectionRepository {
                     .set(JOB_PROCESSING_PROJECTIONS.FAILURE_CODE, failureCode)
                     .set(JOB_PROCESSING_PROJECTIONS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
                     .set(JOB_PROCESSING_PROJECTIONS.VERSION, 0L)
+                    .onConflict(JOB_PROCESSING_PROJECTIONS.JOB_VERSION_ID)
+                    .doNothing()
                     .execute();
-            return;
+            if (inserted == 1) {
+                return;
+            }
+            current = dsl.selectFrom(JOB_PROCESSING_PROJECTIONS)
+                    .where(JOB_PROCESSING_PROJECTIONS.JOB_VERSION_ID.eq(jobVersionId))
+                    .forUpdate()
+                    .fetchOne();
+            if (current == null) {
+                return;
+            }
         }
         if (!sourceHash.equals(current.getSourceHash().trim())) {
             return;
@@ -46,7 +58,7 @@ public class JooqJobProcessingProjectionRepository {
         if ("CONFIRMED".equals(current.getStatus()) && !"CONFIRMED".equals(status)) {
             return;
         }
-        dsl.update(JOB_PROCESSING_PROJECTIONS)
+        var update = dsl.update(JOB_PROCESSING_PROJECTIONS)
                 .set(JOB_PROCESSING_PROJECTIONS.PROCESSING_TASK_ID,
                         processingTaskId == null ? current.getProcessingTaskId() : processingTaskId)
                 .set(JOB_PROCESSING_PROJECTIONS.SOURCE_HASH, sourceHash)
@@ -54,8 +66,11 @@ public class JooqJobProcessingProjectionRepository {
                 .set(JOB_PROCESSING_PROJECTIONS.FAILURE_CODE, failureCode)
                 .set(JOB_PROCESSING_PROJECTIONS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
                 .set(JOB_PROCESSING_PROJECTIONS.VERSION, JOB_PROCESSING_PROJECTIONS.VERSION.plus(1L))
-                .where(JOB_PROCESSING_PROJECTIONS.JOB_VERSION_ID.eq(jobVersionId))
-                .execute();
+                .where(JOB_PROCESSING_PROJECTIONS.JOB_VERSION_ID.eq(jobVersionId));
+        if (!"CONFIRMED".equals(status)) {
+            update = update.and(JOB_PROCESSING_PROJECTIONS.STATUS.ne("CONFIRMED"));
+        }
+        update.execute();
     }
 
     public boolean isConfirmed(Long jobVersionId) {

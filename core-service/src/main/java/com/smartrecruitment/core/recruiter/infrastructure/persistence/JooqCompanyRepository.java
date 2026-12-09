@@ -153,7 +153,9 @@ public class JooqCompanyRepository implements CompanyRepository {
                 .set(COMPANY_MEMBERS.STATUS, status)
                 .set(COMPANY_MEMBERS.UPDATED_AT, TimestampGuards.atLeast(COMPANY_MEMBERS.CREATED_AT, now))
                 .set(COMPANY_MEMBERS.VERSION, COMPANY_MEMBERS.VERSION.plus(1L));
-        if ("LEFT".equals(status)) update.set(COMPANY_MEMBERS.LEFT_AT, now);
+        if ("LEFT".equals(status)) {
+            update.set(COMPANY_MEMBERS.LEFT_AT, TimestampGuards.atLeast(COMPANY_MEMBERS.JOINED_AT, now));
+        }
         return update.where(COMPANY_MEMBERS.COMPANY_ID.eq(internalCompanyId))
                 .and(COMPANY_MEMBERS.ID.eq(memberId))
                 .and(COMPANY_MEMBERS.ROLE.ne("OWNER"))
