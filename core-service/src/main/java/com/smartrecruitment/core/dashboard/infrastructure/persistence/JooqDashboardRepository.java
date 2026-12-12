@@ -1,6 +1,6 @@
 package com.smartrecruitment.core.dashboard.infrastructure.persistence;
 
-import com.smartrecruitment.core.dashboard.application.port.DashboardRepository;
+import com.smartrecruitment.core.dashboard.application.DashboardRepository;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 

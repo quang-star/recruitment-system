@@ -1,7 +1,7 @@
 package com.smartrecruitment.auth.user.infrastructure.notification;
 
 import com.smartrecruitment.auth.user.application.VerificationEmailDeliveryException;
-import com.smartrecruitment.auth.user.application.port.VerificationEmailSender;
+import com.smartrecruitment.auth.user.application.VerificationEmailSender;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;

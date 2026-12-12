@@ -1,6 +1,5 @@
 package com.smartrecruitment.core.catalog.application;
 
-import com.smartrecruitment.core.catalog.application.port.CategoryRepository;
 import com.smartrecruitment.core.shared.application.PageResult;
 import org.junit.jupiter.api.Test;
 

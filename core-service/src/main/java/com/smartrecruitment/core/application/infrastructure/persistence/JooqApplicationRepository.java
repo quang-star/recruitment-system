@@ -3,7 +3,7 @@ package com.smartrecruitment.core.application.infrastructure.persistence;
 import com.smartrecruitment.core.application.application.ApplicationConflictException;
 import com.smartrecruitment.core.application.application.ApplicationSearch;
 import com.smartrecruitment.core.application.application.ApplicationSubmission;
-import com.smartrecruitment.core.application.application.port.ApplicationRepository;
+import com.smartrecruitment.core.application.application.ApplicationRepository;
 import com.smartrecruitment.core.application.domain.Application;
 import com.smartrecruitment.core.application.domain.ApplicationCvSnapshot;
 import com.smartrecruitment.core.application.domain.ApplicationSource;

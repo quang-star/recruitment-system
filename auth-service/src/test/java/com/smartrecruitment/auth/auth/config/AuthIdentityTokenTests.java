@@ -2,7 +2,7 @@ package com.smartrecruitment.auth.auth.config;
 
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.smartrecruitment.auth.user.application.AuthTokenProperties;
-import com.smartrecruitment.auth.user.application.port.SessionRepository;
+import com.smartrecruitment.auth.user.application.SessionRepository;
 import com.smartrecruitment.auth.user.domain.AuthUser;
 import com.smartrecruitment.auth.user.domain.UserStatus;
 import org.junit.jupiter.api.Test;

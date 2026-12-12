@@ -1,7 +1,7 @@
 package com.smartrecruitment.core.candidate.application;
 
 import com.smartrecruitment.core.candidate.domain.CandidateProfile;
-import com.smartrecruitment.core.shared.application.port.ObjectStorage;
+import com.smartrecruitment.core.shared.application.ObjectStorage;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

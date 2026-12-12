@@ -1,10 +1,9 @@
 package com.smartrecruitment.core.recruiter.application;
 
-import com.smartrecruitment.core.recruiter.application.port.CompanyRepository;
 import com.smartrecruitment.core.recruiter.domain.Company;
 import com.smartrecruitment.core.recruiter.domain.CompanyStatus;
 import com.smartrecruitment.core.recruiter.domain.CompanyVerificationStatus;
-import com.smartrecruitment.core.shared.application.port.ObjectStorage;
+import com.smartrecruitment.core.shared.application.ObjectStorage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;

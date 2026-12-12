@@ -1,6 +1,6 @@
 package com.smartrecruitment.auth.user.infrastructure.persistence;
 import com.smartrecruitment.auth.infrastructure.jooq.generated.tables.records.AuthUsersRecord;
-import com.smartrecruitment.auth.user.application.port.AuthUserRepository;
+import com.smartrecruitment.auth.user.application.AuthUserRepository;
 import com.smartrecruitment.auth.user.domain.AuthUser;
 import com.smartrecruitment.auth.user.domain.UserStatus;
 import org.jooq.DSLContext;

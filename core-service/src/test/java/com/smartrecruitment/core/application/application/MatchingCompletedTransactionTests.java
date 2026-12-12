@@ -1,6 +1,6 @@
 package com.smartrecruitment.core.application.application;
 
-import com.smartrecruitment.core.application.infrastructure.messaging.MatchingCompletedListener;
+import com.smartrecruitment.core.application.infrastructure.MatchingCompletedListener;
 import com.smartrecruitment.core.application.infrastructure.persistence.JooqApplicationMatchingProjectionRepository;
 import com.smartrecruitment.core.notification.application.NotificationService;
 import org.junit.jupiter.api.Test;

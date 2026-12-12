@@ -1,5 +1,5 @@
 package com.smartrecruitment.auth.user.infrastructure.persistence;
-import com.smartrecruitment.auth.user.application.port.PasswordCredentialRepository;
+import com.smartrecruitment.auth.user.application.PasswordCredentialRepository;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 import java.time.Instant;

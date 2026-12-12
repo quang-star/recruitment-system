@@ -1,11 +1,10 @@
 package com.smartrecruitment.core.application.application;
 
-import com.smartrecruitment.core.application.application.port.ApplicationRepository;
 import com.smartrecruitment.core.application.domain.Application;
 import com.smartrecruitment.core.application.domain.ApplicationStatus;
 import com.smartrecruitment.core.application.domain.ApplicationStatusChange;
 import com.smartrecruitment.core.shared.application.PrivacyEvent;
-import com.smartrecruitment.core.shared.application.port.OutboxEventRepository;
+import com.smartrecruitment.core.shared.application.OutboxEventRepository;
 import com.smartrecruitment.core.notification.application.NotificationService;
 import com.smartrecruitment.core.shared.application.PageResult;
 

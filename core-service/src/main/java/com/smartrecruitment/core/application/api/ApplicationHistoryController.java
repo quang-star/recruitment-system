@@ -1,6 +1,6 @@
 package com.smartrecruitment.core.application.api;
 
-import com.smartrecruitment.core.application.api.dto.ApplicationStatusChangeResponse;
+import com.smartrecruitment.core.application.api.ApplicationApiModels.ApplicationStatusChangeResponse;
 import com.smartrecruitment.core.application.application.ApplicationService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;

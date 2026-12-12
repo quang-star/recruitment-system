@@ -2,7 +2,7 @@ package com.smartrecruitment.core.cv.api;
 
 import com.smartrecruitment.core.shared.domain.ExternalAiConsent;
 
-import com.smartrecruitment.core.cv.api.dto.CandidateCvResponse;
+import com.smartrecruitment.core.cv.api.CvApiModels.CandidateCvResponse;
 import com.smartrecruitment.core.cv.application.CvService;
 import com.smartrecruitment.core.shared.api.CorrelationIdFilter;
 import jakarta.validation.constraints.Size;

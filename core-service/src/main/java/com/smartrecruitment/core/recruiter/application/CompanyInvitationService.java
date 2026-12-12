@@ -1,9 +1,5 @@
 package com.smartrecruitment.core.recruiter.application;
 
-import com.smartrecruitment.core.recruiter.application.port.CompanyInvitationRepository;
-import com.smartrecruitment.core.recruiter.application.port.CompanyInvitationSender;
-import com.smartrecruitment.core.recruiter.application.port.CompanyInvitationTokenGenerator;
-import com.smartrecruitment.core.recruiter.application.port.CompanyRepository;
 import com.smartrecruitment.core.recruiter.domain.CompanyInvitation;
 import com.smartrecruitment.core.recruiter.domain.CompanyMember;
 import org.springframework.dao.DataIntegrityViolationException;

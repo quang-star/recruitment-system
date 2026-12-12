@@ -1,6 +1,6 @@
 package com.smartrecruitment.auth.user.infrastructure.persistence;
 
-import com.smartrecruitment.auth.user.application.port.SessionRepository;
+import com.smartrecruitment.auth.user.application.SessionRepository;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 

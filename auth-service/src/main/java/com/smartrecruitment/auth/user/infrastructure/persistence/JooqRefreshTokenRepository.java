@@ -1,5 +1,5 @@
 package com.smartrecruitment.auth.user.infrastructure.persistence;
-import com.smartrecruitment.auth.user.application.port.RefreshTokenRepository;
+import com.smartrecruitment.auth.user.application.RefreshTokenRepository;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 import java.time.Instant;

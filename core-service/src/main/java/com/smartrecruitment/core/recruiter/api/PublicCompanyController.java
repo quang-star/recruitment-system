@@ -1,6 +1,6 @@
 package com.smartrecruitment.core.recruiter.api;
 
-import com.smartrecruitment.core.recruiter.api.dto.CompanyResponse;
+import com.smartrecruitment.core.recruiter.api.RecruiterApiModels.CompanyResponse;
 import com.smartrecruitment.core.recruiter.application.CompanyService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;

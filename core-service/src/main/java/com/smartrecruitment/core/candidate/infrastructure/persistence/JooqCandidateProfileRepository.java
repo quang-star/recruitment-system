@@ -1,6 +1,6 @@
 package com.smartrecruitment.core.candidate.infrastructure.persistence;
 
-import com.smartrecruitment.core.candidate.application.port.CandidateProfileRepository;
+import com.smartrecruitment.core.candidate.application.CandidateProfileRepository;
 import com.smartrecruitment.core.candidate.domain.CandidateProfile;
 import com.smartrecruitment.core.candidate.domain.ProfileVisibility;
 import com.smartrecruitment.core.shared.infrastructure.persistence.TimestampGuards;

@@ -1,11 +1,5 @@
 package com.smartrecruitment.auth.user.application;
 
-import com.smartrecruitment.auth.user.application.port.AuthUserRepository;
-import com.smartrecruitment.auth.user.application.port.OneTimeTokenRepository;
-import com.smartrecruitment.auth.user.application.port.PasswordCredentialRepository;
-import com.smartrecruitment.auth.user.application.port.RoleRepository;
-import com.smartrecruitment.auth.user.application.port.VerificationEmailSender;
-import com.smartrecruitment.auth.user.application.port.VerificationTokenGenerator;
 import com.smartrecruitment.auth.user.domain.AuthUser;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;

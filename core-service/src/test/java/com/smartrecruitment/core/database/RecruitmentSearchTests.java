@@ -130,13 +130,13 @@ class RecruitmentSearchTests {
                 com.smartrecruitment.core.cv.domain.CvProcessingStatus.CONFIRMED, null)).isFalse();
         assertThat(applications.findForCandidate(candidate, first.id())).isPresent();
         var queue = com.smartrecruitment.core.infrastructure.jooq.generated.tables.CvErasureQueue.CV_ERASURE_QUEUE;
-        var storage = org.mockito.Mockito.mock(com.smartrecruitment.core.shared.application.port.ObjectStorage.class);
+        var storage = org.mockito.Mockito.mock(com.smartrecruitment.core.shared.application.ObjectStorage.class);
         // Make this resource due regardless of a small JVM/PostgreSQL clock skew.
         dsl.update(queue).set(queue.NEXT_ATTEMPT_AT, OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(1))
                 .where(queue.CV_VERSION_ID.eq(first.cvVersionId())).execute();
         String objectKey = dsl.selectFrom(queue).where(queue.CV_VERSION_ID.eq(first.cvVersionId())).fetchOne().getObjectKey();
         org.mockito.Mockito.doThrow(new IllegalStateException("temporary outage")).doNothing().when(storage).delete(objectKey);
-        var worker = new com.smartrecruitment.core.cv.infrastructure.messaging.CvErasureWorker(new JooqCvErasureRepository(dsl), storage);
+        var worker = new com.smartrecruitment.core.cv.infrastructure.CvErasureWorker(new JooqCvErasureRepository(dsl), storage);
         worker.erasePending();
         var retrying = dsl.selectFrom(queue).where(queue.CV_VERSION_ID.eq(first.cvVersionId())).fetchOne();
         assertThat(retrying.getCompletedAt()).isNull();

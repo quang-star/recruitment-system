@@ -1,7 +1,7 @@
 package com.smartrecruitment.core.cv.infrastructure.persistence;
 
 import com.smartrecruitment.core.cv.application.CvDraftValidationException;
-import com.smartrecruitment.core.cv.application.port.CvDraftRepository;
+import com.smartrecruitment.core.cv.application.CvDraftRepository;
 import com.smartrecruitment.core.cv.domain.CvDraft;
 import com.smartrecruitment.core.cv.domain.CvDraftPayload;
 import com.smartrecruitment.core.cv.domain.CvDraftSection;

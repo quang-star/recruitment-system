@@ -1,13 +1,12 @@
 package com.smartrecruitment.core.application.application;
 
-import com.smartrecruitment.core.application.application.port.ApplicationRepository;
 import com.smartrecruitment.core.application.domain.Application;
 import com.smartrecruitment.core.application.domain.ApplicationSource;
 import com.smartrecruitment.core.application.domain.ApplicationStatus;
 import com.smartrecruitment.core.application.domain.ApplicationStatusChange;
 import com.smartrecruitment.core.cv.application.CvUploadedEvent;
 import com.smartrecruitment.core.shared.application.PrivacyEvent;
-import com.smartrecruitment.core.shared.application.port.OutboxEventRepository;
+import com.smartrecruitment.core.shared.application.OutboxEventRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;

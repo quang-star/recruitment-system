@@ -2,7 +2,7 @@ package com.smartrecruitment.core.candidate.application;
 
 import com.smartrecruitment.core.candidate.domain.CandidateProfile;
 import com.smartrecruitment.core.candidate.domain.ProfileVisibility;
-import com.smartrecruitment.core.shared.application.port.ObjectStorage;
+import com.smartrecruitment.core.shared.application.ObjectStorage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;

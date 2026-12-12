@@ -1,8 +1,5 @@
 package com.smartrecruitment.auth.user.application;
 
-import com.smartrecruitment.auth.user.application.port.AuthUserRepository;
-import com.smartrecruitment.auth.user.application.port.OneTimeTokenRepository;
-import com.smartrecruitment.auth.user.application.port.VerificationTokenGenerator;
 import com.smartrecruitment.auth.user.domain.AuthUser;
 import com.smartrecruitment.auth.user.domain.UserStatus;
 import org.junit.jupiter.api.Test;

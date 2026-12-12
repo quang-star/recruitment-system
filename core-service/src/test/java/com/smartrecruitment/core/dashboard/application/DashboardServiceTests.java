@@ -1,9 +1,8 @@
 package com.smartrecruitment.core.dashboard.application;
 
-import com.smartrecruitment.core.dashboard.application.port.DashboardRepository;
-import com.smartrecruitment.core.dashboard.application.port.DashboardRepository.PendingJobInfo;
+import com.smartrecruitment.core.dashboard.application.DashboardRepository.PendingJobInfo;
 import com.smartrecruitment.core.recruiter.application.CompanyNotFoundException;
-import com.smartrecruitment.core.recruiter.application.port.CompanyRepository;
+import com.smartrecruitment.core.recruiter.application.CompanyRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
 

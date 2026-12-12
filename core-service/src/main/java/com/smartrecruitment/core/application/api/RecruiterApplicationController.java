@@ -1,7 +1,7 @@
 package com.smartrecruitment.core.application.api;
 
-import com.smartrecruitment.core.application.api.dto.ApplicationResponse;
-import com.smartrecruitment.core.application.api.dto.UpdateApplicationStatusRequest;
+import com.smartrecruitment.core.application.api.ApplicationApiModels.ApplicationResponse;
+import com.smartrecruitment.core.application.api.ApplicationApiModels.UpdateApplicationStatusRequest;
 import com.smartrecruitment.core.application.application.ApplicationCvAccessService;
 import com.smartrecruitment.core.application.application.ApplicationSearch;
 import com.smartrecruitment.core.application.application.ApplicationService;

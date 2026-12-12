@@ -1,6 +1,5 @@
 package com.smartrecruitment.core.notification.application;
 
-import com.smartrecruitment.core.notification.application.port.NotificationRepository;
 import com.smartrecruitment.core.notification.domain.Notification;
 import org.junit.jupiter.api.Test;
 import java.time.Clock;

@@ -2,7 +2,7 @@ package com.smartrecruitment.core.database;
 
 import com.smartrecruitment.core.cv.application.CvService;
 import com.smartrecruitment.core.cv.application.CvUploadedEvent;
-import com.smartrecruitment.core.shared.application.port.ObjectStorage;
+import com.smartrecruitment.core.shared.application.ObjectStorage;
 import com.smartrecruitment.core.cv.domain.CandidateCv;
 import com.smartrecruitment.core.cv.domain.CvVersion;
 import com.smartrecruitment.core.cv.domain.CvProcessingStatus;

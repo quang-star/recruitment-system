@@ -1,6 +1,6 @@
 package com.smartrecruitment.core.catalog.infrastructure.persistence;
 
-import com.smartrecruitment.core.catalog.application.port.CategoryRepository;
+import com.smartrecruitment.core.catalog.application.CategoryRepository;
 import com.smartrecruitment.core.catalog.application.CategoryAuditSearch;
 import com.smartrecruitment.core.catalog.domain.CategoryEntry;
 import com.smartrecruitment.core.catalog.domain.CategoryKind;

@@ -1,7 +1,6 @@
 package com.smartrecruitment.auth.user.application;
 
 import com.smartrecruitment.auth.support.PostgresTestConfiguration;
-import com.smartrecruitment.auth.user.application.port.*;
 import com.smartrecruitment.auth.user.domain.AuthUser;
 import com.smartrecruitment.auth.user.domain.UserStatus;
 import org.junit.jupiter.api.Test;

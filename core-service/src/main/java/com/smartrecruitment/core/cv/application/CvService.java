@@ -2,9 +2,8 @@ package com.smartrecruitment.core.cv.application;
 
 import com.smartrecruitment.core.shared.domain.ExternalAiConsent;
 
-import com.smartrecruitment.core.cv.application.port.CandidateCvRepository;
-import com.smartrecruitment.core.shared.application.port.ObjectStorage;
-import com.smartrecruitment.core.shared.application.port.OutboxEventRepository;
+import com.smartrecruitment.core.shared.application.ObjectStorage;
+import com.smartrecruitment.core.shared.application.OutboxEventRepository;
 import com.smartrecruitment.core.cv.domain.CandidateCv;
 import com.smartrecruitment.core.cv.domain.CvVersion;
 import com.smartrecruitment.core.cv.domain.CvProcessingStatus;

@@ -1,6 +1,6 @@
 package com.smartrecruitment.core.recruiter.api;
 
-import com.smartrecruitment.core.recruiter.api.dto.CompanyResponse;
+import com.smartrecruitment.core.recruiter.api.RecruiterApiModels.CompanyResponse;
 import com.smartrecruitment.core.recruiter.application.CompanyReviewSearch;
 import com.smartrecruitment.core.recruiter.application.CompanyReviewService;
 import com.smartrecruitment.core.recruiter.domain.CompanyReviewChange;

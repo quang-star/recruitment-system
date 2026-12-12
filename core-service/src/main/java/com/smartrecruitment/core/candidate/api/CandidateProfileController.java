@@ -1,7 +1,7 @@
 package com.smartrecruitment.core.candidate.api;
 
-import com.smartrecruitment.core.candidate.api.dto.CandidateProfileResponse;
-import com.smartrecruitment.core.candidate.api.dto.PutCandidateProfileRequest;
+import com.smartrecruitment.core.candidate.api.CandidateApiModels.CandidateProfileResponse;
+import com.smartrecruitment.core.candidate.api.CandidateApiModels.PutCandidateProfileRequest;
 import com.smartrecruitment.core.candidate.application.CandidateProfileService;
 import jakarta.validation.Valid;
 import org.springframework.security.oauth2.jwt.Jwt;

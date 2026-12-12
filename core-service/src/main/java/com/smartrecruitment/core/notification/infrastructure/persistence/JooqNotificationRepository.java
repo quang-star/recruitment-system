@@ -1,6 +1,6 @@
 package com.smartrecruitment.core.notification.infrastructure.persistence;
 
-import com.smartrecruitment.core.notification.application.port.NotificationRepository;
+import com.smartrecruitment.core.notification.application.NotificationRepository;
 import com.smartrecruitment.core.notification.domain.Notification;
 import com.smartrecruitment.core.shared.infrastructure.persistence.TimestampGuards;
 import org.jooq.Condition;

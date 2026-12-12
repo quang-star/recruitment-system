@@ -1,7 +1,5 @@
 package com.smartrecruitment.auth.user.application;
 
-import com.smartrecruitment.auth.user.application.port.CompanyInvitationClient;
-import com.smartrecruitment.auth.user.application.port.RoleRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;

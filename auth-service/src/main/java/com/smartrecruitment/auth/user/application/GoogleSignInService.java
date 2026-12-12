@@ -1,12 +1,5 @@
 package com.smartrecruitment.auth.user.application;
 
-import com.smartrecruitment.auth.user.application.port.AuthUserRepository;
-import com.smartrecruitment.auth.user.application.port.GoogleIdentityRepository;
-import com.smartrecruitment.auth.user.application.port.GoogleIdentityVerifier;
-import com.smartrecruitment.auth.user.application.port.GoogleLoginChallengeRepository;
-import com.smartrecruitment.auth.user.application.port.PasswordCredentialRepository;
-import com.smartrecruitment.auth.user.application.port.RoleRepository;
-import com.smartrecruitment.auth.user.application.port.VerificationTokenGenerator;
 import com.smartrecruitment.auth.user.domain.AuthUser;
 import com.smartrecruitment.auth.user.domain.UserStatus;
 import org.springframework.stereotype.Service;

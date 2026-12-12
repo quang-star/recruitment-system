@@ -1,10 +1,12 @@
 package com.smartrecruitment.core.reprocessing.infrastructure.persistence;
 
 import com.smartrecruitment.core.reprocessing.application.ReprocessingEligibilityCheck;
-import com.smartrecruitment.core.reprocessing.application.port.ReprocessingEligibilityRepository;
+import com.smartrecruitment.core.reprocessing.application.ReprocessingEligibilityRepository;
 import org.jooq.DSLContext;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
+
+import java.util.Set;
 
 import static com.smartrecruitment.core.infrastructure.jooq.generated.tables.ApplicationCvAccessGrants.APPLICATION_CV_ACCESS_GRANTS;
 import static com.smartrecruitment.core.infrastructure.jooq.generated.tables.Applications.APPLICATIONS;
@@ -55,7 +57,7 @@ public class JooqReprocessingEligibilityRepository implements ReprocessingEligib
                 .join(COMPANIES).on(COMPANIES.ID.eq(JOBS.COMPANY_ID))
                 .where(JOB_VERSIONS.ID.eq(check.resourceId())).fetchOne();
         if (source == null || "CLOSED".equals(source.get(JOBS.STATUS))
-                || !"ACTIVE".equals(source.get(COMPANIES.STATUS))) {
+                || !Set.of("PENDING", "ACTIVE").contains(source.get(COMPANIES.STATUS))) {
             return Reason.SOURCE_NOT_AVAILABLE;
         }
         if (!check.sourceOwnerId().equals(source.get(JOB_VERSIONS.CREATED_BY_USER_ID))

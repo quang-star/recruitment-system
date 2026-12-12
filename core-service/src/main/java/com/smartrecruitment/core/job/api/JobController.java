@@ -2,8 +2,8 @@ package com.smartrecruitment.core.job.api;
 
 import com.smartrecruitment.core.shared.domain.ExternalAiConsent;
 
-import com.smartrecruitment.core.job.api.dto.JobResponse;
-import com.smartrecruitment.core.job.api.dto.PutJobRequest;
+import com.smartrecruitment.core.job.api.JobApiModels.JobResponse;
+import com.smartrecruitment.core.job.api.JobApiModels.PutJobRequest;
 import com.smartrecruitment.core.job.application.JobAnalytics;
 import com.smartrecruitment.core.job.application.JobSearch;
 import com.smartrecruitment.core.job.application.JobService;

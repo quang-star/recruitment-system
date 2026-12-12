@@ -1,12 +1,12 @@
 package com.smartrecruitment.core.recruiter.api;
 
-import com.smartrecruitment.core.recruiter.api.dto.CompanyResponse;
-import com.smartrecruitment.core.recruiter.api.dto.CreateCompanyRequest;
-import com.smartrecruitment.core.recruiter.api.dto.CompanyMemberResponse;
-import com.smartrecruitment.core.recruiter.api.dto.CompanyInvitationResponse;
-import com.smartrecruitment.core.recruiter.api.dto.InviteCompanyMemberRequest;
-import com.smartrecruitment.core.recruiter.api.dto.AcceptCompanyInvitationRequest;
-import com.smartrecruitment.core.recruiter.api.dto.UpdateCompanyMemberRequest;
+import com.smartrecruitment.core.recruiter.api.RecruiterApiModels.CompanyResponse;
+import com.smartrecruitment.core.recruiter.api.RecruiterApiModels.CreateCompanyRequest;
+import com.smartrecruitment.core.recruiter.api.RecruiterApiModels.CompanyMemberResponse;
+import com.smartrecruitment.core.recruiter.api.RecruiterApiModels.CompanyInvitationResponse;
+import com.smartrecruitment.core.recruiter.api.RecruiterApiModels.InviteCompanyMemberRequest;
+import com.smartrecruitment.core.recruiter.api.RecruiterApiModels.AcceptCompanyInvitationRequest;
+import com.smartrecruitment.core.recruiter.api.RecruiterApiModels.UpdateCompanyMemberRequest;
 import com.smartrecruitment.core.recruiter.application.CompanyInvitationService;
 import com.smartrecruitment.core.recruiter.application.CompanyService;
 import jakarta.validation.Valid;

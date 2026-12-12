@@ -1,10 +1,9 @@
 package com.smartrecruitment.core.cv.application;
 
 import com.smartrecruitment.core.application.application.ApplicationConflictException;
-import com.smartrecruitment.core.cv.application.port.CvPrivacyRepository;
-import com.smartrecruitment.core.cv.application.port.CvPrivacyRepository.DeletionState;
+import com.smartrecruitment.core.cv.application.CvPrivacyRepository.DeletionState;
 import com.smartrecruitment.core.shared.application.PrivacyEvent;
-import com.smartrecruitment.core.shared.application.port.OutboxEventRepository;
+import com.smartrecruitment.core.shared.application.OutboxEventRepository;
 import com.smartrecruitment.core.cv.domain.CvStatus;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;

@@ -5,7 +5,7 @@ import tools.jackson.databind.ObjectMapper;
 import com.smartrecruitment.core.cv.application.CvUploadedEvent;
 import com.smartrecruitment.core.application.application.ApplicationSubmittedEvent;
 import com.smartrecruitment.core.job.application.JobVersionSubmittedEvent;
-import com.smartrecruitment.core.shared.application.port.OutboxEventRepository;
+import com.smartrecruitment.core.shared.application.OutboxEventRepository;
 import org.jooq.DSLContext;
 import org.jooq.JSON;
 import org.springframework.stereotype.Repository;

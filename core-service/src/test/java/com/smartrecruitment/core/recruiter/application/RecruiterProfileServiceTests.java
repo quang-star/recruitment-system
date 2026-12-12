@@ -1,6 +1,5 @@
 package com.smartrecruitment.core.recruiter.application;
 
-import com.smartrecruitment.core.recruiter.application.port.RecruiterProfileRepository;
 import com.smartrecruitment.core.recruiter.domain.RecruiterProfile;
 import org.junit.jupiter.api.Test;
 

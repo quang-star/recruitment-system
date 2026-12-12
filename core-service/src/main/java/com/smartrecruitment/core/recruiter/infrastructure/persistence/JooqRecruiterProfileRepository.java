@@ -1,6 +1,6 @@
 package com.smartrecruitment.core.recruiter.infrastructure.persistence;
 
-import com.smartrecruitment.core.recruiter.application.port.RecruiterProfileRepository;
+import com.smartrecruitment.core.recruiter.application.RecruiterProfileRepository;
 import com.smartrecruitment.core.recruiter.domain.RecruiterProfile;
 import com.smartrecruitment.core.shared.infrastructure.persistence.TimestampGuards;
 import org.jooq.DSLContext;

@@ -6,7 +6,7 @@ import com.smartrecruitment.core.job.domain.JobCategorySnapshot;
 import com.smartrecruitment.core.job.application.JobAnalytics;
 import com.smartrecruitment.core.job.application.JobSearch;
 import com.smartrecruitment.core.job.application.JobDiscovery;
-import com.smartrecruitment.core.job.application.port.JobRepository;
+import com.smartrecruitment.core.job.application.JobRepository;
 import com.smartrecruitment.core.job.domain.EmploymentType;
 import com.smartrecruitment.core.job.domain.Job;
 import com.smartrecruitment.core.job.domain.JobStatus;
