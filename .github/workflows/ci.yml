@@ -11,6 +11,20 @@ permissions:
 jobs:
   contracts-and-ai:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17.10-alpine
+        env:
+          POSTGRES_DB: ai_extraction_test
+          POSTGRES_USER: ai_ci
+          POSTGRES_PASSWORD: ai-ci-disposable-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U ai_ci -d ai_extraction_test"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -20,15 +34,38 @@ jobs:
           cache-dependency-path: ai-service/requirements.lock
       - name: Install AI dependencies from lock constraints
         working-directory: ai-service
-        run: python -m pip install -c requirements.lock -e ".[test]"
+        run: |
+          python -m pip install -c requirements.lock -e ".[test]"
+          python -m pip install ruff mypy pillow matplotlib
       - name: Validate architecture
         shell: pwsh
         run: ./scripts/validate-architecture.ps1
       - name: Validate contracts
         run: python -m pytest -q -p no:cacheprovider contracts/tests
+      - name: Migrate disposable AI test database
+        working-directory: ai-service
+        env:
+          AI_DB_URL: postgresql+psycopg://ai_ci:ai-ci-disposable-password@127.0.0.1:5432/ai_extraction_test
+          AI_AUTH_JWKS_URI: https://synthetic.invalid/jwks
+          AI_AUTH_JWT_ISSUER: https://synthetic.invalid
+          AI_AUTH_JWT_AUDIENCE: smart-recruitment-api
+        run: alembic upgrade head
       - name: Test AI service
         working-directory: ai-service
+        env:
+          EXTRACTION_TEST_DB_URL: postgresql+psycopg://ai_ci:ai-ci-disposable-password@127.0.0.1:5432/ai_extraction_test
+          WORKER_TEST_DB_URL: postgresql+psycopg://ai_ci:ai-ci-disposable-password@127.0.0.1:5432/ai_extraction_test
+          OUTBOX_TEST_DB_URL: postgresql+psycopg://ai_ci:ai-ci-disposable-password@127.0.0.1:5432/ai_extraction_test
+          IDENTITY_TEST_DB_URL: postgresql+psycopg://ai_ci:ai-ci-disposable-password@127.0.0.1:5432/ai_extraction_test
         run: python -m pytest -q -p no:cacheprovider
+      - name: Lint AI service
+        working-directory: ai-service
+        run: python -m ruff check app tests --no-cache
+      - name: Typecheck AI service
+        working-directory: ai-service
+        run: python -m mypy app --follow-imports=silent --ignore-missing-imports
+      - name: Test load-testing tooling
+        run: python -m pytest -q -p no:cacheprovider scripts/load-test/tests
 
   java:
     runs-on: ubuntu-latest
