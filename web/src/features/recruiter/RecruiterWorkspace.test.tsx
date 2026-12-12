@@ -356,3 +356,48 @@ it("displays unread notification badge and allows switching companies from sideb
   expect(switcher).toHaveValue("21");
 });
 
+it("does not snap back to previous company when recruiter manually switches company while job route is active", async () => {
+  const secondCompany = {
+    ...company,
+    companyId: "21",
+    displayName: "Second Studio",
+    legalName: "Second Studio LLC",
+    slug: "second-studio"
+  };
+  window.history.replaceState(null, "", "/recruiter/jobs/job-20");
+  const original = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation((path, options) => {
+    if (path === "/api/v2/companies") return Promise.resolve([company, secondCompany]);
+    if (path === "/api/v2/jobs/job-20") {
+      return Promise.resolve({
+        jobId: "job-20",
+        jobVersionId: "ver-20",
+        jobVersionNumber: 1,
+        companyId: "20",
+        title: "Company 20 Job",
+        description: "<p>Desc</p>",
+        requirementsText: "<p>Req</p>",
+        status: "DRAFT",
+        version: 1,
+        openings: 1,
+        salaryNegotiable: true
+      });
+    }
+    if (path === "/api/v2/companies/21/members") {
+      return Promise.resolve([{ userId: "1", status: "ACTIVE", role: "OWNER" }]);
+    }
+    return original(path, options);
+  });
+
+  render(<RecruiterWorkspace session={session} onLogout={vi.fn()} />);
+  const switcher = await screen.findByLabelText("Chọn công ty làm việc");
+  expect(switcher).toHaveValue("20");
+
+  fireEvent.change(switcher, { target: { value: "21" } });
+  await waitFor(() => expect(switcher).toHaveValue("21"));
+  await waitFor(() =>
+    expect(vi.mocked(apiRequest)).toHaveBeenCalledWith("/api/v2/companies/21/members", expect.anything())
+  );
+  expect(switcher).toHaveValue("21");
+});
+

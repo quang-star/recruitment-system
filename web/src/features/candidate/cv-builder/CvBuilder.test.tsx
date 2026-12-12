@@ -531,3 +531,16 @@ it("prevents manual save from racing with an in-flight debounced auto-save", asy
     vi.useRealTimers();
   }
 });
+
+it("shows upload errors inside the upload modal and rejects PDFs larger than 10 MiB", async () => {
+  vi.mocked(renderCvPdf).mockResolvedValueOnce(
+    new Blob([new Uint8Array(10 * 1024 * 1024 + 1)], { type: "application/pdf" })
+  );
+  setup();
+  fill();
+  fireEvent.click(screen.getByRole("button", { name: "Lưu vào thư viện CV" }));
+  const modal = await screen.findByRole("dialog", { name: "Lưu CV vào thư viện" });
+  fireEvent.click(screen.getByRole("button", { name: "Xác nhận lưu vào thư viện CV" }));
+  expect(await screen.findByText(/vượt quá giới hạn 10 MiB/)).toBeInTheDocument();
+  expect(modal).toBeInTheDocument();
+});

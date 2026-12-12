@@ -683,3 +683,59 @@ it("syncs statusFilter with ?status= in the URL when changed", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Bản nháp" }));
   expect(screen.getByTestId("location-probe").textContent).toBe("/recruiter/jobs?status=DRAFT");
 });
+
+it("allows VIEWER to refresh pending/failed ParsedJD and preserves deep-link on cross-company auto-switch", async () => {
+  const crossJob = {
+    jobId: "cross-job-1",
+    jobVersionId: "cross-ver-1",
+    jobVersionNumber: 1,
+    companyId: "company-2",
+    title: "Cross Company Role",
+    description: "<p>Desc</p>",
+    requirementsText: "<ul><li>Java</li></ul>",
+    status: "DRAFT",
+    version: 1,
+    openings: 1,
+    salaryNegotiable: true,
+    externalAiConsent: false,
+    matchingSupported: true,
+    category: { industryId: "1", industryName: "IT" }
+  };
+  const onSelectCompany = vi.fn();
+  let parsedCalls = 0;
+  vi.mocked(apiRequest).mockImplementation(async (path) => {
+    if (path === "/api/v2/public/job-categories") return [];
+    if (path === "/api/v2/jobs/cross-job-1") return crossJob;
+    if (path === "/api/v2/parsed-jds/cross-ver-1") {
+      parsedCalls += 1;
+      throw new Error("timeout");
+    }
+    return { items: [], total: 0, page: 0, size: 12 };
+  });
+
+  render(
+    <MemoryRouter initialEntries={["/recruiter/jobs/cross-job-1"]}>
+      <RecruiterJobBoard
+        session={session}
+        companyId="company-1"
+        companies={[
+          { companyId: "company-1", displayName: "One", status: "ACTIVE" },
+          { companyId: "company-2", displayName: "Two", status: "ACTIVE" }
+        ]}
+        onSelectCompany={onSelectCompany}
+        canRecruit={false}
+        initialJobId="cross-job-1"
+      />
+    </MemoryRouter>
+  );
+
+  expect(await screen.findByRole("heading", { name: "Cross Company Role" })).toBeInTheDocument();
+  expect(onSelectCompany).toHaveBeenCalledWith("company-2");
+
+  fireEvent.click(screen.getByRole("button", { name: "Kiểm tra yêu cầu" }));
+  const retryBtn = await screen.findByRole("button", { name: "Kiểm tra lại" });
+  expect(retryBtn).toBeEnabled();
+  const beforeRetry = parsedCalls;
+  fireEvent.click(retryBtn);
+  await waitFor(() => expect(parsedCalls).toBeGreaterThan(beforeRetry));
+});

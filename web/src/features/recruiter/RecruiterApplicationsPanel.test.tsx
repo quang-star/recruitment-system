@@ -62,8 +62,8 @@ it("distinguishes a failed match request from a pending result and can retry", a
   fail = false;
   fireEvent.click(screen.getByRole("button", { name: "Thử lại điểm" }));
   const table = await screen.findByRole("table");
-  expect(await within(table).findByRole("img", { name: "Mức độ phù hợp: 4/5 sao · Phù hợp cao" })).toBeInTheDocument();
   expect(within(table).getByText("Chưa đủ căn cứ chấm điểm · Cần xem thủ công")).toBeInTheDocument();
+  expect(within(table).queryByRole("img")).not.toBeInTheDocument();
 });
 
 it("does not request AI scores for manual industries or revoked CV access", async () => {

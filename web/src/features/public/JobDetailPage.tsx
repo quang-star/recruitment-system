@@ -12,7 +12,7 @@ import {
   MapPinIcon,
   UsersIcon
 } from "../../shared/components/Icon";
-import { RichTextContent } from "../../shared/components/RichTextEditor";
+import { RichTextContent } from "../../shared/components/richText";
 import { routes } from "../../shared/router";
 import { Badge, Button, Card, ErrorBanner } from "../../shared/ui";
 import { PreApplyMatchWidget } from "../application/PreApplyMatchWidget";

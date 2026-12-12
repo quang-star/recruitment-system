@@ -196,13 +196,14 @@ describe("PreApplyMatchWidget", () => {
         expect(screen.queryByRole("img")).not.toBeInTheDocument();
         expect(screen.getByText("Chưa đủ dữ liệu để đánh giá độ phù hợp.")).toBeInTheDocument();
         expect(screen.queryByText("Hồ sơ của bạn rất phù hợp với vị trí này!")).not.toBeInTheDocument();
+      } else if (status === "DEGRADED") {
+        expect(screen.queryByRole("img")).not.toBeInTheDocument();
+        expect(screen.getByText("Chưa đủ căn cứ chấm điểm · Cần xem thủ công")).toBeInTheDocument();
+        expect(screen.getByText("Hồ sơ của bạn rất phù hợp với vị trí này!")).toBeInTheDocument();
       } else {
         expect(screen.getByRole("img", { name: "Mức độ phù hợp: 5/5 sao · Phù hợp rất cao" })).toBeInTheDocument();
         expect(screen.getByText("Hồ sơ của bạn rất phù hợp với vị trí này!")).toBeInTheDocument();
         expect(screen.getByText("Bạn đáp ứng hầu hết kỹ năng trọng yếu. Hãy tự tin ứng tuyển ngay!")).toBeInTheDocument();
-      }
-      if (status === "DEGRADED") {
-        expect(screen.getByText("Chưa đủ căn cứ chấm điểm · Cần xem thủ công")).toBeInTheDocument();
       }
       expect(screen.queryByText("85")).not.toBeInTheDocument();
       expect(screen.queryByText("/100")).not.toBeInTheDocument();

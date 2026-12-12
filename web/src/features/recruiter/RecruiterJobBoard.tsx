@@ -12,7 +12,7 @@ import {
   PencilIcon,
   UsersIcon
 } from "../../shared/components/Icon";
-import { RichTextContent, richTextToPlainText } from "../../shared/components/RichTextEditor";
+import { RichTextContent, richTextToPlainText } from "../../shared/components/richText";
 import { EnsureRouter, routes } from "../../shared/router";
 import { ConfirmDialog } from "../../shared/components/ConfirmDialog";
 import { useUnsavedChanges } from "../../shared/useUnsavedChanges";
@@ -97,7 +97,10 @@ function RecruiterJobBoardContent({
   const [parsedJd, setParsedJd] = useState<ParsedJd | null>(null);
   const [parsedJdDraft, setParsedJdDraft] = useState<ParsedJd["payload"] | null>(null);
   const [loadingParsedJd, setLoadingParsedJd] = useState(false);
+  const [parsedJdTimedOut, setParsedJdTimedOut] = useState(false);
   const [parsedJdRefreshTick, setParsedJdRefreshTick] = useState(0);
+  const accessTokenRef = useRef(session.accessToken);
+  accessTokenRef.current = session.accessToken;
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [closingJob, setClosingJob] = useState<Job | null>(null);
@@ -134,7 +137,7 @@ function RecruiterJobBoardContent({
     }
     let active = true;
     void apiRequest<{ metrics?: Record<string, number> }>(`/api/v2/dashboard?companyId=${companyId}`, {
-      accessToken: session.accessToken
+      accessToken: accessTokenRef.current
     })
       .then((res) => {
         if (active && res?.metrics) setCompanyCounts(res.metrics);
@@ -143,31 +146,41 @@ function RecruiterJobBoardContent({
     return () => {
       active = false;
     };
-  }, [companyId, session.accessToken, countsTick]);
+  }, [companyId, session.userId, countsTick]);
   const handledInitialJobRef = useRef<string | null>(null);
   const skipCompanyResetRef = useRef(false);
   const prevCompanyIdRef = useRef<string | null>(companyId);
+  const normalizedPathRef = useRef(normalizedPath);
+  normalizedPathRef.current = normalizedPath;
   const prevLocationRef = useRef({ pathname: normalizedPath, search: location.search });
 
   useEffect(() => {
     setDraftCompanyId(companyId);
-    const companyChanged = prevCompanyIdRef.current !== companyId;
+    const prevCompanyId = prevCompanyIdRef.current;
+    const companyChanged = prevCompanyId !== companyId;
     prevCompanyIdRef.current = companyId;
     if (!companyChanged) return;
     if (skipCompanyResetRef.current) {
       skipCompanyResetRef.current = false;
       return;
     }
+    const preservingUnhandledDeepLink = Boolean(
+      initialJobId && handledInitialJobRef.current !== `${prevCompanyId}:${initialJobId}`
+    );
+    if (preservingUnhandledDeepLink) return;
     setSelectedJobId(null);
     setSelectedRecord(null);
     setForm(emptyJob);
     setActiveTab("editor");
     setViewMode("list");
     handledInitialJobRef.current = null;
-    if (normalizedPath !== routes.recruiter.jobs && normalizedPath.startsWith(routes.recruiter.jobs)) {
+    if (
+      normalizedPathRef.current !== routes.recruiter.jobs &&
+      normalizedPathRef.current.startsWith(routes.recruiter.jobs)
+    ) {
       rawNavigate(routes.recruiter.jobs, { replace: true });
     }
-  }, [companyId, normalizedPath, rawNavigate]);
+  }, [companyId, initialJobId, rawNavigate]);
 
   useEffect(() => {
     const nextStatus = parseStatusFilter(location.search);
@@ -221,11 +234,21 @@ function RecruiterJobBoardContent({
     }
     let active = true;
     void apiRequest<Job>(`/api/v2/jobs/${encodeURIComponent(initialJobId)}`, {
-      accessToken: session.accessToken
+      accessToken: accessTokenRef.current
     })
       .then((fetched) => {
-        if (!active || fetched.companyId !== companyId) return;
-        handledInitialJobRef.current = key;
+        if (!active) return;
+        if (fetched.companyId !== companyId) {
+          if (onSelectCompany) {
+            skipCompanyResetRef.current = true;
+            handledInitialJobRef.current = `${fetched.companyId}:${initialJobId}`;
+            onSelectCompany(fetched.companyId);
+          } else {
+            return;
+          }
+        } else {
+          handledInitialJobRef.current = key;
+        }
         setSelectedJobId(fetched.jobId);
         setSelectedRecord(fetched);
         setForm(toForm(fetched));
@@ -236,7 +259,7 @@ function RecruiterJobBoardContent({
     return () => {
       active = false;
     };
-  }, [initialJobId, jobs, companyId, session.accessToken]);
+  }, [initialJobId, jobs, companyId, session.userId, onSelectCompany, routeTab]);
 
   useEffect(() => {
     let active = true;
@@ -244,26 +267,32 @@ function RecruiterJobBoardContent({
     if (!selected || selected.matchingSupported === false) {
       setParsedJd(null);
       setParsedJdDraft(null);
+      setParsedJdTimedOut(false);
       return () => {
         active = false;
       };
     }
     setLoadingParsedJd(true);
+    setParsedJdTimedOut(false);
     void (async () => {
       for (let attempt = 0; attempt < 8 && active; attempt += 1) {
         try {
           const result = await apiRequest<ParsedJd>(`/api/v2/parsed-jds/${selected.jobVersionId}`, {
-            accessToken: session.accessToken
+            accessToken: accessTokenRef.current
           });
           if (active) {
             setParsedJd(result);
             setParsedJdDraft(structuredClone(result.payload));
+            setParsedJdTimedOut(false);
           }
           return;
         } catch (requestError) {
           const pending = requestError instanceof ApiClientError && requestError.status === 404;
           if (!pending) {
-            if (active) setError(getJobErrorMessage(requestError));
+            if (active) {
+              setParsedJdTimedOut(true);
+              setError(getJobErrorMessage(requestError));
+            }
             return;
           }
           if (attempt < 7) await new Promise((resolve) => window.setTimeout(resolve, 1000));
@@ -272,6 +301,7 @@ function RecruiterJobBoardContent({
       if (active) {
         setParsedJd(null);
         setParsedJdDraft(null);
+        setParsedJdTimedOut(true);
       }
     })().finally(() => {
       if (active) setLoadingParsedJd(false);
@@ -279,7 +309,7 @@ function RecruiterJobBoardContent({
     return () => {
       active = false;
     };
-  }, [selectedRecord, session.accessToken, session.userId, parsedJdRefreshTick]);
+  }, [selectedRecord, session.userId, parsedJdRefreshTick]);
 
   const reviewDirty =
     !!parsedJd && !!parsedJdDraft && JSON.stringify(parsedJdDraft) !== JSON.stringify(parsedJd.payload);
@@ -364,13 +394,14 @@ function RecruiterJobBoardContent({
       handledInitialJobRef.current = `${companyId}:${initialJobId}`;
     }
     const base = toForm(job);
-    const today = new Date().toISOString().slice(0, 10);
+    const deadlineMs = job.applicationDeadline ? Date.parse(job.applicationDeadline) : NaN;
+    const isExpiredDeadline = Number.isFinite(deadlineMs) && deadlineMs < Date.now();
     setSelectedJobId(null);
     setSelectedRecord(null);
     setForm({
       ...base,
       title: `${base.title} (Bản sao)`.slice(0, 200),
-      applicationDeadline: base.applicationDeadline && base.applicationDeadline < today ? "" : base.applicationDeadline
+      applicationDeadline: isExpiredDeadline ? "" : base.applicationDeadline
     });
     setActiveTab("editor");
     setViewMode("workspace");
@@ -906,6 +937,7 @@ function RecruiterJobBoardContent({
               parsedJd={parsedJd}
               parsedJdDraft={parsedJdDraft}
               loadingParsedJd={loadingParsedJd}
+              parsedJdTimedOut={parsedJdTimedOut}
               reviewDirty={reviewDirty}
               saving={saving}
               message={message}

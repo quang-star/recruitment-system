@@ -1,4 +1,5 @@
 import { ApiClientError } from "../../shared/api/client";
+import { formatCompactSalary } from "../public/jobPresentation";
 import type { ApplicationMatch } from "../application/MatchBreakdown";
 import type { MatchState } from "../application/matchPresentation";
 
@@ -117,15 +118,7 @@ export function employmentTypeLabel(type: string | null | undefined): string | n
 }
 
 export function formatSalary(job: Job): string {
-  if (job.salaryNegotiable && !job.salaryMin && !job.salaryMax) return "Thỏa thuận";
-  const currency = job.salaryCurrency || "VND";
-  const unit = currency === "VND" ? "tr" : ` ${currency}`;
-  const fmt = (value: number) =>
-    currency === "VND" && value >= 1_000_000 ? `${Math.round(value / 1_000_000)}` : `${value}`;
-  if (job.salaryMin && job.salaryMax) return `${fmt(job.salaryMin)}–${fmt(job.salaryMax)}${unit}`;
-  if (job.salaryMin) return `Từ ${fmt(job.salaryMin)}${unit}`;
-  if (job.salaryMax) return `Đến ${fmt(job.salaryMax)}${unit}`;
-  return job.salaryNegotiable ? "Thỏa thuận" : "Theo năng lực";
+  return formatCompactSalary(job);
 }
 
 export function getErrorMessage(error: unknown): string {

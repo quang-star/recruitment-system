@@ -319,11 +319,6 @@ export const PreApplyMatchWidget: FC<Props> = ({
                     Mức độ phù hợp với vị trí
                   </span>
                   <MatchRating match={previewResult} />
-                  {previewResult.status === "DEGRADED" && (
-                    <small className="block text-xs font-medium text-amber-800 mt-1">
-                      Chưa đủ căn cứ chấm điểm · Cần xem thủ công
-                    </small>
-                  )}
                 </div>
                 <div className="flex-1 min-w-0 space-y-1">
                   <small className="block text-xs font-semibold text-ink-500 tabular-nums-kpi">

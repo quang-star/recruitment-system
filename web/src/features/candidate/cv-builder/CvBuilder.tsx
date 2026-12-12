@@ -191,6 +191,7 @@ export default function CvBuilder({
   const [pending, setPending] = useState<PendingDraft | null>(null);
   const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
   const [discarding, setDiscarding] = useState(false);
+  const [switchingToOverlay, setSwitchingToOverlay] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [referencePdfBytes, setReferencePdfBytes] = useState<Uint8Array | null>(initialReferencePdfBytes);
@@ -208,6 +209,9 @@ export default function CvBuilder({
 
   const active = useRef(true);
   const operation = useRef(false);
+  const autoSaveInFlightRef = useRef(false);
+  const pendingManualSaveRef = useRef(false);
+  const saveToServerRef = useRef<() => Promise<void>>(async () => {});
   const controller = useRef<AbortController | null>(null);
   const previewUrl = useRef<string | null>(null);
   const docRef = useRef(doc);
@@ -250,9 +254,11 @@ export default function CvBuilder({
       const targetDraft = activeDraftRef.current;
       if (!targetDraft || operation.current) return;
       operation.current = true;
+      autoSaveInFlightRef.current = true;
       const snapshotAtSend = JSON.stringify(docRef.current);
       setAutoSaving(true);
       void (async () => {
+        let shouldRunQueuedManualSave = false;
         try {
           const body = toServerDraftRequest(docRef.current, targetDraft.version);
           const saved = await apiRequest<CvDraftRecord>(`/api/v2/cvs/drafts/${targetDraft.draftId}`, {
@@ -262,24 +268,41 @@ export default function CvBuilder({
           });
           if (!active.current) return;
           setActiveDraft(saved);
+          activeDraftRef.current = saved;
           onDraftSaved?.(saved);
-          if (JSON.stringify(docRef.current) === snapshotAtSend) {
+          const unchangedSinceSend = JSON.stringify(docRef.current) === snapshotAtSend;
+          if (unchangedSinceSend) {
             setCheckpoint(snapshotAtSend);
             setAutoSavedLabel("Tự động lưu ✓");
           }
+          shouldRunQueuedManualSave = pendingManualSaveRef.current && !unchangedSinceSend;
         } catch (err) {
           if (!active.current) return;
-          if (err instanceof ApiClientError && err.status === 409) {
+          shouldRunQueuedManualSave = pendingManualSaveRef.current;
+          if (err instanceof ApiClientError && err.status === 401) {
+            shouldRunQueuedManualSave = false;
+            onLogout?.();
+          } else if (err instanceof ApiClientError && err.status === 409) {
+            shouldRunQueuedManualSave = false;
             setError("Bản nháp đã được cập nhật ở nơi khác. Hãy đóng và mở lại bản mới nhất.");
+          } else if (err instanceof ApiClientError) {
+            setError(err.error.message);
+          } else {
+            setError("Chưa tự động lưu được bản nháp. Bấm “Lưu bản nháp” để lưu thủ công.");
           }
         } finally {
           operation.current = false;
+          autoSaveInFlightRef.current = false;
+          pendingManualSaveRef.current = false;
           if (active.current) setAutoSaving(false);
+          if (active.current && shouldRunQueuedManualSave) {
+            void saveToServerRef.current();
+          }
         }
       })();
     }, 2500);
     return () => window.clearTimeout(timer);
-  }, [activeDraft, busy, currentSnapshot, dirty, galleryOpen, onDraftSaved, pending, pendingAvatarFile, session.accessToken, uploadModalOpen]);
+  }, [activeDraft, busy, currentSnapshot, dirty, galleryOpen, onDraftSaved, onLogout, pending, pendingAvatarFile, session.accessToken, uploadModalOpen]);
 
   const shortcutRef = useRef({
     busy,
@@ -376,7 +399,12 @@ export default function CvBuilder({
   }
 
   async function run(kind: string, task: (signal: AbortSignal) => Promise<void>) {
-    if (operation.current) return;
+    if (operation.current) {
+      if (kind === "save" && autoSaveInFlightRef.current) {
+        pendingManualSaveRef.current = true;
+      }
+      return;
+    }
     operation.current = true;
     const abort = new AbortController();
     controller.current = abort;
@@ -486,9 +514,11 @@ export default function CvBuilder({
 
   async function saveToServer() {
     await run("save", async signal => {
-      const body = toServerDraftRequest(doc, activeDraft?.version);
-      const saved = activeDraft
-        ? await apiRequest<CvDraftRecord>(`/api/v2/cvs/drafts/${activeDraft.draftId}`, {
+      const latestDoc = docRef.current;
+      const latestDraft = activeDraftRef.current;
+      const body = toServerDraftRequest(latestDoc, latestDraft?.version);
+      const saved = latestDraft
+        ? await apiRequest<CvDraftRecord>(`/api/v2/cvs/drafts/${latestDraft.draftId}`, {
             method: "PUT",
             accessToken: session.accessToken,
             body: JSON.stringify(body),
@@ -509,6 +539,7 @@ export default function CvBuilder({
       setNotice(`Đã lưu bản nháp "${saved.title}" lên tài khoản (phiên bản ${saved.version + 1}).`);
     });
   }
+  saveToServerRef.current = saveToServer;
 
   async function openDraft(file: File | undefined) {
     if (!file) return;
@@ -596,6 +627,11 @@ export default function CvBuilder({
       const activePreview =
         preview && preview.snapshot === currentSnapshot ? preview : await buildPdfBlob(signal);
       if (!activePreview || !active.current || signal.aborted) return;
+      if (activePreview.blob.size > 10 * 1024 * 1024) {
+        throw new CvImportLimitError(
+          "File PDF tạo ra vượt quá giới hạn 10 MiB. Hãy thu gọn nội dung hoặc dùng ảnh đại diện nhẹ hơn."
+        );
+      }
       const pdfFile = new File([activePreview.blob], `${filename(doc)}.pdf`, { type: "application/pdf" });
       const formData = new FormData();
       formData.append("file", pdfFile);
@@ -755,6 +791,7 @@ export default function CvBuilder({
                 disabled={Boolean(busy)}
                 onClick={() => {
                   if (!validateBeforePdf()) return;
+                  setError(null);
                   setUploadModalOpen(true);
                 }}
               >
@@ -1260,7 +1297,13 @@ export default function CvBuilder({
                       size="sm"
                       variant="ghost"
                       disabled={Boolean(busy)}
-                      onClick={() => onSwitchToOverlayEditor(referencePdfBytes, referencePdfTitle)}
+                      onClick={() => {
+                        if (dirty) {
+                          setSwitchingToOverlay(true);
+                        } else {
+                          onSwitchToOverlayEditor(referencePdfBytes, referencePdfTitle);
+                        }
+                      }}
                     >
                       Sửa trực tiếp trên PDF
                     </Button>
@@ -1384,6 +1427,7 @@ export default function CvBuilder({
         closeDisabled={Boolean(busy)}
       >
         <div className="space-y-4 py-3">
+          {error && <ErrorBanner message={error} />}
           <ExternalAiConsent
             checked={externalAiConsent}
             disabled={Boolean(busy)}
@@ -1434,6 +1478,21 @@ export default function CvBuilder({
         confirmLabel="Bỏ thay đổi và đóng"
         onCancel={() => setDiscarding(false)}
         onConfirm={onClose}
+      />
+
+      <ConfirmDialog
+        open={switchingToOverlay}
+        busy={false}
+        title="Chuyển sang trình sửa trực tiếp trên PDF?"
+        description="Bản nháp hiện tại đang có thay đổi chưa lưu. Chuyển sang sửa trực tiếp trên PDF gốc sẽ đóng trình soạn thảo này."
+        confirmLabel="Chuyển sang sửa PDF"
+        onCancel={() => setSwitchingToOverlay(false)}
+        onConfirm={() => {
+          setSwitchingToOverlay(false);
+          if (referencePdfBytes && onSwitchToOverlayEditor) {
+            onSwitchToOverlayEditor(referencePdfBytes, referencePdfTitle);
+          }
+        }}
       />
     </>
   );

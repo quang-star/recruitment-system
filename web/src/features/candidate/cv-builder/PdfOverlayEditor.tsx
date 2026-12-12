@@ -61,6 +61,7 @@ export function PdfOverlayEditor({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const lastEditRef = useRef<{ id: string; key: string; at: number } | null>(null);
   const dragState = useRef<{
     id: string;
     mode: "move" | "resize";
@@ -91,14 +92,16 @@ export function PdfOverlayEditor({
       return;
     }
     let cancelled = false;
+    let loadingTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
+    let renderTask: pdfjsLib.RenderTask | null = null;
     let pdfInstance: pdfjsLib.PDFDocumentProxy | null = null;
     ensurePdfJsWorker();
 
     void (async () => {
       try {
         setError(null);
-        const task = pdfjsLib.getDocument({ data: sourceBytes.slice() });
-        pdfInstance = await task.promise;
+        loadingTask = pdfjsLib.getDocument({ data: sourceBytes.slice() });
+        pdfInstance = await loadingTask.promise;
         if (cancelled) return;
         setNumPages(pdfInstance.numPages);
         const targetPage = Math.min(pageIndex, Math.max(0, pdfInstance.numPages - 1));
@@ -114,18 +117,21 @@ export function PdfOverlayEditor({
         setPageSize({ width: Math.round(viewport.width), height: Math.round(viewport.height) });
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
-        await page.render({ canvas, canvasContext: ctx, viewport }).promise;
-      } catch {
-        if (!cancelled) {
-          setError("Không render được trang PDF này. Kiểm tra lại định dạng file PDF hợp lệ.");
-        }
+        renderTask = page.render({ canvas, canvasContext: ctx, viewport });
+        await renderTask.promise;
+      } catch (err) {
+        if (cancelled || (err instanceof Error && err.name === "RenderingCancelledException")) return;
+        setError("Không render được trang PDF này. Kiểm tra lại định dạng file PDF hợp lệ.");
       } finally {
-        await pdfInstance?.destroy();
+        await pdfInstance?.destroy?.();
+        await loadingTask?.destroy?.();
       }
     })();
 
     return () => {
       cancelled = true;
+      renderTask?.cancel?.();
+      void loadingTask?.destroy?.();
     };
   }, [sourceBytes, pageIndex, zoom]);
 
@@ -140,6 +146,7 @@ export function PdfOverlayEditor({
 
   function handleUndo() {
     if (undoStack.length === 0) return;
+    lastEditRef.current = null;
     const prev = undoStack[undoStack.length - 1];
     setUndoStack(s => s.slice(0, -1));
     setRedoStack(s => [...s.slice(-24), overlays]);
@@ -149,6 +156,7 @@ export function PdfOverlayEditor({
 
   function handleRedo() {
     if (redoStack.length === 0) return;
+    lastEditRef.current = null;
     const restored = redoStack[redoStack.length - 1];
     setRedoStack(s => s.slice(0, -1));
     setUndoStack(s => [...s.slice(-24), overlays]);
@@ -183,6 +191,7 @@ export function PdfOverlayEditor({
   }
 
   function addItemAt(kind: OverlayKind, xPct: number, yPct: number, imageDataUrl?: string) {
+    lastEditRef.current = null;
     const item: PdfOverlayItem = {
       id: makeId(),
       pageIndex,
@@ -278,9 +287,19 @@ export function PdfOverlayEditor({
 
   function updateSelected(patch: Partial<PdfOverlayItem>, recordHistory = true) {
     if (!selected) return;
+    let pushHistory = recordHistory;
+    if (recordHistory) {
+      const patchKey = Object.keys(patch).sort().join(",");
+      const now = Date.now();
+      const prevEdit = lastEditRef.current;
+      if (prevEdit && prevEdit.id === selected.id && prevEdit.key === patchKey && now - prevEdit.at < 1500) {
+        pushHistory = false;
+      }
+      lastEditRef.current = { id: selected.id, key: patchKey, at: now };
+    }
     commitOverlays(
       overlays.map(item => (item.id === selected.id ? { ...item, ...patch } : item)),
-      recordHistory,
+      pushHistory,
     );
   }
 
@@ -312,6 +331,10 @@ export function PdfOverlayEditor({
     setError(null);
     try {
       const bytes = await exportPdfWithOverlays(sourceBytes, overlays);
+      if (bytes.byteLength > MAX_PDF_UPLOAD_BYTES) {
+        setError("File PDF sau khi chỉnh sửa vượt quá giới hạn 10 MiB. Hãy giảm bớt ảnh chèn hoặc thu nhỏ ảnh rồi thử lại.");
+        return;
+      }
       const safeName = `${(docTitle.trim() || "cv-chinh-sua").replace(/[\\/:*?"<>|]+/g, "_")}.pdf`;
       const file = new File([Uint8Array.from(bytes)], safeName, { type: "application/pdf" });
       const formData = new FormData();
@@ -344,6 +367,11 @@ export function PdfOverlayEditor({
     }
   }
 
+  const hasMaskingOverlays = overlays.some(
+    item => item.kind === "whiteout" || (item.kind === "text" && item.opaqueBg)
+  );
+  const maskingPrivacyMessage =
+    "Lưu ý: Vùng che nền trắng chỉ phủ lớp trắng trên giao diện hiển thị PDF, không xóa vĩnh viễn lớp chữ gốc bên dưới. Nếu cần xóa hoàn toàn thông tin nhạy cảm, hãy sửa từ file nguồn hoặc tạo bản mới trong CV Builder.";
   const hasUnsavedOverlays = overlays.length > 0 && !savedAfterEdit;
 
   return (
@@ -434,7 +462,10 @@ export function PdfOverlayEditor({
                 size="sm"
                 variant="primary"
                 disabled={!sourceBytes || Boolean(busy)}
-                onClick={() => setUploadModalOpen(true)}
+                onClick={() => {
+                  setError(null);
+                  setUploadModalOpen(true);
+                }}
               >
                 Lưu vào thư viện CV
               </Button>
@@ -442,11 +473,8 @@ export function PdfOverlayEditor({
           </div>
 
           {error && <ErrorBanner message={error} />}
-          {tool === "whiteout" && (
-            <ErrorBanner
-              tone="info"
-              message="Lưu ý: Công cụ Che chữ cũ chỉ phủ lớp trắng trên giao diện hiển thị PDF, không xóa vĩnh viễn lớp chữ gốc bên dưới. Nếu cần xóa hoàn toàn thông tin nhạy cảm, hãy sửa từ file nguồn hoặc tạo bản mới trong CV Builder."
-            />
+          {(tool === "whiteout" || hasMaskingOverlays) && (
+            <ErrorBanner tone="info" message={maskingPrivacyMessage} />
           )}
           {notice && (
             <p role="status" className="m-0 rounded-lg border border-brand-100 bg-brand-50 px-3.5 py-2 text-xs text-brand-900">
@@ -667,6 +695,8 @@ export function PdfOverlayEditor({
         closeDisabled={Boolean(busy)}
       >
         <div className="space-y-4 py-3">
+          {error && <ErrorBanner message={error} />}
+          {hasMaskingOverlays && <ErrorBanner tone="info" message={maskingPrivacyMessage} />}
           <ExternalAiConsent
             checked={externalAiConsent}
             disabled={Boolean(busy)}

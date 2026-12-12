@@ -106,7 +106,7 @@ export function MatchBreakdown({ match, onViewCv }: { match: ApplicationMatch; o
       ? Math.round(Math.max(0, Math.min(1, match.explanation.confidence)) * 100)
       : null;
   const penaltyValue = typeof match.explanation?.penalty === "number" ? match.explanation.penalty : 0;
-  const badge = statusConfig[match.status];
+  const badge = statusConfig[match.status] ?? { label: match.status, tone: "neutral" as const };
 
   const claimGroups = [
     {
@@ -141,6 +141,8 @@ export function MatchBreakdown({ match, onViewCv }: { match: ApplicationMatch; o
         <div className="match-summary-score flex flex-wrap items-center justify-between gap-2">
           {match.status === "INSUFFICIENT_DATA" ? (
             <strong className="text-sm font-bold text-ink-900">Chưa đủ dữ liệu để đánh giá</strong>
+          ) : match.status === "DEGRADED" ? (
+            <strong className="text-sm font-bold text-ink-900">Chưa đủ căn cứ xếp hạng bằng sao</strong>
           ) : (
             <MatchRating match={match} />
           )}

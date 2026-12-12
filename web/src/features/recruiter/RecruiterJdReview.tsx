@@ -1,15 +1,27 @@
 import { DocumentReview } from "../../shared/components/DocumentReview";
 import { extractionNeedsManualReview, visibleQualityFlags } from "../../shared/components/ExternalAiConsent";
 import { CheckCircleIcon, CvIcon } from "../../shared/components/Icon";
-import { RichTextContent } from "../../shared/components/RichTextEditor";
+import { RichTextContent } from "../../shared/components/richText";
 import { Badge, Button, Card, ErrorBanner } from "../../shared/ui";
 import { Job, ParsedJd } from "./recruiterJobTypes";
+
+const jdQualityFlagLabels: Record<string, string> = {
+  JOB_SCOPED_SKILLS: "Có kỹ năng riêng ngoài danh mục chuẩn",
+  UNCONFIRMED_JOB_SKILLS: "Còn kỹ năng chưa được xác nhận",
+  NO_REQUIRED_SKILLS: "Chưa phát hiện kỹ năng bắt buộc",
+  NO_SKILLS_DETECTED: "Chưa phát hiện kỹ năng từ JD",
+  LOW_CONFIDENCE: "Độ tin cậy trích xuất thấp",
+  EXPERIENCE_NOT_SPECIFIED: "Chưa nêu rõ số năm/tháng kinh nghiệm",
+  MISSING_RESPONSIBILITIES: "Chưa trích xuất được trách nhiệm công việc",
+  MANUAL_REVIEW_REQUIRED: "Cần nhà tuyển dụng kiểm tra thủ công",
+};
 
 type Props = {
   selectedRecord: Job;
   parsedJd: ParsedJd | null;
   parsedJdDraft: ParsedJd["payload"] | null;
   loadingParsedJd: boolean;
+  parsedJdTimedOut?: boolean;
   reviewDirty: boolean;
   saving: boolean;
   message: string | null;
@@ -29,6 +41,7 @@ export function RecruiterJdReview({
   parsedJd,
   parsedJdDraft,
   loadingParsedJd,
+  parsedJdTimedOut = false,
   reviewDirty,
   saving,
   message,
@@ -215,7 +228,10 @@ export function RecruiterJdReview({
 
                 {visibleQualityFlags(parsedJdDraft.qualityFlags).length > 0 && (
                   <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                    <strong>Cờ chất lượng JD:</strong> {visibleQualityFlags(parsedJdDraft.qualityFlags).join(", ")}
+                    <strong>Cờ chất lượng JD:</strong>{" "}
+                    {visibleQualityFlags(parsedJdDraft.qualityFlags)
+                      .map((flag) => jdQualityFlagLabels[flag] ?? flag)
+                      .join(", ")}
                   </div>
                 )}
 
@@ -241,10 +257,12 @@ export function RecruiterJdReview({
             {!parsedJd && !loadingParsedJd && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border-subtle bg-slate-50 p-3.5">
                 <p className="text-sm text-ink-600 m-0">
-                  Yêu cầu đang chờ phân tích. Bạn có thể bấm kiểm tra lại tại đây hoặc quay lại tin tuyển dụng.
+                  {parsedJdTimedOut
+                    ? "Không nhận được kết quả phân tích JD sau thời gian chờ. Hệ thống có thể đang bận hoặc JD chưa trích xuất được; bạn có thể kiểm tra lại hoặc quay lại tin tuyển dụng."
+                    : "Yêu cầu đang chờ phân tích. Bạn có thể bấm kiểm tra lại tại đây hoặc quay lại tin tuyển dụng."}
                 </p>
                 {onRetryParsedJd && (
-                  <Button type="button" variant="secondary" size="sm" disabled={!canRecruit} onClick={onRetryParsedJd}>
+                  <Button type="button" variant="secondary" size="sm" disabled={loadingParsedJd} onClick={onRetryParsedJd}>
                     Kiểm tra lại
                   </Button>
                 )}

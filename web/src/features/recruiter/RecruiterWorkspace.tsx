@@ -204,6 +204,9 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
   accessTokenRef.current = session.accessToken;
   const onLogoutRef = useRef(onLogout);
   onLogoutRef.current = onLogout;
+  const handledJobSwitchRef = useRef<string | null>(null);
+  const selectedCompanyIdRef = useRef(selectedCompanyId);
+  selectedCompanyIdRef.current = selectedCompanyId;
   const unreadNotifications = useUnreadNotificationCount(session);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -282,6 +285,7 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
             );
             const matched = companiesResult.find((c) => c.companyId === linkedJob.companyId);
             if (matched) initialCompany = matched;
+            handledJobSwitchRef.current = resolved.jobId;
           } catch {
             // Keep default company selection if job lookup fails.
           }
@@ -308,7 +312,12 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
   }, [session.userId]);
 
   useEffect(() => {
-    if (!resolved.jobId || companies.length <= 1) return;
+    if (!resolved.jobId) {
+      handledJobSwitchRef.current = null;
+      return;
+    }
+    if (companies.length <= 1 || handledJobSwitchRef.current === resolved.jobId) return;
+    handledJobSwitchRef.current = resolved.jobId;
     const controller = new AbortController();
     void apiRequest<{ companyId: string }>(`/api/v2/jobs/${encodeURIComponent(resolved.jobId)}`, {
       accessToken: accessTokenRef.current,
@@ -317,7 +326,7 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
       .then((linkedJob) => {
         if (controller.signal.aborted) return;
         const matched = companies.find((c) => c.companyId === linkedJob.companyId);
-        if (matched && matched.companyId !== selectedCompanyId) {
+        if (matched && matched.companyId !== selectedCompanyIdRef.current) {
           setSelectedCompanyId(matched.companyId);
           setCompanyForm(toCompanyForm(matched));
           setSlugEdited(true);
@@ -325,27 +334,27 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [companies, resolved.jobId, selectedCompanyId]);
+  }, [companies, resolved.jobId]);
 
   useEffect(() => {
-    let active = true;
     if (!selectedCompanyId) {
       setMembers([]);
-      return () => {
-        active = false;
-      };
+      return;
     }
+    setMembers([]);
+    const controller = new AbortController();
     void apiRequest<CompanyMember[]>(`/api/v2/companies/${selectedCompanyId}/members`, {
-      accessToken: accessTokenRef.current
+      accessToken: accessTokenRef.current,
+      signal: controller.signal
     })
       .then((result) => {
-        if (active) setMembers(result);
+        if (!controller.signal.aborted) setMembers(result);
       })
       .catch((requestError) => {
-        if (active) setError(getErrorMessage(requestError));
+        if (!controller.signal.aborted) setError(getErrorMessage(requestError));
       });
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [selectedCompanyId, session.userId]);
 

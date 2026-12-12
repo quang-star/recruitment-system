@@ -94,3 +94,28 @@ it("pushes a single undo snapshot on actual drag and clears drag state on pointe
   expect(overlay.style.left).toBe(movedLeft);
   expect(overlay.style.top).toBe(movedTop);
 });
+
+it("keeps whiteout privacy warning visible when opaqueBg item exists, batches consecutive text edits in undo, and renders upload errors inside upload modal", async () => {
+  const { apiRequest } = await import("../../../shared/api/client");
+  vi.mocked(apiRequest).mockRejectedValueOnce(new Error("Upload network error"));
+
+  await setupWithOverlay();
+  // Text item defaults to opaqueBg=true, so privacy warning remains visible even when tool switched back to select.
+  expect(screen.getByText(/Vùng che nền trắng chỉ phủ lớp trắng/)).toBeInTheDocument();
+
+  const textarea = screen.getByLabelText("Nội dung chữ");
+  fireEvent.change(textarea, { target: { value: "Dòng 1" } });
+  fireEvent.change(textarea, { target: { value: "Dòng 12" } });
+  fireEvent.change(textarea, { target: { value: "Dòng 123" } });
+
+  // One undo reverts the batched text edit back to "Nội dung mới".
+  fireEvent.click(screen.getByRole("button", { name: "↶ Hoàn tác" }));
+  expect(screen.getByLabelText("Nội dung chữ")).toHaveValue("Nội dung mới");
+
+  // Upload error displays inside the upload confirmation modal.
+  fireEvent.click(screen.getByRole("button", { name: "Lưu vào thư viện CV" }));
+  const modal = await screen.findByRole("dialog", { name: "Lưu PDF đã chỉnh sửa vào thư viện" });
+  expect(within(modal).getByText(/Vùng che nền trắng chỉ phủ lớp trắng/)).toBeInTheDocument();
+  fireEvent.click(within(modal).getByRole("button", { name: "Xác nhận lưu PDF mới" }));
+  expect(await within(modal).findByText(/Chưa lưu được PDF lên thư viện CV/)).toBeInTheDocument();
+});

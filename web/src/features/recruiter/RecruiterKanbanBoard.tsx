@@ -144,11 +144,6 @@ export function RecruiterKanbanBoard({
 
                     <div>
                       <MatchRating {...application} compact />
-                      {application.match?.status === "DEGRADED" && (
-                        <small className="mt-1 block text-[11px] font-medium text-amber-700">
-                          Chưa đủ căn cứ chấm điểm · Cần xem thủ công
-                        </small>
-                      )}
                     </div>
 
                     {application.coverLetter && (
