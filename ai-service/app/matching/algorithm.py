@@ -100,8 +100,8 @@ def compute_match(cv_payload: dict[str, Any], jd_payload: dict[str, Any], *,
     preferred = set(preferred_items)
     required_hits = required & cv_skills
     preferred_hits = preferred & cv_skills
-    related_required = _related_matches(required - unverified_cv_skills, cv_skills)
-    related_preferred = _related_matches(preferred - unverified_cv_skills, cv_skills)
+    related_required = _related_matches(required, cv_skills)
+    related_preferred = _related_matches(preferred, cv_skills)
     components: list[dict[str, Any]] = []
     claims: list[dict[str, Any]] = []
 
@@ -171,8 +171,8 @@ def compute_match(cv_payload: dict[str, Any], jd_payload: dict[str, Any], *,
     family = str(jd_payload.get("title", {}).get("canonicalFamily") or "OTHER").upper()
     experience_fact = _relevant_experience(cv_experiences, family, required, as_of_month)
     actual_months = experience_fact["actualMonths"]
-    experience_applicable = required_months is not None
-    experience_score = 1.0 if not required_months else min(1.0, actual_months / required_months)
+    experience_applicable = required_months is not None and required_months > 0
+    experience_score = 1.0 if not experience_applicable else min(1.0, actual_months / required_months)
     components.append(_component("EXPERIENCE", 15 if experience_applicable else 0, experience_score,
                                  {**experience_fact, "requiredMonths": required_months}))
 
@@ -262,7 +262,9 @@ def compute_match(cv_payload: dict[str, Any], jd_payload: dict[str, Any], *,
 
     confidence = _compute_confidence(
         applicable,
-        required=required, cv_skills=cv_skills, unverified_cv_skills=unverified_cv_skills,
+        required=required, preferred=preferred, cv_skills=cv_skills,
+        unverified_cv_skills=unverified_cv_skills,
+        related_required=related_required, related_preferred=related_preferred,
         unresolved=bool(unresolved), experience_fact=experience_fact,
         seniority_unverified=title_fact["seniorityUnverified"], language_fact=language_fact,
         has_cv_responsibilities=bool(cv_resp_texts),
@@ -271,7 +273,8 @@ def compute_match(cv_payload: dict[str, Any], jd_payload: dict[str, Any], *,
     claims.extend(_component_claims(
         components=components,
         cv_payload=cv_payload, jd_payload=jd_payload,
-        preferred_items=preferred_items, preferred_hits=preferred_hits, cv_items=cv_items,
+        preferred_items=preferred_items, preferred_hits=preferred_hits,
+        related_preferred=related_preferred, cv_items=cv_items,
         cv_experiences=cv_experiences, family=family, required=required,
         title_fact=title_fact, experience_fact=experience_fact,
         language_fact=language_fact, resp_method=resp_method,
@@ -485,7 +488,9 @@ def _ngram_cosine_similarity(jd_texts: list[str], cv_texts: list[str]) -> float:
 
 def _compute_confidence(
     applicable: list[dict[str, Any]], *,
-    required: set[str], cv_skills: set[str], unverified_cv_skills: set[str],
+    required: set[str], preferred: set[str], cv_skills: set[str],
+    unverified_cv_skills: set[str], related_required: dict[str, list[str]],
+    related_preferred: dict[str, list[str]],
     unresolved: bool, experience_fact: dict[str, Any], seniority_unverified: bool,
     language_fact: dict[str, Any], has_cv_responsibilities: bool,
 ) -> float:
@@ -494,9 +499,18 @@ def _compute_confidence(
     reliability: dict[str, float] = {
         "REQUIRED_SKILLS": (
             (0.5 if not cv_skills else 1.0)
-            * max(0.4, 1.0 - 0.25 * (len(required & unverified_cv_skills) / max(1, len(required))) - (0.15 if unresolved else 0.0))
+            * max(
+                0.4,
+                1.0
+                - 0.25 * (len(required & unverified_cv_skills) / max(1, len(required)))
+                - 0.25 * (len(related_required) / max(1, len(required)))
+                - (0.15 if unresolved else 0.0),
+            )
         ),
-        "PREFERRED_SKILLS": 0.5 if not cv_skills else 1.0,
+        "PREFERRED_SKILLS": (
+            0.5 if not cv_skills
+            else max(0.7, 1.0 - 0.25 * (len(related_preferred) / max(1, len(preferred))))
+        ),
         "EXPERIENCE": (
             1.0 if not experience_fact["relevantJobs"]
             else max(0.35, 1.0 - 0.65 * (experience_fact["undatedRelevantJobs"] / experience_fact["relevantJobs"]))
@@ -520,7 +534,8 @@ def _component_claim_type(score: float) -> str:
 
 def _component_claims(
     *, components: list[dict[str, Any]], cv_payload: dict[str, Any], jd_payload: dict[str, Any],
-    preferred_items: dict[str, dict[str, Any]], preferred_hits: set[str], cv_items: dict[str, dict[str, Any]],
+    preferred_items: dict[str, dict[str, Any]], preferred_hits: set[str],
+    related_preferred: dict[str, list[str]], cv_items: dict[str, dict[str, Any]],
     cv_experiences: list[dict[str, Any]], family: str, required: set[str],
     title_fact: dict[str, Any], experience_fact: dict[str, Any],
     language_fact: dict[str, Any], resp_method: str,
@@ -548,13 +563,23 @@ def _component_claims(
         })
 
     if by_name.get("PREFERRED_SKILLS", {}).get("weight", 0) > 0:
-        pref_cv_ids = _collect_evidence_ids([cv_items[sid] for sid in preferred_hits if sid in cv_items])
+        pref_related_sources = [sid for sources in related_preferred.values() for sid in sources]
+        pref_cv_ids = _collect_evidence_ids(
+            [cv_items[sid] for sid in [*preferred_hits, *pref_related_sources] if sid in cv_items]
+        )
         pref_jd_ids = _collect_evidence_ids(preferred_items.values())
+        pref_label = f"Đáp ứng {len(preferred_hits)}/{len(preferred_items)} kỹ năng ưu tiên"
+        if related_preferred:
+            pref_label += f" (+{len(related_preferred)} kỹ năng liên quan)"
+        pref_limitation = (
+            None if len(preferred_hits) == len(preferred_items)
+            else ("RELATED_SKILL_MATCH" if related_preferred and not preferred_hits else "PARTIAL_PREFERRED_MATCH")
+        )
         emit(
             "PREFERRED_SKILLS",
-            f"Đáp ứng {len(preferred_hits)}/{len(preferred_items)} kỹ năng ưu tiên",
+            pref_label,
             pref_cv_ids, pref_jd_ids,
-            None if len(preferred_hits) == len(preferred_items) else "PARTIAL_PREFERRED_MATCH",
+            pref_limitation,
         )
 
     if by_name.get("EXPERIENCE", {}).get("weight", 0) > 0:

@@ -362,3 +362,65 @@ def test_cv_erasure_scrubs_all_reprocess_refs_hashes_audit_text_and_fences_late_
         assert session.scalar(select(func.count()).select_from(ParsedCvHeadRecord)) == 0
         assert session.scalar(select(func.count()).select_from(ParsedJdHeadRecord)) == 1
     assert step(case, identity)["claimed"] is False
+
+
+def test_match_application_uses_target_published_taxonomy_relations(case):
+    # Add a new relation in published taxonomy v1.0.2: Kafka -> RELATED -> Java
+    # Wait: seed already has Spring Boot -> Java. Let's relate PostgreSQL (or another skill) -> Kafka
+    # in published_version=2 and confirm MATCH_APPLICATION applies the new catalog relation.
+    with case.factory() as session:
+        skills = deepcopy(seed_skills())
+        by_name = {s["normalizedName"]: s for s in skills}
+        kafka_id = by_name["apache-kafka"]["stableId"]
+        # Add a brand new skill "Quarkus" related to Kafka in v1.0.2
+        quarkus_id = "99990001"
+        skills.append({
+            "stableId": quarkus_id,
+            "canonicalName": "Quarkus",
+            "normalizedName": "quarkus",
+            "type": "framework",
+            "category": "backend",
+            "status": "ACTIVE",
+            "aliases": [],
+            "relations": [{"type": "RELATED", "targetSkillId": kafka_id}],
+        })
+        publish_version(session, skills, 2)
+        catalog = session.get(SkillCatalogRecord, 1)
+        catalog.skills = skills
+        catalog.version = catalog.published_version = 2
+
+        cv_repo, jd_repo = ParsedCvRevisionRepository(session), ParsedJdRevisionRepository(session)
+        cv_old = cv_repo.find_owned(case.cv, case.owner)
+        cv_payload = deepcopy(cv_old.payload)
+        cv_payload["document"]["taxonomyVersion"] = "1.0.2"
+        cv_payload["skills"] = [{
+            "raw": "Quarkus",
+            "canonicalSkillId": quarkus_id,
+            "normalizationStatus": "KNOWN",
+            "evidenceIds": ["ev-q"],
+            "confidence": 0.95,
+            "provenance": "EXTRACTED",
+        }]
+        cv_payload["evidence"] = [{"id": "ev-q", "page": 1, "start": 0, "end": 7}]
+        cv_new = cv_repo.create_revision(case.cv, case.owner, case.source_hash, cv_payload, cv_old.id)
+        cv_repo.confirm(case.cv, case.owner, cv_new.id, case.owner)
+
+        jd_old = jd_repo.find_owned(case.jd, case.recruiter)
+        jd_payload = deepcopy(jd_old.payload)
+        jd_payload["document"]["taxonomyVersion"] = "1.0.2"
+        jd_payload["requirements"]["requiredSkills"] = [
+            {"raw": "Kafka", "canonicalSkillId": kafka_id, "normalizationStatus": "KNOWN",
+             "criticality": "CRITICAL", "minimumMonths": None, "evidenceIds": [], "confidence": 0.95,
+             "confirmedByRecruiter": True},
+        ]
+        jd_new = jd_repo.create_revision(case.job, case.jd, case.recruiter, "a" * 64, jd_payload, jd_old.id)
+        jd_repo.confirm(case.jd, case.recruiter, jd_new.id, case.recruiter)
+        session.commit()
+
+    identity, _ = batch_for(case, "MATCH_APPLICATION")
+    result = step(case, identity)
+    assert result["batch"]["counts"] == {"COMPLETED": 1}
+    with case.factory() as session:
+        latest = MatchingResultRepository(session).find_latest(case.application)
+        assert "RELATED_SKILL_INFERRED" in latest.quality_flags
+        assert any(c.get("limitationCode") == "RELATED_SKILL_MATCH" for c in latest.claims)

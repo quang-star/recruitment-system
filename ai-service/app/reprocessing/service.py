@@ -174,7 +174,8 @@ class ReprocessingService:
             return Prepared(parsed=await asyncio.to_thread(self._parse, claim, object_ref, taxonomy_payload))
         if cv is None or jd is None:
             raise ReprocessingFailure("INPUT_NOT_CONFIRMED")
-        result = compute_match(cv, jd, as_of_month=claim.target["asOfMonth"])
+        with use_taxonomy(build_taxonomy(taxonomy_payload)):
+            result = compute_match(cv, jd, as_of_month=claim.target["asOfMonth"])
         shadow = None
         if claim.target["matchingMode"] == "shadow" and result.status != "INSUFFICIENT_DATA":
             shadow = await asyncio.to_thread(compare_hybrid, cv, jd, result.final_score,

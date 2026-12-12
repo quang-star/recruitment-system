@@ -535,3 +535,78 @@ def test_fullstack_role_compatibility_across_backend_and_frontend() -> None:
         }, "responsibilities": []},
     )
     assert next(c for c in res_cross.components if c["name"] == "TITLE_SENIORITY")["score"] == 0.0
+
+
+def test_unverified_assertion_does_not_reduce_verified_related_skill_credit() -> None:
+    jd = {
+        "title": {"canonicalFamily": "OTHER"},
+        "requirements": {
+            "requiredSkills": [
+                {"canonicalSkillId": "1", "raw": "Java", "criticality": "CRITICAL", "confirmedByRecruiter": True},
+            ],
+            "preferredSkills": [
+                {"canonicalSkillId": "1", "raw": "Java", "criticality": "NORMAL", "confirmedByRecruiter": True},
+            ],
+            "minimumRelevantExperienceMonths": 0,
+            "education": [],
+            "languages": [],
+        },
+        "responsibilities": [],
+    }
+    verified_related_only = compute_match(
+        {
+            "skills": [
+                {"canonicalSkillId": "2", "raw": "Spring Boot", "normalizationStatus": "KNOWN",
+                 "provenance": "EXTRACTED", "evidenceIds": ["ev-sb"]},
+            ],
+            "evidence": [{"id": "ev-sb", "page": 1, "start": 0, "end": 11}],
+            "experiences": [],
+        },
+        jd,
+    )
+    plus_unverified_assertion = compute_match(
+        {
+            "skills": [
+                {"canonicalSkillId": "2", "raw": "Spring Boot", "normalizationStatus": "KNOWN",
+                 "provenance": "EXTRACTED", "evidenceIds": ["ev-sb"]},
+                {"canonicalSkillId": "1", "raw": "Java", "normalizationStatus": "KNOWN",
+                 "provenance": "USER_ASSERTED", "evidenceIds": []},
+            ],
+            "evidence": [{"id": "ev-sb", "page": 1, "start": 0, "end": 11}],
+            "experiences": [],
+        },
+        jd,
+    )
+    assert verified_related_only.final_score > 0
+    assert plus_unverified_assertion.final_score == verified_related_only.final_score
+    assert plus_unverified_assertion.penalty == verified_related_only.penalty == 7.5
+    exp_comp = next(c for c in verified_related_only.components if c["name"] == "EXPERIENCE")
+    assert exp_comp["weight"] == 0
+    assert verified_related_only.confidence < 1.0
+
+
+def test_preferred_related_skill_claim_reports_evidence_and_count() -> None:
+    cv = {
+        "skills": [
+            {"canonicalSkillId": "2", "raw": "Spring Boot", "normalizationStatus": "KNOWN",
+             "provenance": "EXTRACTED", "evidenceIds": ["ev-sb"]},
+        ],
+        "evidence": [{"id": "ev-sb", "page": 1, "start": 0, "end": 11}],
+        "experiences": [],
+    }
+    jd = {
+        "title": {"canonicalFamily": "OTHER"},
+        "requirements": {
+            "requiredSkills": [{"canonicalSkillId": KAFKA, "raw": "Kafka", "confirmedByRecruiter": True}],
+            "preferredSkills": [{"canonicalSkillId": "1", "raw": "Java", "confirmedByRecruiter": True}],
+            "minimumRelevantExperienceMonths": None,
+            "education": [],
+            "languages": [],
+        },
+        "responsibilities": [],
+    }
+    res = compute_match(cv, jd)
+    pref_claim = next(c for c in res.claims if c["component"] == "PREFERRED_SKILLS")
+    assert "liên quan" in pref_claim["label"]
+    assert pref_claim["cvEvidenceIds"] == ["ev-sb"]
+    assert pref_claim["cvLocations"] == [{"id": "ev-sb", "page": 1, "start": 0, "end": 11}]

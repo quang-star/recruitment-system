@@ -9,7 +9,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.cv.repository import ParsedCvRevisionRecord, ParsedCvHeadRecord
 from app.jd.repository import ParsedJdRevisionRecord, ParsedJdHeadRecord
-from app.matching.api import router
+from app.matching.api import get_jd_preview_verifier, router
 from app.shared.api import install_api_conventions
 from app.shared.database import Base, get_session
 from app.shared.security import AuthenticatedPrincipal, require_access_token
@@ -123,6 +123,7 @@ def test_setup():
     app.dependency_overrides[get_session] = override_session
     principal_holder = {"principal": AuthenticatedPrincipal(actor_id, ("CANDIDATE",))}
     app.dependency_overrides[require_access_token] = lambda: principal_holder["principal"]
+    app.dependency_overrides[get_jd_preview_verifier] = lambda: (lambda *_args: None)
 
     return TestClient(app), actor_id, cv_version_id, job_version_id, session_factory, principal_holder
 
@@ -393,3 +394,47 @@ def test_matching_preview_reports_related_skill_advice(test_setup):
     summary = resp.json()["summary"]
     assert summary["uncertainSkills"] == ["Java"]
     assert "công nghệ liên quan" in summary["advice"]
+
+
+def test_verify_jd_preview_access_rejects_unpublished_or_unavailable_core(monkeypatch):
+    from urllib.error import HTTPError, URLError
+    from fastapi import Request
+    from app.matching.api import verify_jd_preview_access
+    from app.shared.api import ApiContractError
+    from app.shared.config import Settings
+
+    class _StatusOpener:
+        def __init__(self, exc):
+            self.exc = exc
+
+        def open(self, *_args, **_kwargs):
+            raise self.exc
+
+    fake_request = Request({"type": "http", "headers": [(b"authorization", b"Bearer token")], "state": {}})
+    settings = Settings(db_url="sqlite://", auth_jwks_uri="http://auth/jwks", auth_jwt_issuer="iss", auth_jwt_audience="aud")
+
+    monkeypatch.setattr("app.matching.api.build_opener", lambda *_args: _StatusOpener(
+        HTTPError("http://core-service:8082", 404, "Not Found", {}, None)
+    ))
+    with pytest.raises(ApiContractError) as exc:
+        verify_jd_preview_access(new_id(), fake_request, settings)
+    assert exc.value.status_code == 404
+
+    monkeypatch.setattr("app.matching.api.build_opener", lambda *_args: _StatusOpener(URLError("down")))
+    with pytest.raises(ApiContractError) as exc2:
+        verify_jd_preview_access(new_id(), fake_request, settings)
+    assert exc2.value.status_code == 503
+
+
+def test_matching_preview_rejects_tombstoned_cv_or_jd(test_setup):
+    from app.shared.privacy import PrivacyTombstone
+    client, _actor_id, cv_version_id, job_version_id, session_factory, _ = test_setup
+    with session_factory() as session:
+        session.add(PrivacyTombstone(kind="JD", resource_id=job_version_id, created_at=datetime.now(UTC)))
+        session.commit()
+
+    resp = client.post(
+        "/api/v2/matching-requests/preview",
+        json={"cvVersionId": str(cv_version_id), "jobVersionId": str(job_version_id)},
+    )
+    assert resp.status_code == 410

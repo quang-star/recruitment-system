@@ -1,20 +1,28 @@
 from app.shared.api_ids import BusinessId
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import Request as UrlRequest, build_opener
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.cv.repository import ParsedCvRevisionRepository
+from app.extraction.source_extraction import _NoRedirect
 from app.jd.repository import ParsedJdRevisionRepository
 from app.matching.algorithm import ALGORITHM_VERSION, compute_match
 from app.matching.shadow import supported_job
 from app.shared.api import ApiContractError
+from app.shared.config import Settings, get_settings
 from app.shared.database import get_session
+from app.shared.privacy import require_live_cv
 from app.shared.security import AuthenticatedPrincipal, require_access_token
 from app.taxonomy.catalog import SkillCatalogRecord, snapshot
 from app.taxonomy.normalizer import taxonomy_version, use_taxonomy
+from app.taxonomy.occurrences import require_live_jd
 
 router = APIRouter(
     prefix="/api/v2/matching-requests",
@@ -54,14 +62,53 @@ class MatchPreviewResponse(BaseModel):
     summary: MatchPreviewSummary
 
 
+def verify_jd_preview_access(
+    job_version_id: BusinessId,
+    http_request: Request,
+    settings: Settings | None = None,
+) -> None:
+    resolved_settings = settings or get_settings()
+    base = resolved_settings.jd_core_access_base_url.rstrip("/")
+    parsed = urlsplit(base)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+        raise ApiContractError(503, "CORE_ACCESS_CHECK_UNAVAILABLE", "Core access endpoint is invalid")
+    url = f"{base}/{job_version_id}/preview-access"
+    headers = {
+        "Authorization": http_request.headers.get("Authorization", ""),
+        "Accept": "application/json",
+    }
+    correlation_id = getattr(http_request.state, "correlation_id", None)
+    if correlation_id:
+        headers["X-Correlation-Id"] = str(correlation_id)
+    req = UrlRequest(url, headers=headers, method="GET")
+    try:
+        with build_opener(_NoRedirect()).open(req, timeout=resolved_settings.jd_core_access_timeout_seconds) as response:
+            if response.status != 200:
+                raise ApiContractError(404, "JD_NOT_FOUND", "Confirmed JD was not found for this position")
+    except HTTPError as error:
+        error.close()
+        if error.code in (401, 403, 404):
+            raise ApiContractError(404, "JD_NOT_FOUND", "Confirmed JD was not found for this position") from None
+        raise ApiContractError(503, "CORE_ACCESS_CHECK_UNAVAILABLE", "Could not verify job visibility") from None
+    except (URLError, OSError):
+        raise ApiContractError(503, "CORE_ACCESS_CHECK_UNAVAILABLE", "Could not verify job visibility") from None
+
+
+def get_jd_preview_verifier() -> Callable[[BusinessId, Request], None]:
+    return verify_jd_preview_access
+
+
 @router.post("/preview", response_model=MatchPreviewResponse)
 def preview_match(
     request: MatchPreviewRequest,
+    http_request: Request,
     principal: AuthenticatedPrincipal = Depends(require_access_token),
     session: Session = Depends(get_session),
+    preview_verifier: Callable[[BusinessId, Request], None] = Depends(get_jd_preview_verifier),
 ) -> MatchPreviewResponse:
     if "CANDIDATE" not in principal.roles:
         raise ApiContractError(403, "FORBIDDEN", "Candidate role is required")
+    require_live_cv(session, request.cvVersionId)
     cv_repo = ParsedCvRevisionRepository(session)
     if cv_repo.find_owned(request.cvVersionId, principal.subject) is None:
         raise ApiContractError(404, "CV_NOT_FOUND", "Parsed CV was not found for this user")
@@ -70,6 +117,8 @@ def preview_match(
     if cv_revision is None or cv_revision.owner_user_id != principal.subject:
         raise ApiContractError(409, "CV_NOT_CONFIRMED", "Parsed CV must be confirmed before matching")
 
+    preview_verifier(request.jobVersionId, http_request)
+    require_live_jd(session, request.jobVersionId)
     jd_repo = ParsedJdRevisionRepository(session)
     jd_revision = jd_repo.find_confirmed(request.jobVersionId)
     if jd_revision is None:

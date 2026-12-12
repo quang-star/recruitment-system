@@ -475,3 +475,51 @@ def test_completed_result_is_reused_if_retry_was_queued_before_completion_projec
 def test_invalid_cv_processing_generation_is_not_accepted(generation):
     with pytest.raises(ValueError, match="Invalid CV processing generation"):
         worker._cv_generation({"payload": {"processingGeneration": generation}})
+
+
+def test_malformed_privacy_event_dead_letters_instead_of_looping_forever():
+    envelope = {"eventType": "cv.deleted.v2", "eventId": str(uuid4()), "payload": {"cvId": "1"}}  # missing cvVersionId
+    message = SimpleNamespace(topic="cv.uploaded.v2", partition=0, offset=5, value=json.dumps(envelope).encode())
+    consumer = SimpleNamespace(commit=AsyncMock())
+    producer = SimpleNamespace(send_and_wait=AsyncMock())
+    settings = SimpleNamespace(
+        kafka_dead_letter_topic="ai.processing.dead-lettered.v2",
+        kafka_retry_backoff_seconds=1,
+        kafka_max_processing_attempts=3,
+    )
+    asyncio.run(worker._handle_message(message, consumer, lambda: None, None, producer, settings))
+    producer.send_and_wait.assert_awaited_once()
+    consumer.commit.assert_awaited_once()
+
+
+@pytest.mark.parametrize("processing", ["cv"], indirect=True)
+def test_stale_generation_cannot_overwrite_newer_generation_after_parse(processing, monkeypatch):
+    case = processing
+    owner_id = int(case.envelope["payload"]["candidateUserId"])
+
+    async def advance_generation(*_args, **_kwargs):
+        with case.sessions() as session:
+            tasks = worker.SqlAlchemyProcessingTaskRepository(session)
+            tasks.start_cv(case.resource_id, owner_id, "private-bucket/private-key", case.envelope["payload"]["sourceHash"], 5)
+            session.commit()
+        return {"synthetic": True}
+
+    monkeypatch.setattr(worker, "_catalog_parse", advance_generation)
+    handle(case)
+    task, events, _ = saved(case)
+    assert task.processing_generation == 5
+    assert task.state == "PROCESSING"
+    assert events == []
+
+
+@pytest.mark.parametrize("processing", ["jd"], indirect=True)
+def test_erased_jd_is_ignored_without_dlq(processing):
+    case = processing
+    with case.sessions() as session:
+        session.add(PrivacyTombstone(kind="JD", resource_id=case.resource_id, created_at=datetime.now().astimezone()))
+        session.commit()
+    handle(case)
+    task, events, _ = saved(case)
+    assert task is None and events == []
+    case.producer.send_and_wait.assert_not_awaited()
+    case.consumer.commit.assert_awaited_once()
