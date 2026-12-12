@@ -16,8 +16,8 @@ Thesis title confirmed by the author on 2026-10-19: **Phát triển hệ thống
 | `ai-service` | FastAPI + SQLAlchemy/Alembic | Parsing, taxonomy, processing task, matching and research records | Credential or recruitment workflow |
 | AI worker process | Same AI codebase/image | Kafka event consumption and task execution | Public business API |
 
-Implementation status as of the 2026-09-07 source review: `ai-service/start.sh`
-starts the worker and API as separate processes in the same container. Independent
+Implementation status as of the 2026-12-12 source review: `ai-service/start.sh`
+starts the worker, outbox relay and API as three separate processes in the same container. Independent
 worker deployment/scaling is a proposed improvement, not a verified capability.
 As of 2026-12-06, public matching uses deterministic rule/keyword baseline-v7 with
 penalty-v1 critical-requirement penalties, partial related-skill credit (via taxonomy
