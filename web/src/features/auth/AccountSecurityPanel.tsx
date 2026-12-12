@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
 import { ApiClientError, apiRequest } from "../../shared/api/client";
+import { validatePasswordBytes } from "../../shared/auth/passwordPolicy";
 import { AuthSession, loadSession, sessionGeneration, updateSession } from "../../shared/auth/session";
 import { Badge, Button, Card, ErrorBanner } from "../../shared/ui";
 
@@ -174,6 +175,11 @@ export function AccountSecurityPanel({ session, onLogout }: Props) {
   async function changePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (changing) return;
+    const passwordByteError = validatePasswordBytes(newPassword);
+    if (passwordByteError) {
+      setPasswordError(passwordByteError);
+      return;
+    }
     if (newPassword !== confirmation) {
       setPasswordError("Hai mật khẩu mới chưa trùng khớp.");
       return;

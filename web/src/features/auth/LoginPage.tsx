@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 
 import { ApiClientError, apiRequest } from "../../shared/api/client";
+import { validatePasswordBytes } from "../../shared/auth/passwordPolicy";
 import { AuthSession, saveSession } from "../../shared/auth/session";
 import { Button, ErrorBanner, cn } from "../../shared/ui";
 import { GoogleSignIn } from "./GoogleSignIn";
@@ -148,6 +149,11 @@ export function LoginPage({
         });
         setRegistrationMessage("Nếu tài khoản hợp lệ, hướng dẫn đặt lại mật khẩu đã được gửi qua email.");
       } else if (mode === "register") {
+        const passwordByteError = validatePasswordBytes(password);
+        if (passwordByteError) {
+          setError(passwordByteError);
+          return;
+        }
         await apiRequest<{ verificationRequired: boolean }>("/api/v2/auth/register", {
           method: "POST",
           body: JSON.stringify({ email, password, accountType })

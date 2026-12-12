@@ -77,7 +77,8 @@ async function authenticatedFetch(path: string, requestInit: RequestInit, header
   requestInit.signal?.throwIfAborted();
   const error = await readError(response);
   if (generation !== sessionGeneration()) throw new SessionChangedError();
-  if (path.split("?")[0] === "/api/v2/auth/change-password" && error.code === "INVALID_CREDENTIALS") {
+  const isChangePassword = path.split("?")[0] === "/api/v2/auth/change-password";
+  if (isChangePassword && error.code === "INVALID_CREDENTIALS") {
     throw new ApiClientError(401, error);
   }
   if (error.code === "CURRENT_USER_UNAVAILABLE") { clearSession(); throw new ApiClientError(401, error); }
@@ -91,6 +92,14 @@ async function authenticatedFetch(path: string, requestInit: RequestInit, header
   retryHeaders.set("Authorization", `Bearer ${sentToken}`);
   response = await fetch(`${gatewayBaseUrl}${path}`, { ...requestInit, headers: retryHeaders });
   if (generation !== sessionGeneration()) throw new SessionChangedError();
+  if (response.status === 401 && isChangePassword) {
+    const retryError = await readError(response);
+    if (retryError.code === "INVALID_CREDENTIALS") {
+      throw new ApiClientError(401, retryError);
+    }
+    if (loadSession()?.accessToken === sentToken) clearSession();
+    throw new ApiClientError(401, retryError);
+  }
   if (response.status === 401 && loadSession()?.accessToken === sentToken) clearSession();
   return response;
 }

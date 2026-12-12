@@ -393,4 +393,44 @@ describe("NotificationCenter", () => {
     });
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/api/v2/recruiter/"))).toBe(false);
   });
+
+  it("keeps the active tab and does not refetch notifications on silent accessToken refresh", async () => {
+    const items = [
+      {
+        notificationId: "notif-keep",
+        type: "SYSTEM_NOTICE",
+        title: "Thông báo ổn định",
+        message: "Không mất trạng thái khi xoay token.",
+        linkUrl: "/",
+        readAt: null,
+        createdAt: "2026-11-18T09:00:00Z",
+        version: 0
+      }
+    ];
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ unreadCount: 1, totalCount: 1, items }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ unreadCount: 1, items }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        })
+      );
+
+    const user = userEvent.setup();
+    const { rerender } = render(<NotificationCenter session={session} onLogout={vi.fn()} />);
+    expect(await screen.findByText("Thông báo ổn định")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: /Chưa đọc/ }));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    rerender(<NotificationCenter session={{ ...session, accessToken: "rotated-token" }} onLogout={vi.fn()} />);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("tab", { name: /Chưa đọc/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Thông báo ổn định")).toBeInTheDocument();
+  });
 });

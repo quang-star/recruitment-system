@@ -133,3 +133,28 @@ it("does not refresh or clear the session when change-password rejects wrong cur
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(loadSession()).toEqual(original);
 });
+
+it("does not clear session when retried change-password after token refresh returns INVALID_CREDENTIALS", async () => {
+  const fetchMock = vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      json({ code: "INVALID_TOKEN", message: "Access token expired" }, 401)
+    )
+    .mockResolvedValueOnce(json(rotated, 200))
+    .mockResolvedValueOnce(
+      json({ code: "INVALID_CREDENTIALS", message: "Current password is incorrect" }, 401)
+    );
+
+  await expect(
+    apiRequest("/api/v2/auth/change-password", {
+      method: "POST",
+      accessToken: original.accessToken,
+      body: JSON.stringify({ currentPassword: "wrong-password", newPassword: "new-password-123" })
+    })
+  ).rejects.toMatchObject({
+    status: 401,
+    error: { code: "INVALID_CREDENTIALS", message: "Current password is incorrect" }
+  });
+
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(loadSession()).toEqual(rotated);
+});

@@ -7,6 +7,33 @@ export default defineConfig({
   resolve: {
     preserveSymlinks: true
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/pdfjs-dist")) return "pdfjs";
+          if (
+            id.includes("node_modules/pdf-lib") ||
+            id.includes("node_modules/@pdf-lib") ||
+            id.includes("node_modules/@react-pdf")
+          ) {
+            return "pdf-export";
+          }
+          if (id.includes("node_modules/@tiptap") || id.includes("node_modules/prosemirror")) {
+            return "tiptap";
+          }
+          if (
+            id.includes("node_modules/react/") ||
+            id.includes("node_modules/react-dom/") ||
+            id.includes("node_modules/react-router")
+          ) {
+            return "react-vendor";
+          }
+          return undefined;
+        }
+      }
+    }
+  },
   server: {
     port: 5173,
     proxy: {

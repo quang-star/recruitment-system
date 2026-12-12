@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { ApiClientError, apiRequest } from "../../shared/api/client";
+import { validatePasswordBytes } from "../../shared/auth/passwordPolicy";
 import { BrandMark } from "../../shared/components/BrandMark";
 import { CheckCircleIcon } from "../../shared/components/Icon";
 import { routes } from "../../shared/router";
@@ -16,6 +17,11 @@ export function ResetPasswordPage() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!token || busy) return;
+    const passwordByteError = validatePasswordBytes(newPassword);
+    if (passwordByteError) {
+      setError(passwordByteError);
+      return;
+    }
     if (newPassword !== confirmPassword) {
       setError("Hai mật khẩu chưa trùng khớp.");
       return;

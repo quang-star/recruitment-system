@@ -30,4 +30,20 @@ describe("ResetPasswordPage", () => {
     expect(path).toBe("/api/v2/auth/reset-password");
     expect(JSON.parse(String(init?.body))).toEqual({ token, newPassword: "NewPassword!2026" });
   });
+
+  it("rejects passwords exceeding 72 UTF-8 bytes without calling the API", async () => {
+    const token = "t".repeat(64);
+    window.history.replaceState({}, "", `/reset-password?token=${token}`);
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    const user = userEvent.setup();
+    render(<ResetPasswordPage />);
+
+    const overBytes = "á".repeat(37); // 74 UTF-8 bytes
+    await user.type(screen.getByLabelText("Mật khẩu mới"), overBytes);
+    await user.type(screen.getByLabelText("Nhập lại mật khẩu"), overBytes);
+    await user.click(screen.getByRole("button", { name: "Đặt lại mật khẩu" }));
+
+    expect(await screen.findByText(/72 byte UTF-8/)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
