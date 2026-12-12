@@ -57,7 +57,7 @@ _HEADING_TO_SECTION: dict[str, str] = {
 }
 
 _NON_SKILL_WORDS = frozenset({
-    "reactive", "reaction", "docked", "spring", "springs", "script", "scripts",
+    "reactive", "reaction", "docked", "docket", "spring", "springs", "script", "scripts",
     "faster", "fastest", "nested", "next", "types", "typed", "graphic", "graphics",
     "graphs", "elastic", "terrace", "fluent", "spark", "sparks", "swift", "swifts",
     "scale", "scaled", "scales", "flame", "flask", "flasks", "panda", "pandas",
@@ -74,6 +74,7 @@ _NON_SKILL_WORDS = frozenset({
     "document", "standard", "relational", "analytics", "analysis", "learning",
     "training", "machine", "models", "modeling", "pipeline", "pipelines",
     "storage", "compute", "virtual", "release", "releases", "feature", "features",
+    "microservice", "nodes", "reacts", "reach", "redid",
 })
 
 _COMMON_TYPOS: dict[str, str] = {
@@ -123,13 +124,11 @@ _COMMON_TYPOS: dict[str, str] = {
     "trieen": "triển",
     "trienr": "triển",
     "duwj": "dự",
-    "congj": "công",
     "heej": "hệ",
     "thoongs": "thống",
     "kyx": "kỹ",
     "nawng": "năng",
     "chuyeen": "chuyên",
-    "truowng": "trường",
     "ungws": "ứng",
     "dungj": "dụng",
     "thieets": "thiết",
@@ -139,7 +138,7 @@ _COMMON_TYPOS: dict[str, str] = {
     "hojc": "học",
     "vaans": "vấn",
     "chuwngs": "chứng",
-    "ngoo": "ngôn",
+    "ngoon": "ngôn",
     "nghiepj": "nghiệp",
 }
 
@@ -155,11 +154,25 @@ _SKILL_TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9+#.-]*[A-Za-z0-9]|[A-Za-z0-9
 _SKILL_SPLIT_RE = re.compile(r"[,;|•/\n]")
 _SKILL_SECTIONS = frozenset({"SKILLS"})
 _PROSE_SKILL_SECTIONS = frozenset({"EXPERIENCE", "PROJECTS", "SUMMARY", "GENERAL"})
+_VERSIONED_SKILL_RE = re.compile(r"^([A-Za-z+#.-]+?)\d+(?:\.\d+)*$")
 
 
 def _heading_section(line: str) -> str | None:
     cleaned = re.sub(r"\s+", " ", line.strip().rstrip(":-–— ")).casefold()
     return _HEADING_TO_SECTION.get(cleaned)
+
+
+def _split_heading_line(line: str) -> tuple[str | None, str]:
+    section = _heading_section(line)
+    if section is not None:
+        return section, ""
+    if ":" in line:
+        prefix, rest = line.split(":", 1)
+        if len(prefix.strip()) <= 40:
+            section = _heading_section(prefix)
+            if section is not None:
+                return section, rest
+    return None, line
 
 
 def _damerau_levenshtein(source: str, target: str) -> int:
@@ -199,7 +212,7 @@ def _normalize_ocr_homoglyphs(value: str) -> str:
     return value.replace("0", "o").replace("1", "l")
 
 
-def _suggest_skill(candidate: str) -> str | None:
+def _suggest_skill(candidate: str, *, is_ocr: bool = False) -> str | None:
     cleaned = candidate.strip(" \t.,;:()[]{}\"'")
     if not cleaned or len(cleaned) > 40 or cleaned.isdigit():
         return None
@@ -207,7 +220,10 @@ def _suggest_skill(candidate: str) -> str | None:
         return None
     if normalize_skill(cleaned) is not None:
         return None
-    norm_cand = _normalize_ocr_homoglyphs(cleaned.casefold())
+    ver_match = _VERSIONED_SKILL_RE.match(cleaned)
+    if ver_match and normalize_skill(ver_match.group(1)) is not None:
+        return None
+    norm_cand = _normalize_ocr_homoglyphs(cleaned.casefold()) if is_ocr else cleaned.casefold()
     if len(norm_cand) < 4:
         return None
 
@@ -264,10 +280,10 @@ def _skill_candidates(line: str, section: str) -> list[tuple[str, int]]:
             if stripped and not stripped.isdigit():
                 offset = sub_cursor + max(0, segment.find(stripped))
                 candidates.append((stripped, offset))
-                if " " in stripped:
+                if " " in stripped and normalize_skill(stripped) is None:
                     for match in _SKILL_TOKEN_RE.finditer(segment):
                         tok = match.group(0).strip(".")
-                        if len(tok) >= 5:
+                        if len(tok) >= 5 and tok.casefold() not in _NON_SKILL_WORDS:
                             candidates.append((tok, sub_cursor + match.start()))
     elif section in _PROSE_SKILL_SECTIONS:
         for match in _SKILL_TOKEN_RE.finditer(line):
@@ -288,7 +304,7 @@ def detect_spelling_warnings(
         return []
 
     lines = text.splitlines(keepends=True)
-    has_headings = any(_heading_section(line) is not None for line in lines)
+    has_headings = any(_split_heading_line(line)[0] is not None for line in lines)
     current_section: str | None = None if has_headings else "GENERAL"
 
     warnings: list[dict[str, Any]] = []
@@ -316,12 +332,18 @@ def detect_spelling_warnings(
         })
 
     for raw_line in lines:
-        line = raw_line.rstrip("\r\n")
-        detected = _heading_section(line)
+        raw_no_eol = raw_line.rstrip("\r\n")
+        detected, remainder = _split_heading_line(raw_no_eol)
         if detected is not None:
             current_section = detected
-            line_offset += len(raw_line)
-            continue
+            if not remainder.strip():
+                line_offset += len(raw_line)
+                continue
+            scan_offset = line_offset + (len(raw_no_eol) - len(remainder))
+            line = remainder
+        else:
+            scan_offset = line_offset
+            line = raw_no_eol
 
         if current_section is None or current_section == "IGNORED" or not line.strip() or _CONTACT_LINE_RE.search(line):
             line_offset += len(raw_line)
@@ -329,23 +351,23 @@ def detect_spelling_warnings(
 
         # 1. Skill typos
         for candidate, rel_offset in _skill_candidates(line, current_section):
-            suggestion = _suggest_skill(candidate)
+            suggestion = _suggest_skill(candidate, is_ocr=is_ocr)
             if suggestion is not None:
-                emit("SKILL_TYPO", current_section, candidate, suggestion, line_offset + rel_offset)
+                emit("SKILL_TYPO", current_section, candidate, suggestion, scan_offset + rel_offset)
 
         # 2. Common English / Vietnamese Telex CV typos
         for match in _WORD_RE.finditer(line):
             word = match.group(0)
             suggestion = _COMMON_TYPOS.get(word.casefold())
             if suggestion is not None:
-                emit("COMMON_TYPO", current_section, word, suggestion, line_offset + match.start())
+                emit("COMMON_TYPO", current_section, word, suggestion, scan_offset + match.start())
 
         # 3. Repeated adjacent words
         for match in _REPEATED_WORD_RE.finditer(line):
             word = match.group(1)
             if word.casefold() in _VIETNAMESE_REDUPLICATIVES:
                 continue
-            emit("REPEATED_WORD", current_section, match.group(0), None, line_offset + match.start())
+            emit("REPEATED_WORD", current_section, match.group(0), None, scan_offset + match.start())
 
         line_offset += len(raw_line)
         if len(warnings) >= _MAX_WARNINGS:

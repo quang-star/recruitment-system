@@ -214,3 +214,19 @@ class _ScalarSession:
 
     def scalar(self, _statement):
         return self.value
+
+
+def test_invalid_confidence_or_null_responsibilities_returns_contract_error() -> None:
+    from app.shared.api import ApiContractError
+
+    value = payload()
+    value["requirements"]["requiredSkills"][0]["confidence"] = "bad"
+    with pytest.raises(ApiContractError) as exc:
+        _validate_user_payload(JOB_VERSION_ID, SOURCE_HASH, value)
+    assert exc.value.status_code == 422
+
+    value2 = payload()
+    value2["responsibilities"] = None
+    with pytest.raises(ApiContractError) as exc2:
+        _validate_user_payload(JOB_VERSION_ID, SOURCE_HASH, value2)
+    assert exc2.value.status_code == 422

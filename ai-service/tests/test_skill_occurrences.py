@@ -148,7 +148,6 @@ def test_evidence_rejects_non_uuid_identifiers(identity):
 
 @pytest.mark.parametrize("kind", ["CV", "JD"])
 def test_review_events_use_resource_keys_and_preserve_cv_processing_generation(session, monkeypatch, kind):
-    import asyncio
     from types import SimpleNamespace
     from unittest.mock import Mock
 
@@ -175,10 +174,10 @@ def test_review_events_use_resource_keys_and_preserve_cv_processing_generation(s
     principal = AuthenticatedPrincipal(revision.owner_user_id, ("CANDIDATE" if kind == "CV" else "RECRUITER",))
     if kind == "CV":
         body = cv_api.UpdateParsedCvRequest(cvId=aggregate, expectedRevisionId=revision.id, payload=data)
-        asyncio.run(cv_api.update_parsed_cv(version, body, request, principal, session))
+        cv_api.update_parsed_cv(version, body, request, principal, session)
     else:
         body = jd_api.UpdateParsedJdRequest(expectedRevisionId=revision.id, payload=data)
-        asyncio.run(jd_api.update_parsed_jd(version, body, request, principal, session))
+        jd_api.update_parsed_jd(version, body, request, principal, session)
     event = session.scalar(select(OutboxEvent))
     assert event.message_key == str(aggregate)
     if kind == "CV":

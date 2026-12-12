@@ -1,5 +1,6 @@
 from app.shared.api_ids import BusinessId
 from datetime import UTC, datetime
+from functools import lru_cache
 import json
 from typing import Any
 from uuid import UUID, uuid4
@@ -87,7 +88,7 @@ def get_parsed_cv(cv_version_id: BusinessId, principal: AuthenticatedPrincipal =
 
 
 @router.put("/{cv_version_id}", response_model=ParsedCvResponse)
-async def update_parsed_cv(
+def update_parsed_cv(
     cv_version_id: BusinessId,
     request_body: UpdateParsedCvRequest,
     request: Request,
@@ -134,7 +135,7 @@ async def update_parsed_cv(
 
 
 @router.post("/{cv_version_id}/confirm", response_model=ParsedCvResponse)
-async def confirm_parsed_cv(
+def confirm_parsed_cv(
     cv_version_id: BusinessId,
     request_body: ConfirmParsedCvRequest,
     request: Request,
@@ -171,6 +172,26 @@ async def confirm_parsed_cv(
     enqueue(session, settings.kafka_cv_confirmed_topic, str(cv_version_id), event)
     session.commit()
     return ParsedCvResponse.from_revision(revision)
+
+
+@lru_cache(maxsize=1)
+def _cv_schema_validator() -> Draft202012Validator:
+    schema_path = Path(__file__).resolve().parents[3] / "contracts" / "schemas" / "parsed-cv-v2.schema.json"
+    if not schema_path.exists():
+        schema_path = Path("/app/contracts/schemas/parsed-cv-v2.schema.json")
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    return Draft202012Validator(schema, format_checker=FormatChecker())
+
+
+def _safe_confidence(value: Any, error_code: str) -> float:
+    if value is None:
+        return 0.0
+    if isinstance(value, bool):
+        raise ApiContractError(422, error_code, "confidence must be a number")
+    try:
+        return float(value)
+    except (TypeError, ValueError) as exc:
+        raise ApiContractError(422, error_code, "confidence must be a number") from exc
 
 
 def _validate_user_payload(cv_version_id: BusinessId, payload: dict[str, Any],
@@ -221,7 +242,7 @@ def _validate_user_payload(cv_version_id: BusinessId, payload: dict[str, Any],
             else:
                 skill["canonicalSkillId"] = normalized.stable_id
                 skill["normalizationStatus"] = "KNOWN"
-                skill["confidence"] = max(float(skill.get("confidence", 0)), 0.95)
+                skill["confidence"] = max(_safe_confidence(skill.get("confidence", 0), "PARSED_CV_SCHEMA_INVALID"), 0.95)
             prior = prior_skills.get(_skill_key(skill))
             if prior is None:
                 skill["evidenceIds"] = []
@@ -232,11 +253,7 @@ def _validate_user_payload(cv_version_id: BusinessId, payload: dict[str, Any],
                     "USER_ASSERTED" if prior.get("provenance") == "USER_ASSERTED"
                     else "USER_CONFIRMED"
                 )
-    schema_path = Path(__file__).resolve().parents[3] / "contracts" / "schemas" / "parsed-cv-v2.schema.json"
-    if not schema_path.exists():
-        schema_path = Path("/app/contracts/schemas/parsed-cv-v2.schema.json")
-    schema = json.loads(schema_path.read_text(encoding="utf-8"))
-    errors = sorted(Draft202012Validator(schema, format_checker=FormatChecker()).iter_errors(payload),
+    errors = sorted(_cv_schema_validator().iter_errors(payload),
                     key=lambda error: list(error.absolute_path))
     if errors:
         location = ".".join(str(part) for part in errors[0].absolute_path) or "payload"

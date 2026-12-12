@@ -102,3 +102,16 @@ def test_parse_pdf_emits_schema_valid_spelling_warnings_and_ocr_flag():
     assert len(warnings) >= 3
     assert all(w["fromOcr"] is True for w in warnings)
     assert any(w["section"] == "SKILLS" and w["suggestion"] == "Kubernetes" for w in warnings)
+
+
+def test_skips_versioned_skills_common_prose_and_scans_inline_headings():
+    text = (
+        "Skills: Kubernets, python3, mysql8, postgres16, springboot3, Kubernetes nodes\n"
+        "Experience\n"
+        "Built microservice architecture and reacts cleanly to load.\n"
+    )
+    warnings = detect_spelling_warnings(text, is_ocr=False)
+    assert len(warnings) == 1
+    assert warnings[0]["section"] == "SKILLS"
+    assert warnings[0]["token"] == "Kubernets"
+    assert warnings[0]["suggestion"] == "Kubernetes"

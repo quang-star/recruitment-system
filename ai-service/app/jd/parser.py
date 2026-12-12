@@ -118,6 +118,47 @@ def parse_jd(job_version_id: str, source_hash: str, title: str,
     return enricher("jd", combined, payload) if enricher is not None else payload
 
 
+def _split_inline_preferred(line: str) -> list[tuple[str, bool | None]]:
+    """Classify a JD line into (segment, override_preferred_mode) slices.
+
+    Headings (or lines starting with a section marker) return ``None`` as override
+    when they only declare a section mode, or flip the section mode via
+    ``_line_mode_change``. Inline mentions such as ``Java, ưu tiên biết Spring Boot``
+    only mark the trailing clause as preferred without mutating subsequent bullets.
+    """
+    stripped = line.strip()
+    lowered = stripped.casefold()
+    # Check whether the line starts with or acts as a section header.
+    leading = re.sub(r"^[-•*\d.)\s]+", "", lowered)
+    starts_with_preferred = any(leading.startswith(marker) for marker in _PREFERRED_MARKERS)
+    starts_with_required = any(leading.startswith(marker) for marker in _REQUIRED_MARKERS)
+    is_short_heading = len(stripped.split()) <= 6 or stripped.endswith(":")
+    has_preferred = any(marker in lowered for marker in _PREFERRED_MARKERS)
+    has_required = any(marker in lowered for marker in _REQUIRED_MARKERS)
+
+    if starts_with_preferred or (has_preferred and is_short_heading):
+        return [(line, True)]
+    if starts_with_required or (has_required and is_short_heading):
+        return [(line, False)]
+
+    if has_preferred and not has_required:
+        earliest_idx: int | None = None
+        for marker in _PREFERRED_MARKERS:
+            idx = lowered.find(marker)
+            if idx != -1 and (earliest_idx is None or idx < earliest_idx):
+                earliest_idx = idx
+        if earliest_idx is not None and earliest_idx > 0:
+            before = line[:earliest_idx]
+            after = line[earliest_idx:]
+            # Inline preference: keep section mode for `before`, mark `after` preferred.
+            return [(before, None), (after, True)]
+        return [(line, True)]
+
+    if has_required:
+        return [(line, False)]
+    return [(line, None)]
+
+
 def _skills(job_version_id: str, title: str, description: str,
             requirements_text: str) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
     required: list[dict[str, object]] = []
@@ -135,28 +176,38 @@ def _skills(job_version_id: str, title: str, description: str,
             lowered = line.casefold().strip()
             if not lowered:
                 continue
-            if any(marker in lowered for marker in _PREFERRED_MARKERS):
-                preferred_mode = True
-            if any(marker in lowered for marker in _REQUIRED_MARKERS):
-                preferred_mode = False
-            for skill in extract_known_skills(line):
-                if skill.stable_id in seen:
-                    continue
-                seen.add(skill.stable_id)
-                item: dict[str, object] = {
-                    "raw": skill.raw,
-                    "canonicalSkillId": skill.stable_id,
-                    "normalizationStatus": "KNOWN",
-                    "criticality": "NORMAL" if preferred_mode else "CRITICAL",
-                    "minimumMonths": _minimum_months(requirements_text, skill.raw),
-                    "evidenceIds": [str(uuid5(
-                        _EVIDENCE_NAMESPACE,
-                        f"{job_version_id}:skill:{skill.stable_id}:line:{line_number}",
-                    ))],
-                    "confidence": 0.94,
-                    "confirmedByRecruiter": False,
-                }
-                (preferred if preferred_mode else required).append(item)
+            slices = _split_inline_preferred(line)
+            if len(slices) == 1 and slices[0][1] is not None:
+                # Only update persistent mode when the line acts as a heading/prefix
+                # or has no inline split (e.g. a full preferred/required header line).
+                leading = re.sub(r"^[-•*\d.)\s]+", "", lowered)
+                is_heading_or_prefix = (
+                    len(line.strip().split()) <= 6
+                    or line.strip().endswith(":")
+                    or any(leading.startswith(m) for m in _PREFERRED_MARKERS + _REQUIRED_MARKERS)
+                )
+                if is_heading_or_prefix or slices[0][1] is False:
+                    preferred_mode = slices[0][1]
+            for segment, override_pref in slices:
+                is_preferred = preferred_mode if override_pref is None else override_pref
+                for skill in extract_known_skills(segment):
+                    if skill.stable_id in seen:
+                        continue
+                    seen.add(skill.stable_id)
+                    item: dict[str, object] = {
+                        "raw": skill.raw,
+                        "canonicalSkillId": skill.stable_id,
+                        "normalizationStatus": "KNOWN",
+                        "criticality": "NORMAL" if is_preferred else "CRITICAL",
+                        "minimumMonths": _minimum_months(requirements_text, skill.raw),
+                        "evidenceIds": [str(uuid5(
+                            _EVIDENCE_NAMESPACE,
+                            f"{job_version_id}:skill:{skill.stable_id}:line:{line_number}",
+                        ))],
+                        "confidence": 0.94,
+                        "confirmedByRecruiter": False,
+                    }
+                    (preferred if is_preferred else required).append(item)
     return required, preferred
 
 
@@ -190,12 +241,14 @@ def _minimum_experience_months(requirements_text: str, description: str) -> int 
 
 
 def _minimum_months(value: str, alias: str) -> int | None:
+    lowered_value = value.casefold()
     if alias:
-        match = re.search(rf"(\d+)\s*(?:\+\s*)?(?:năm|years?)\b[^\n,;.]{{0,80}}{re.escape(alias)}", value.casefold())
+        escaped_alias = re.escape(alias.casefold())
+        match = re.search(rf"(\d+)\s*(?:\+\s*)?(?:năm|years?)\b[^\n,;.]{{0,80}}{escaped_alias}", lowered_value)
         if not match:
-            match = re.search(rf"{re.escape(alias)}[^\n,;.]{{0,80}}(\d+)\s*(?:năm|years?)\b", value.casefold())
+            match = re.search(rf"{escaped_alias}[^\n,;.]{{0,80}}(\d+)\s*(?:năm|years?)\b", lowered_value)
     else:
-        match = _YEARS_RE.search(value.casefold())
+        match = _YEARS_RE.search(lowered_value)
     return int(match.group(1)) * 12 if match else None
 
 

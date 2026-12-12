@@ -133,3 +133,27 @@ def test_minimum_experience_ignores_company_history_phrases():
         "Thành thạo Java và PostgreSQL.",
     )
     assert history_only["requirements"]["minimumRelevantExperienceMonths"] is None
+
+
+def test_preferred_qualifications_heading_and_inline_preference_and_capitalized_skill_months() -> None:
+    payload = parse_jd(
+        str(legacy_id('779494ac-c858-4570-a884-6e88423b8e2b')),
+        "0" * 64,
+        "Backend Engineer",
+        "Build APIs.",
+        (
+            "Required Qualifications:\n"
+            "- 3 years experience with Java, ưu tiên biết Spring Boot\n"
+            "- 2+ years Python\n"
+            "Preferred Qualifications:\n"
+            "- Docker and Kubernetes"
+        ),
+    )
+
+    req_by_raw = {s["raw"]: s for s in payload["requirements"]["requiredSkills"]}
+    pref_by_raw = {s["raw"]: s for s in payload["requirements"]["preferredSkills"]}
+    assert set(req_by_raw) == {"Java", "Python"}
+    assert set(pref_by_raw) == {"Spring Boot", "Docker", "Kubernetes"}
+    assert req_by_raw["Java"]["minimumMonths"] == 36
+    assert req_by_raw["Python"]["minimumMonths"] == 24
+    assert all(s["criticality"] == "NORMAL" for s in pref_by_raw.values())
