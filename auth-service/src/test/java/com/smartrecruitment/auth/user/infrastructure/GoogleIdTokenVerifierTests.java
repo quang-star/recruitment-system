@@ -15,6 +15,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Date;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -101,6 +102,32 @@ class GoogleIdTokenVerifierTests {
         GoogleIdTokenVerifier disabled = new GoogleIdTokenVerifier("", Clock.systemUTC());
         assertThatThrownBy(() -> disabled.verify("token", NONCE)).isInstanceOf(GoogleSignInException.class)
                 .hasMessageContaining("chưa được cấu hình");
+    }
+
+    @Test
+    void acceptsConfiguredAndroidAzpAndSeparatesDesktopAudience() throws Exception {
+        String androidClientId = "android.apps.googleusercontent.com";
+        String desktopClientId = "desktop.apps.googleusercontent.com";
+        GoogleIdTokenVerifier multiClientVerifier = new GoogleIdTokenVerifier(
+                CLIENT_ID,
+                Set.of(androidClientId),
+                desktopClientId,
+                NimbusJwtDecoder.withPublicKey(key.toRSAPublicKey()).build());
+
+        var androidIdentity = multiClientVerifier.verify(sign(claims().claim("azp", androidClientId)), NONCE);
+        assertThat(androidIdentity.email()).isEqualTo("candidate@example.com");
+
+        assertThatThrownBy(() -> multiClientVerifier.verify(sign(claims().claim("azp", "unknown-android-client")), NONCE))
+                .isInstanceOf(GoogleSignInException.class);
+
+        String desktopToken = sign(claims().audience(desktopClientId).claim("azp", desktopClientId));
+        var desktopIdentity = multiClientVerifier.verifyDesktop(desktopToken, NONCE);
+        assertThat(desktopIdentity.subject()).isEqualTo("google-subject");
+
+        assertThatThrownBy(() -> multiClientVerifier.verify(desktopToken, NONCE))
+                .isInstanceOf(GoogleSignInException.class);
+        assertThatThrownBy(() -> multiClientVerifier.verifyDesktop(sign(claims()), NONCE))
+                .isInstanceOf(GoogleSignInException.class);
     }
 
     private JWTClaimsSet.Builder claims() {

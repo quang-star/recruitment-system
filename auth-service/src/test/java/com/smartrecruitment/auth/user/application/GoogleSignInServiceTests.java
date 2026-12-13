@@ -18,6 +18,7 @@ import static org.mockito.Mockito.*;
 class GoogleSignInServiceTests {
     private static final Instant NOW = Instant.parse("2026-10-15T08:00:00Z");
     private final GoogleIdentityVerifier verifier = mock(GoogleIdentityVerifier.class);
+    private final GoogleDesktopCodeExchanger desktopExchanger = mock(GoogleDesktopCodeExchanger.class);
     private final GoogleIdentityRepository identities = mock(GoogleIdentityRepository.class);
     private final GoogleLoginChallengeRepository challenges = mock(GoogleLoginChallengeRepository.class);
     private final AuthUserRepository users = mock(AuthUserRepository.class);
@@ -25,12 +26,13 @@ class GoogleSignInServiceTests {
     private final RoleRepository roles = mock(RoleRepository.class);
     private final VerificationTokenGenerator tokens = mock(VerificationTokenGenerator.class);
     private final AuthAuthenticationService authentication = mock(AuthAuthenticationService.class);
-    private final GoogleSignInService service = new GoogleSignInService(verifier, identities, challenges, users,
-            credentials, roles, tokens, authentication, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final GoogleSignInService service = new GoogleSignInService(verifier, desktopExchanger, identities,
+            challenges, users, credentials, roles, tokens, authentication, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void configure() {
         when(verifier.clientId()).thenReturn("client-id");
+        when(desktopExchanger.clientId()).thenReturn("");
         when(verifier.verify("credential", "nonce"))
                 .thenReturn(new GoogleIdentityVerifier.VerifiedIdentity("subject", "Candidate@Example.com"));
         when(tokens.generate()).thenReturn("nonce");
@@ -149,6 +151,37 @@ class GoogleSignInServiceTests {
         assertThat(challenge.nonce()).isEqualTo("nonce");
         assertThat(challenge.expiresAt()).isEqualTo(NOW.plusSeconds(300));
         verify(challenges).insert("nonce-hash", NOW.plusSeconds(300), NOW);
+    }
+
+    @Test
+    void exchangesDesktopCodeWhenConfiguredEvenIfWebClientIsEmpty() {
+        when(verifier.clientId()).thenReturn("");
+        when(desktopExchanger.clientId()).thenReturn("desktop-client-id");
+        when(desktopExchanger.exchangeForIdToken("code", "verifier", "http://127.0.0.1:54321/oauth2/google/callback"))
+                .thenReturn("desktop-id-token");
+        when(verifier.verifyDesktop("desktop-id-token", "nonce"))
+                .thenReturn(new GoogleIdentityVerifier.VerifiedIdentity(
+                        "desktop-sub", "desktop@example.com", "Desktop User", null, true));
+        when(identities.link(eq("desktop-sub"), anyLong())).thenReturn(true);
+
+        assertThat(service.challenge().nonce()).isEqualTo("nonce");
+        var result = service.exchangeDesktopCode(
+                "code", "verifier", "http://127.0.0.1:54321/oauth2/google/callback",
+                "nonce", "RECRUITER", "Electron", "127.0.0.1");
+
+        assertThat(result.newAccount()).isTrue();
+        verify(roles).assignRecruiterRole(1L, NOW);
+        verify(authentication).loginVerifiedIdentity(1L, "Electron", "127.0.0.1");
+    }
+
+    @Test
+    void rejectsDesktopExchangeWhenDesktopClientIsNotConfigured() {
+        assertThatThrownBy(() -> service.exchangeDesktopCode(
+                "code", "verifier", "http://127.0.0.1:54321/oauth2/google/callback",
+                "nonce", null, null, null))
+                .isInstanceOfSatisfying(GoogleSignInException.class, exception ->
+                        assertThat(exception.reason()).isEqualTo(GoogleSignInException.Reason.NOT_CONFIGURED));
+        verifyNoInteractions(users, roles, authentication);
     }
 
     private AuthUser persisted(AuthUser user) {

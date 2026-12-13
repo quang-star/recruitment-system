@@ -1,13 +1,24 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { loadGoogleIdentity, type GoogleIdentityApi } from "../../shared/auth/google";
+import {
+  detectGoogleSignInMode,
+  loadGoogleIdentity,
+  signInWithAndroidGoogle,
+  signInWithDesktopGoogle,
+  type GoogleIdentityApi
+} from "../../shared/auth/google";
 import { loadSession } from "../../shared/auth/session";
 import { AccountSecurityPanel } from "./AccountSecurityPanel";
 import { GoogleSignIn } from "./GoogleSignIn";
 import { LoginPage } from "./LoginPage";
 
-vi.mock("../../shared/auth/google", () => ({ loadGoogleIdentity: vi.fn() }));
+vi.mock("../../shared/auth/google", () => ({
+  detectGoogleSignInMode: vi.fn(() => "web"),
+  loadGoogleIdentity: vi.fn(),
+  signInWithAndroidGoogle: vi.fn(),
+  signInWithDesktopGoogle: vi.fn()
+}));
 
 const session = { userId: "user-id", accessToken: "app-access", refreshToken: "app-refresh",
   accessTokenExpiresAt: "2026-10-15T12:00:00Z", refreshTokenExpiresAt: "2026-11-15T12:00:00Z", roles: ["CANDIDATE"] };
@@ -24,7 +35,10 @@ const renderButton = vi.fn((element: HTMLElement) => {
 beforeEach(() => {
   initialize.mockClear();
   renderButton.mockClear();
+  vi.mocked(detectGoogleSignInMode).mockReset().mockReturnValue("web");
   vi.mocked(loadGoogleIdentity).mockReset().mockResolvedValue({ initialize, renderButton });
+  vi.mocked(signInWithAndroidGoogle).mockReset();
+  vi.mocked(signInWithDesktopGoogle).mockReset();
 });
 
 function setupFetch(failure = false) {
@@ -352,5 +366,73 @@ describe("Google sign-in", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Thu hồi & đăng xuất" }));
     await waitFor(() => expect(onLogout).toHaveBeenCalledTimes(1));
+  });
+
+  it("uses native Credential Manager on Android without loading the GIS web script", async () => {
+    vi.mocked(detectGoogleSignInMode).mockReturnValue("android");
+    vi.mocked(signInWithAndroidGoogle).mockResolvedValue("android-id-token");
+    const fetchMock = setupFetch();
+    const onSuccess = vi.fn();
+
+    render(<LoginPage onSuccess={onSuccess} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Tiếp tục với Google" }));
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(session));
+    expect(loadGoogleIdentity).not.toHaveBeenCalled();
+    expect(signInWithAndroidGoogle).toHaveBeenCalledWith("test.apps.googleusercontent.com", "server-nonce");
+    const loginCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/google/login"));
+    expect(JSON.parse(String(loginCall?.[1]?.body))).toEqual({
+      credential: "android-id-token",
+      nonce: "server-nonce",
+      accountType: "CANDIDATE"
+    });
+  });
+
+  it("hides Google button on Desktop when desktopClientId is empty and exchanges PKCE code when configured", async () => {
+    vi.mocked(detectGoogleSignInMode).mockReturnValue("desktop");
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json({ clientId: "web-id", desktopClientId: "" }));
+    const { unmount } = render(<LoginPage onSuccess={vi.fn()} />);
+    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Tiếp tục với Google" })).not.toBeInTheDocument();
+    unmount();
+
+    vi.mocked(signInWithDesktopGoogle).mockResolvedValue({
+      code: "google-auth-code",
+      codeVerifier: "pkce-verifier-value-of-sufficient-length-for-tests",
+      redirectUri: "http://127.0.0.1:54321/oauth2/google/callback"
+    });
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const target = String(url);
+      if (target.endsWith("/google/config")) {
+        return json({ clientId: "web-id", desktopClientId: "desktop-client.apps.googleusercontent.com" });
+      }
+      if (target.endsWith("/google/challenge")) {
+        return json({ nonce: "desktop-server-nonce", expiresAt: "2026-10-15T12:00:00Z" });
+      }
+      if (target.endsWith("/google/desktop/exchange")) {
+        return json(session);
+      }
+      throw new Error(`Unexpected test route: ${target}`);
+    });
+    const onSuccess = vi.fn();
+
+    render(<LoginPage onSuccess={onSuccess} initialMode="register" />);
+    fireEvent.change(screen.getByLabelText("Loại tài khoản"), { target: { value: "RECRUITER" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Tiếp tục với Google" }));
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(session));
+    expect(loadGoogleIdentity).not.toHaveBeenCalled();
+    expect(signInWithDesktopGoogle).toHaveBeenCalledWith(
+      "desktop-client.apps.googleusercontent.com",
+      "desktop-server-nonce"
+    );
+    const exchangeCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/google/desktop/exchange"));
+    expect(JSON.parse(String(exchangeCall?.[1]?.body))).toEqual({
+      code: "google-auth-code",
+      codeVerifier: "pkce-verifier-value-of-sufficient-length-for-tests",
+      redirectUri: "http://127.0.0.1:54321/oauth2/google/callback",
+      nonce: "desktop-server-nonce",
+      accountType: "RECRUITER"
+    });
   });
 });

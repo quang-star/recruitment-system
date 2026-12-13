@@ -29,7 +29,8 @@ public class GoogleAuthController {
 
     @GetMapping("/config")
     public ResponseEntity<Config> config() {
-        return ResponseEntity.ok().header("Cache-Control", "no-store").body(new Config(google.clientId()));
+        return ResponseEntity.ok().header("Cache-Control", "no-store")
+                .body(new Config(google.clientId(), google.desktopClientId()));
     }
 
     @PostMapping("/challenge")
@@ -40,6 +41,14 @@ public class GoogleAuthController {
     @PostMapping("/login")
     public GoogleLoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
         return GoogleLoginResponse.from(google.login(request.credential(), request.nonce(),
+                request.accountType(), http.getHeader("User-Agent"), http.getRemoteAddr()));
+    }
+
+    @PostMapping("/desktop/exchange")
+    public GoogleLoginResponse exchangeDesktop(@Valid @RequestBody DesktopExchangeRequest request,
+                                               HttpServletRequest http) {
+        return GoogleLoginResponse.from(google.exchangeDesktopCode(
+                request.code(), request.codeVerifier(), request.redirectUri(), request.nonce(),
                 request.accountType(), http.getHeader("User-Agent"), http.getRemoteAddr()));
     }
 
@@ -56,7 +65,7 @@ public class GoogleAuthController {
                 failure.getMessage(), Map.of(), CorrelationIdFilter.current(request)));
     }
 
-    public record Config(String clientId) {}
+    public record Config(String clientId, String desktopClientId) {}
     public record GoogleProfileHint(String displayName, String avatarUrl, String email) {}
     public record GoogleLoginResponse(String userId, String accessToken, String refreshToken,
                                       java.time.Instant accessTokenExpiresAt, java.time.Instant refreshTokenExpiresAt,
@@ -79,6 +88,12 @@ public class GoogleAuthController {
     public record LoginRequest(@NotBlank @Size(max = 16384) String credential,
                                @NotBlank @Size(min = 64, max = 128) String nonce,
                                @Pattern(regexp = "CANDIDATE|RECRUITER") String accountType) {}
+    public record DesktopExchangeRequest(
+            @NotBlank @Size(max = 2048) String code,
+            @NotBlank @Pattern(regexp = "^[A-Za-z0-9\\-._~]{43,128}$") String codeVerifier,
+            @NotBlank @Pattern(regexp = "^http://127\\.0\\.0\\.1:[1-9][0-9]{0,4}/oauth2/google/callback$") String redirectUri,
+            @NotBlank @Size(min = 64, max = 128) String nonce,
+            @Pattern(regexp = "CANDIDATE|RECRUITER") String accountType) {}
     public record LinkRequest(@NotBlank @Size(max = 16384) String credential,
                               @NotBlank @Size(min = 64, max = 128) String nonce) {}
 }

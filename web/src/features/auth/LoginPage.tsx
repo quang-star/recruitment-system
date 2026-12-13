@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 
 import { ApiClientError, apiRequest } from "../../shared/api/client";
+import type { DesktopGoogleAuthResult } from "../../shared/auth/google";
 import { validatePasswordBytes } from "../../shared/auth/passwordPolicy";
 import { AuthSession, saveSession } from "../../shared/auth/session";
 import { Button, ErrorBanner, cn } from "../../shared/ui";
@@ -116,6 +117,13 @@ export function LoginPage({
   const [submitting, setSubmitting] = useState(false);
   const [registrationMessage, setRegistrationMessage] = useState<string | null>(null);
 
+  async function finishGoogleLogin(response: GoogleLoginResponse) {
+    const session = toAuthSession(response);
+    await bootstrapGoogleProfile(session, response);
+    saveSession(session);
+    onSuccess(session);
+  }
+
   async function googleLogin(credential: string, nonce: string) {
     setSubmitting(true);
     setError(null);
@@ -125,10 +133,26 @@ export function LoginPage({
         method: "POST",
         body: JSON.stringify({ credential, nonce, accountType: mode === "register" ? accountType : "CANDIDATE" })
       });
-      const session = toAuthSession(response);
-      await bootstrapGoogleProfile(session, response);
-      saveSession(session);
-      onSuccess(session);
+      await finishGoogleLogin(response);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function googleDesktopLogin(result: DesktopGoogleAuthResult, nonce: string) {
+    setSubmitting(true);
+    setError(null);
+    setRegistrationMessage(null);
+    try {
+      const response = await apiRequest<GoogleLoginResponse>("/api/v2/auth/google/desktop/exchange", {
+        method: "POST",
+        body: JSON.stringify({
+          ...result,
+          nonce,
+          accountType: mode === "register" ? accountType : "CANDIDATE"
+        })
+      });
+      await finishGoogleLogin(response);
     } finally {
       setSubmitting(false);
     }
@@ -339,7 +363,13 @@ export function LoginPage({
         </Button>
       </form>
 
-      {mode !== "forgot" && <GoogleSignIn onCredential={googleLogin} disabled={submitting} />}
+      {mode !== "forgot" && (
+        <GoogleSignIn
+          onCredential={googleLogin}
+          onDesktopCode={googleDesktopLogin}
+          disabled={submitting}
+        />
+      )}
 
       {mode === "login" && (
         <div className="pt-1 text-center">

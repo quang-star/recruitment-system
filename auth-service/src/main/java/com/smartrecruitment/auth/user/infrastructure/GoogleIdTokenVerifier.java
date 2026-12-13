@@ -1,9 +1,10 @@
 package com.smartrecruitment.auth.user.infrastructure;
 
-import com.smartrecruitment.auth.user.application.GoogleSignInException;
 import com.smartrecruitment.auth.user.application.GoogleIdentityVerifier;
-import org.springframework.beans.factory.annotation.Value;
+import com.smartrecruitment.auth.user.application.GoogleSignInException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
@@ -13,12 +14,12 @@ import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.stereotype.Component;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -30,11 +31,19 @@ import static com.smartrecruitment.auth.user.application.GoogleSignInException.R
 public class GoogleIdTokenVerifier implements GoogleIdentityVerifier {
     private static final Set<String> ISSUERS = Set.of("https://accounts.google.com", "accounts.google.com");
     private final String clientId;
+    private final Set<String> androidClientIds;
+    private final String desktopClientId;
     private final JwtDecoder decoder;
 
     @Autowired
-    public GoogleIdTokenVerifier(@Value("${auth.google.client-id:}") String clientId, Clock clock) {
+    public GoogleIdTokenVerifier(
+            @Value("${auth.google.client-id:}") String clientId,
+            @Value("${auth.google.android-client-ids:}") String androidClientIds,
+            @Value("${auth.google.desktop-client-id:}") String desktopClientId,
+            Clock clock) {
         this.clientId = clientId.trim();
+        this.androidClientIds = parseClientIds(androidClientIds);
+        this.desktopClientId = desktopClientId.trim();
         SimpleClientHttpRequestFactory requests = new SimpleClientHttpRequestFactory();
         requests.setConnectTimeout(Duration.ofSeconds(3));
         requests.setReadTimeout(Duration.ofSeconds(5));
@@ -44,14 +53,26 @@ public class GoogleIdTokenVerifier implements GoogleIdentityVerifier {
         JwtTimestampValidator timestamps = new JwtTimestampValidator(Duration.ofSeconds(30));
         timestamps.setClock(clock);
         googleDecoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(timestamps, jwt ->
-                validClaims(jwt, this.clientId) ? OAuth2TokenValidatorResult.success()
+                (validWebOrAndroidClaims(jwt, this.clientId, this.androidClientIds)
+                        || validDesktopClaims(jwt, this.desktopClientId))
+                        ? OAuth2TokenValidatorResult.success()
                         : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"))));
         this.decoder = googleDecoder;
     }
 
+    public GoogleIdTokenVerifier(String clientId, Clock clock) {
+        this(clientId, "", "", clock);
+    }
+
     // Test seam: use locally signed JWTs without contacting Google.
     GoogleIdTokenVerifier(String clientId, JwtDecoder decoder) {
-        this.clientId = clientId;
+        this(clientId, Set.of(), "", decoder);
+    }
+
+    GoogleIdTokenVerifier(String clientId, Set<String> androidClientIds, String desktopClientId, JwtDecoder decoder) {
+        this.clientId = clientId == null ? "" : clientId.trim();
+        this.androidClientIds = androidClientIds == null ? Set.of() : Set.copyOf(androidClientIds);
+        this.desktopClientId = desktopClientId == null ? "" : desktopClientId.trim();
         this.decoder = decoder;
     }
 
@@ -61,9 +82,20 @@ public class GoogleIdTokenVerifier implements GoogleIdentityVerifier {
     @Override
     public VerifiedIdentity verify(String credential, String nonce) {
         if (clientId.isBlank()) throw new GoogleSignInException(NOT_CONFIGURED);
+        return verifyClaims(credential, nonce, jwt -> validWebOrAndroidClaims(jwt, clientId, androidClientIds));
+    }
+
+    @Override
+    public VerifiedIdentity verifyDesktop(String credential, String nonce) {
+        if (desktopClientId.isBlank()) throw new GoogleSignInException(NOT_CONFIGURED);
+        return verifyClaims(credential, nonce, jwt -> validDesktopClaims(jwt, desktopClientId));
+    }
+
+    private VerifiedIdentity verifyClaims(String credential, String nonce,
+                                          java.util.function.Predicate<Jwt> claimsValidator) {
         try {
             Jwt jwt = decoder.decode(credential);
-            if (!validClaims(jwt, clientId) || !nonce.equals(jwt.getClaimAsString("nonce"))) {
+            if (!claimsValidator.test(jwt) || !nonce.equals(jwt.getClaimAsString("nonce"))) {
                 throw new GoogleSignInException(INVALID_TOKEN);
             }
             String email = jwt.getClaimAsString("email");
@@ -80,6 +112,14 @@ public class GoogleIdTokenVerifier implements GoogleIdentityVerifier {
             // Never include the provider token, claims or decoder exception in responses/logs.
             throw new GoogleSignInException(INVALID_TOKEN);
         }
+    }
+
+    private static Set<String> parseClientIds(String raw) {
+        if (raw == null || raw.isBlank()) return Set.of();
+        return Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(value -> !value.isEmpty())
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private static String extractName(Jwt jwt) {
@@ -119,12 +159,33 @@ public class GoogleIdTokenVerifier implements GoogleIdentityVerifier {
     }
 
     static boolean validClaims(Jwt jwt, String clientId) {
+        return validWebOrAndroidClaims(jwt, clientId, Set.of());
+    }
+
+    static boolean validWebOrAndroidClaims(Jwt jwt, String clientId, Set<String> androidClientIds) {
+        if (clientId == null || clientId.isBlank()) return false;
+        String authorizedParty = jwt.getClaimAsString("azp");
+        boolean validAzp = authorizedParty == null
+                || authorizedParty.equals(clientId)
+                || (androidClientIds != null && androidClientIds.contains(authorizedParty));
+        return hasCommonClaims(jwt)
+                && jwt.getAudience() != null && jwt.getAudience().contains(clientId)
+                && validAzp;
+    }
+
+    static boolean validDesktopClaims(Jwt jwt, String desktopClientId) {
+        if (desktopClientId == null || desktopClientId.isBlank()) return false;
+        String authorizedParty = jwt.getClaimAsString("azp");
+        boolean validAzp = authorizedParty == null || authorizedParty.equals(desktopClientId);
+        return hasCommonClaims(jwt)
+                && jwt.getAudience() != null && jwt.getAudience().contains(desktopClientId)
+                && validAzp;
+    }
+
+    private static boolean hasCommonClaims(Jwt jwt) {
         String email = jwt.getClaimAsString("email");
         String subject = jwt.getSubject();
-        String authorizedParty = jwt.getClaimAsString("azp");
         return ISSUERS.contains(String.valueOf(jwt.getClaims().get("iss")))
-                && jwt.getAudience() != null && jwt.getAudience().contains(clientId)
-                && (authorizedParty == null || authorizedParty.equals(clientId))
                 && jwt.getExpiresAt() != null && jwt.getIssuedAt() != null
                 && Boolean.TRUE.equals(jwt.getClaims().get("email_verified"))
                 && subject != null && !subject.isBlank() && subject.length() <= 255

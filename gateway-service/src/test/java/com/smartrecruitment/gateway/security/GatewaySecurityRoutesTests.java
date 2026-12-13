@@ -83,4 +83,16 @@ class GatewaySecurityRoutesTests {
             }
         }
     }
+
+    @Test
+    void googleDesktopExchangeEndpointIsPermittedWithoutJwt() {
+        WebTestClient client = WebTestClient.bindToServer()
+                .baseUrl("http://localhost:" + port)
+                .build();
+
+        client.post().uri("/api/v2/auth/google/desktop/exchange")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status)
+                        .isNotIn(401, 403));
+    }
 }

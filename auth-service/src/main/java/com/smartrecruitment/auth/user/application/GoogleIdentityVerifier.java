@@ -4,6 +4,10 @@ public interface GoogleIdentityVerifier {
     String clientId();
     VerifiedIdentity verify(String credential, String nonce);
 
+    default VerifiedIdentity verifyDesktop(String credential, String nonce) {
+        return verify(credential, nonce);
+    }
+
     record VerifiedIdentity(String subject, String email, String name, String pictureUrl,
                             boolean authoritativeEmail) {
         public VerifiedIdentity(String subject, String email, String name, String pictureUrl) {

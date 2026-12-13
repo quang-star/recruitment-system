@@ -39,6 +39,7 @@ public class GatewaySecurityConfig {
                                 "/api/v2/auth/reset-password",
                                 "/api/v2/auth/login",
                                 "/api/v2/auth/google/login",
+                                "/api/v2/auth/google/desktop/exchange",
                                 "/api/v2/auth/google/challenge",
                                 "/api/v2/auth/refresh",
                                 "/api/v2/auth/logout").permitAll()

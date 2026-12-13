@@ -2,6 +2,7 @@ package com.smartrecruitment.auth.user.application;
 
 import com.smartrecruitment.auth.user.domain.AuthUser;
 import com.smartrecruitment.auth.user.domain.UserStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,6 +16,7 @@ import static com.smartrecruitment.auth.user.application.GoogleSignInException.R
 @Service
 public class GoogleSignInService {
     private final GoogleIdentityVerifier verifier;
+    private final GoogleDesktopCodeExchanger desktopExchanger;
     private final GoogleIdentityRepository identities;
     private final GoogleLoginChallengeRepository challenges;
     private final AuthUserRepository users;
@@ -29,7 +31,18 @@ public class GoogleSignInService {
                                PasswordCredentialRepository credentials,
                                RoleRepository roles, VerificationTokenGenerator tokens,
                                AuthAuthenticationService authentication, Clock clock) {
+        this(verifier, unconfiguredDesktopExchanger(), identities, challenges, users,
+                credentials, roles, tokens, authentication, clock);
+    }
+
+    @Autowired
+    public GoogleSignInService(GoogleIdentityVerifier verifier, GoogleDesktopCodeExchanger desktopExchanger,
+                               GoogleIdentityRepository identities, GoogleLoginChallengeRepository challenges,
+                               AuthUserRepository users, PasswordCredentialRepository credentials,
+                               RoleRepository roles, VerificationTokenGenerator tokens,
+                               AuthAuthenticationService authentication, Clock clock) {
         this.verifier = verifier;
+        this.desktopExchanger = desktopExchanger;
         this.identities = identities;
         this.challenges = challenges;
         this.users = users;
@@ -40,11 +53,25 @@ public class GoogleSignInService {
         this.clock = clock;
     }
 
+    private static GoogleDesktopCodeExchanger unconfiguredDesktopExchanger() {
+        return new GoogleDesktopCodeExchanger() {
+            @Override
+            public String clientId() { return ""; }
+
+            @Override
+            public String exchangeForIdToken(String code, String codeVerifier, String redirectUri) {
+                throw new GoogleSignInException(NOT_CONFIGURED);
+            }
+        };
+    }
+
     public String clientId() { return verifier.clientId(); }
+
+    public String desktopClientId() { return desktopExchanger.clientId(); }
 
     @Transactional
     public Challenge challenge() {
-        if (clientId().isBlank()) throw new GoogleSignInException(NOT_CONFIGURED);
+        if (clientId().isBlank() && desktopClientId().isBlank()) throw new GoogleSignInException(NOT_CONFIGURED);
         Instant now = clock.instant();
         String nonce = tokens.generate();
         Instant expiresAt = now.plus(Duration.ofMinutes(5));
@@ -56,6 +83,21 @@ public class GoogleSignInService {
     public GoogleLoginResult login(String credential, String nonce, String accountType,
                                    String userAgent, String ipAddress) {
         GoogleIdentityVerifier.VerifiedIdentity identity = verifier.verify(credential, nonce);
+        return completeLogin(identity, nonce, accountType, userAgent, ipAddress);
+    }
+
+    @Transactional
+    public GoogleLoginResult exchangeDesktopCode(String code, String codeVerifier, String redirectUri,
+                                                 String nonce, String accountType,
+                                                 String userAgent, String ipAddress) {
+        if (desktopClientId().isBlank()) throw new GoogleSignInException(NOT_CONFIGURED);
+        String idToken = desktopExchanger.exchangeForIdToken(code, codeVerifier, redirectUri);
+        GoogleIdentityVerifier.VerifiedIdentity identity = verifier.verifyDesktop(idToken, nonce);
+        return completeLogin(identity, nonce, accountType, userAgent, ipAddress);
+    }
+
+    private GoogleLoginResult completeLogin(GoogleIdentityVerifier.VerifiedIdentity identity, String nonce,
+                                            String accountType, String userAgent, String ipAddress) {
         Instant now = clock.instant();
         consume(nonce, now);
         Long userId = identities.findUserId(identity.subject()).orElse(null);
