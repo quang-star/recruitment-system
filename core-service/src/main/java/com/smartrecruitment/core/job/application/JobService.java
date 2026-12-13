@@ -5,16 +5,15 @@ import com.smartrecruitment.core.catalog.application.CategoryService;
 import com.smartrecruitment.core.catalog.domain.CategoryChoice;
 import com.smartrecruitment.core.job.domain.JobCategorySnapshot;
 
-import com.smartrecruitment.core.shared.application.port.ObjectStorage;
-import com.smartrecruitment.core.shared.application.port.OutboxEventRepository;
-import com.smartrecruitment.core.job.application.port.JobRepository;
+import com.smartrecruitment.core.shared.application.ObjectStorage;
+import com.smartrecruitment.core.shared.application.OutboxEventRepository;
 import com.smartrecruitment.core.job.domain.EmploymentType;
 import com.smartrecruitment.core.job.domain.Job;
 import com.smartrecruitment.core.job.domain.JobStatus;
 import com.smartrecruitment.core.job.domain.JobVersion;
 import com.smartrecruitment.core.job.domain.WorkMode;
 import com.smartrecruitment.core.recruiter.application.CompanyNotFoundException;
-import com.smartrecruitment.core.recruiter.application.port.CompanyRepository;
+import com.smartrecruitment.core.recruiter.application.CompanyRepository;
 import com.smartrecruitment.core.recruiter.domain.CompanyStatus;
 import com.smartrecruitment.core.shared.application.PageResult;
 
@@ -245,6 +244,13 @@ public class JobService {
     @Transactional(readOnly = true)
     public void requireRecruitAccessForVersion(Long userId, Long jobVersionId) {
         if (!jobs.canRecruitJobVersion(jobVersionId, userId)) {
+            throw new JobNotFoundException();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public void requirePublicPreviewAccessForVersion(Long jobVersionId) {
+        if (!jobs.canPreviewJobVersion(jobVersionId)) {
             throw new JobNotFoundException();
         }
     }

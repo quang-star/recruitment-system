@@ -70,3 +70,14 @@ def test_ocr_locations_do_not_invent_pdf_page_numbers(monkeypatch):
     assert payload["document"]["textExtractionMethod"] == "OCR"
     assert payload["evidence"]
     assert all(item["page"] is None for item in payload["evidence"])
+
+
+def test_cpp_with_version_suffix_resolves_evidence_location_without_dangling_id(monkeypatch):
+    pages = ["Skills\nC++20, C#12, Python\nExperience\nBackend Developer 2022 - 2024\nBuilt C++20 engine."]
+    reader = SimpleNamespace(pages=[SimpleNamespace(extract_text=lambda text=text: text) for text in pages])
+    monkeypatch.setattr("app.cv.parser.PdfReader", lambda _: reader)
+    payload = parse_pdf(VERSION, "a" * 64, b"synthetic", ocr_enabled=False)
+    location_ids = {item["id"] for item in payload["evidence"]}
+    for skill in payload["skills"]:
+        for evidence_id in skill["evidenceIds"]:
+            assert evidence_id in location_ids, skill

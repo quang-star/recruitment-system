@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -38,5 +38,24 @@ describe("LoginPage account recovery", () => {
 
     expect(await screen.findByText(/đang chờ xác minh/)).toBeInTheDocument();
     expect(fetchMock.mock.calls[0][0]).toBe("/api/v2/auth/resend-verification");
+  });
+
+  it("uses a pressed button group for mode switching and returns from forgot mode to login", async () => {
+    const user = userEvent.setup();
+    render(<LoginPage onSuccess={vi.fn()} />);
+
+    const modeGroup = screen.getByRole("group", { name: "Account action" });
+    const loginSwitch = within(modeGroup).getByRole("button", { name: "Đăng nhập" });
+    const registerSwitch = within(modeGroup).getByRole("button", { name: "Đăng ký" });
+    expect(loginSwitch).toHaveAttribute("aria-pressed", "true");
+    expect(registerSwitch).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(screen.getByRole("button", { name: "Quên mật khẩu?" }));
+    expect(screen.getByRole("heading", { name: "Quên mật khẩu" })).toBeInTheDocument();
+    expect(loginSwitch).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(screen.getByRole("button", { name: "Quay lại đăng nhập" }));
+    expect(screen.getByRole("heading", { name: "Đăng nhập" })).toBeInTheDocument();
+    expect(loginSwitch).toHaveAttribute("aria-pressed", "true");
   });
 });

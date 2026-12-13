@@ -1,7 +1,6 @@
 package com.smartrecruitment.core.reprocessing.application;
 
-import com.smartrecruitment.core.reprocessing.application.port.ReprocessingEligibilityRepository;
-import com.smartrecruitment.core.reprocessing.application.port.ReprocessingEligibilityRepository.Reason;
+import com.smartrecruitment.core.reprocessing.application.ReprocessingEligibilityRepository.Reason;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

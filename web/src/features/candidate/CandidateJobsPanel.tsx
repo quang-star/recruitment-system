@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 
-import { ApiClientError, apiRequest } from "../../shared/api/client";
+import { ApiClientError, apiRequest, createCorrelationId } from "../../shared/api/client";
 import { PageResult, usePagedResource } from "../../shared/api/pagination";
 import { AuthSession } from "../../shared/auth/session";
 import { ConfirmDialog } from "../../shared/components/ConfirmDialog";
@@ -8,7 +9,7 @@ import { CvPreviewModal } from "../../shared/components/CvPreviewModal";
 import { JobsIcon, MapPinIcon } from "../../shared/components/Icon";
 import { PageControls } from "../../shared/components/PageControls";
 import { ReasonDialog } from "../../shared/components/ReasonDialog";
-import { richTextToPlainText } from "../../shared/components/RichTextEditor";
+import { richTextToPlainText } from "../../shared/components/richText";
 import { getPendingJobId, setPendingJobId } from "../../shared/pendingApplication";
 import { EnsureRouter, routes, useSafeNavigate } from "../../shared/router";
 import { Badge, Button, Card, CardContent, EmptyState, ErrorBanner, Modal, PageHeader, Skeleton } from "../../shared/ui";
@@ -51,9 +52,14 @@ function CandidateJobsPanelInner({
   onClose,
   onApplied
 }: Props) {
+  const location = useLocation();
   const navigate = useSafeNavigate();
-  const [linkedApplicationId, setLinkedApplicationId] = useState<string | null>(() => new URLSearchParams(window.location.search).get("application"));
-  const [selectedApplicationId, setSelectedApplicationId] = useState<string | null>(() => new URLSearchParams(window.location.search).get("application"));
+  const [linkedApplicationId, setLinkedApplicationId] = useState<string | null>(
+    () => new URLSearchParams(location.search).get("application")
+  );
+  const [selectedApplicationId, setSelectedApplicationId] = useState<string | null>(
+    () => new URLSearchParams(location.search).get("application")
+  );
   const [pendingJob, setPendingJob] = useState<Job | null>(null);
   const [missingInitialJobNotice, setMissingInitialJobNotice] = useState<string | null>(null);
   const [cvs, setCvs] = useState<Cv[]>([]);
@@ -83,7 +89,9 @@ function CandidateJobsPanelInner({
     filename?: string;
     page?: number;
   } | null>(null);
-  const submissionKey = useRef(crypto.randomUUID());
+  const submissionKey = useRef(createCorrelationId());
+  const accessTokenRef = useRef(session.accessToken);
+  accessTokenRef.current = session.accessToken;
 
   const [pendingTargetJobId] = useState<string | null>(() => initialJobId ?? (!dialogOnly ? getPendingJobId() : null));
   const [jobQuery, setJobQuery] = useState("");
@@ -126,13 +134,20 @@ function CandidateJobsPanelInner({
     }
   }, [dialogOnly]);
 
+  // Sync deep-linked ?application= filter/selection when navigating between links while mounted.
+  useEffect(() => {
+    const applicationId = new URLSearchParams(location.search).get("application");
+    setLinkedApplicationId(applicationId);
+    setSelectedApplicationId(applicationId);
+  }, [location.search]);
+
   // Load candidate CVs for application modal (skipped in applicationsOnly when modal isn't opened until needed).
   useEffect(() => {
     if (applicationsOnly && !pendingJob && !pendingTargetJobId) return;
     const controller = new AbortController();
     setLoadingCvs(true);
     setCvLoadError(null);
-    void apiRequest<Cv[]>("/api/v2/cvs", { accessToken: session.accessToken, signal: controller.signal })
+    void apiRequest<Cv[]>("/api/v2/cvs", { accessToken: accessTokenRef.current, signal: controller.signal })
       .then((items) => {
         if (controller.signal.aborted) return;
         setCvs(items);
@@ -163,7 +178,7 @@ function CandidateJobsPanelInner({
         if (!controller.signal.aborted) setLoadingCvs(false);
       });
     return () => controller.abort();
-  }, [session.accessToken, applicationsOnly, pendingJob, pendingTargetJobId, initialCvId, initialCvVersionId, cvLoadAttempt]);
+  }, [session.userId, applicationsOnly, pendingJob, pendingTargetJobId, initialCvId, initialCvVersionId, cvLoadAttempt]);
 
   // Load preselected target job from route prop or pending login redirect.
   useEffect(() => {
@@ -176,7 +191,7 @@ function CandidateJobsPanelInner({
     setError(null);
     void apiRequest<PageResult<Job>>(
       `/api/v2/candidate/jobs?jobId=${encodeURIComponent(pendingTargetJobId)}&page=0&size=1`,
-      { accessToken: session.accessToken, signal: controller.signal }
+      { accessToken: accessTokenRef.current, signal: controller.signal }
     )
       .then((page) => {
         if (controller.signal.aborted) return;
@@ -184,7 +199,7 @@ function CandidateJobsPanelInner({
         if (found) {
           setConsentAccepted(false);
           setCoverLetter("");
-          submissionKey.current = crypto.randomUUID();
+          submissionKey.current = createCorrelationId();
           setPendingJob(found);
           setMissingInitialJobNotice(null);
         } else {
@@ -201,7 +216,7 @@ function CandidateJobsPanelInner({
         if (!controller.signal.aborted) setLoadingInitialTarget(false);
       });
     return () => controller.abort();
-  }, [pendingTargetJobId, session.accessToken, targetLoadAttempt]);
+  }, [pendingTargetJobId, session.userId, targetLoadAttempt]);
 
   // Enrich paged applications with match scores without blocking list render.
   useEffect(() => {
@@ -219,7 +234,7 @@ function CandidateJobsPanelInner({
         }
         try {
           const match = await apiRequest<ApplicationMatch>(`/api/v2/applications/${application.applicationId}/match`, {
-            accessToken: session.accessToken
+            accessToken: accessTokenRef.current
           });
           return { ...application, match, matchState: "ready" as const };
         } catch (failure) {
@@ -236,7 +251,7 @@ function CandidateJobsPanelInner({
     return () => {
       active = false;
     };
-  }, [applicationResults.items, session.accessToken, dialogOnly]);
+  }, [applicationResults.items, session.userId, dialogOnly]);
 
   // Auto-load status history when an application is expanded via notification deep link.
   useEffect(() => {
@@ -244,7 +259,7 @@ function CandidateJobsPanelInner({
     if (!applications.some((item) => item.applicationId === selectedApplicationId)) return;
     const controller = new AbortController();
     void apiRequest<StatusChange[]>(`/api/v2/applications/${selectedApplicationId}/history`, {
-      accessToken: session.accessToken,
+      accessToken: accessTokenRef.current,
       signal: controller.signal
     })
       .then((history) => {
@@ -254,7 +269,7 @@ function CandidateJobsPanelInner({
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [applications, dialogOnly, histories, selectedApplicationId, session.accessToken]);
+  }, [applications, dialogOnly, histories, selectedApplicationId, session.userId]);
 
   const confirmedCvs = cvs.filter((item) => item.activeVersion?.processingStatus === "CONFIRMED");
   const selectedCv = confirmedCvs.find((item) => item.cvId === cvId) ?? (cvSelectionWarning ? null : confirmedCvs[0] ?? null);
@@ -263,7 +278,7 @@ function CandidateJobsPanelInner({
     setError(null);
     setConsentAccepted(false);
     setCoverLetter("");
-    submissionKey.current = crypto.randomUUID();
+    submissionKey.current = createCorrelationId();
     setPendingJob(job);
   }
 
@@ -293,7 +308,7 @@ function CandidateJobsPanelInner({
           policyVersion: "cv-sharing-v1"
         })
       });
-      submissionKey.current = crypto.randomUUID();
+      submissionKey.current = createCorrelationId();
       const successText = `Đã nộp hồ sơ ứng tuyển vào vị trí "${pendingJob.title}".`;
       setPendingJob(null);
       setConsentAccepted(false);

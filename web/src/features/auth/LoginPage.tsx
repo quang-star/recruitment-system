@@ -1,6 +1,8 @@
 import { FormEvent, useState } from "react";
 
 import { ApiClientError, apiRequest } from "../../shared/api/client";
+import type { DesktopGoogleAuthResult } from "../../shared/auth/google";
+import { validatePasswordBytes } from "../../shared/auth/passwordPolicy";
 import { AuthSession, saveSession } from "../../shared/auth/session";
 import { Button, ErrorBanner, cn } from "../../shared/ui";
 import { GoogleSignIn } from "./GoogleSignIn";
@@ -115,6 +117,13 @@ export function LoginPage({
   const [submitting, setSubmitting] = useState(false);
   const [registrationMessage, setRegistrationMessage] = useState<string | null>(null);
 
+  async function finishGoogleLogin(response: GoogleLoginResponse) {
+    const session = toAuthSession(response);
+    await bootstrapGoogleProfile(session, response);
+    saveSession(session);
+    onSuccess(session);
+  }
+
   async function googleLogin(credential: string, nonce: string) {
     setSubmitting(true);
     setError(null);
@@ -124,10 +133,26 @@ export function LoginPage({
         method: "POST",
         body: JSON.stringify({ credential, nonce, accountType: mode === "register" ? accountType : "CANDIDATE" })
       });
-      const session = toAuthSession(response);
-      await bootstrapGoogleProfile(session, response);
-      saveSession(session);
-      onSuccess(session);
+      await finishGoogleLogin(response);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function googleDesktopLogin(result: DesktopGoogleAuthResult, nonce: string) {
+    setSubmitting(true);
+    setError(null);
+    setRegistrationMessage(null);
+    try {
+      const response = await apiRequest<GoogleLoginResponse>("/api/v2/auth/google/desktop/exchange", {
+        method: "POST",
+        body: JSON.stringify({
+          ...result,
+          nonce,
+          accountType: mode === "register" ? accountType : "CANDIDATE"
+        })
+      });
+      await finishGoogleLogin(response);
     } finally {
       setSubmitting(false);
     }
@@ -148,6 +173,11 @@ export function LoginPage({
         });
         setRegistrationMessage("Nếu tài khoản hợp lệ, hướng dẫn đặt lại mật khẩu đã được gửi qua email.");
       } else if (mode === "register") {
+        const passwordByteError = validatePasswordBytes(password);
+        if (passwordByteError) {
+          setError(passwordByteError);
+          return;
+        }
         await apiRequest<{ verificationRequired: boolean }>("/api/v2/auth/register", {
           method: "POST",
           body: JSON.stringify({ email, password, accountType })
@@ -221,11 +251,12 @@ export function LoginPage({
 
       <div
         className="grid grid-cols-2 rounded-lg bg-slate-100 p-1 gap-1"
-        role="tablist"
+        role="group"
         aria-label="Account action"
       >
         <button
           type="button"
+          aria-pressed={mode === "login"}
           onClick={() => switchMode("login")}
           className={cn(
             "rounded-md px-3 py-1.5 text-sm font-medium transition-all cursor-pointer",
@@ -238,6 +269,7 @@ export function LoginPage({
         </button>
         <button
           type="button"
+          aria-pressed={mode === "register"}
           onClick={() => switchMode("register")}
           className={cn(
             "rounded-md px-3 py-1.5 text-sm font-medium transition-all cursor-pointer",
@@ -331,7 +363,13 @@ export function LoginPage({
         </Button>
       </form>
 
-      {mode !== "forgot" && <GoogleSignIn onCredential={googleLogin} disabled={submitting} />}
+      {mode !== "forgot" && (
+        <GoogleSignIn
+          onCredential={googleLogin}
+          onDesktopCode={googleDesktopLogin}
+          disabled={submitting}
+        />
+      )}
 
       {mode === "login" && (
         <div className="pt-1 text-center">
@@ -342,6 +380,18 @@ export function LoginPage({
             className="text-xs font-medium text-ink-600 hover:text-brand-700 hover:underline disabled:opacity-45 disabled:cursor-not-allowed bg-transparent border-0 p-0 cursor-pointer"
           >
             Gửi lại email xác minh
+          </button>
+        </div>
+      )}
+
+      {mode === "forgot" && (
+        <div className="pt-1 text-center">
+          <button
+            type="button"
+            onClick={() => switchMode("login")}
+            className="text-xs font-medium text-brand-700 hover:text-brand-800 hover:underline bg-transparent border-0 p-0 cursor-pointer"
+          >
+            Quay lại đăng nhập
           </button>
         </div>
       )}

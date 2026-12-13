@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 
 import { ApiClientError, apiRequest } from "../../shared/api/client";
 import { AuthSession } from "../../shared/auth/session";
-import { CompanyIcon, HistoryIcon, LayersIcon, SecurityIcon, SlidersIcon } from "../../shared/components/Icon";
+import { CompanyIcon, HistoryIcon, LayersIcon, ProfileIcon, SecurityIcon, SlidersIcon } from "../../shared/components/Icon";
 import { WorkspaceNavItem, WorkspaceShell } from "../../shared/layout/WorkspaceShell";
-import { EnsureRouter, useSafeNavigate } from "../../shared/router";
+import { EnsureRouter, routes, useSafeNavigate } from "../../shared/router";
 import { Badge, Button, Card, ErrorBanner, Modal, Tabs, cn } from "../../shared/ui";
 import { AccountSecurityPanel } from "../auth/AccountSecurityPanel";
 import { CategoryEntry } from "../recruiter/JobCategoryFields";
@@ -69,6 +69,8 @@ function AdminWorkspaceEditor({ session, onLogout, tab }: { session: AuthSession
   const [catKind, setCatKind] = useState<"" | CategoryEntry["kind"]>("");
   const [catStatus, setCatStatus] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
+  const accessTokenRef = useRef(session.accessToken);
+  accessTokenRef.current = session.accessToken;
 
   useEffect(() => {
     let active = true;
@@ -80,7 +82,7 @@ function AdminWorkspaceEditor({ session, onLogout, tab }: { session: AuthSession
     }
     const load =
       tab === "categories"
-        ? apiRequest<CategoryEntry[]>("/api/v2/dashboard/catalog", { accessToken: session.accessToken }).then(
+        ? apiRequest<CategoryEntry[]>("/api/v2/dashboard/catalog", { accessToken: accessTokenRef.current }).then(
             (result) => {
               if (active) {
                 setCategories(result);
@@ -89,7 +91,7 @@ function AdminWorkspaceEditor({ session, onLogout, tab }: { session: AuthSession
               }
             }
           )
-        : apiRequest<SkillCatalog>("/api/v2/taxonomy/skills", { accessToken: session.accessToken }).then((result) => {
+        : apiRequest<SkillCatalog>("/api/v2/taxonomy/skills", { accessToken: accessTokenRef.current }).then((result) => {
             if (active) {
               setCatalog(result);
               setLoadedTab(tab);
@@ -102,7 +104,7 @@ function AdminWorkspaceEditor({ session, onLogout, tab }: { session: AuthSession
     return () => {
       active = false;
     };
-  }, [tab, attempt, session.accessToken, session.userId]);
+  }, [tab, attempt, session.userId]);
 
   const entries =
     tab === "categories"
@@ -305,6 +307,18 @@ function AdminWorkspaceEditor({ session, onLogout, tab }: { session: AuthSession
       userLabel="Admin"
       accountRoleLabel="Quản trị viên"
       accountMenuItems={[
+        ...(session.roles.includes("RECRUITER") ? [{
+          id: "recruiter-workspace",
+          label: "Không gian Nhà tuyển dụng",
+          icon: <CompanyIcon size={16} />,
+          onSelect: () => navigate(routes.recruiter.dashboard)
+        }] : []),
+        ...(session.roles.includes("CANDIDATE") ? [{
+          id: "candidate-workspace",
+          label: "Không gian Ứng viên",
+          icon: <ProfileIcon size={16} />,
+          onSelect: () => navigate(routes.candidate.dashboard)
+        }] : []),
         {
           id: "security",
           label: "Bảo mật tài khoản",

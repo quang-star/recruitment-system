@@ -363,3 +363,18 @@ it("rejects unsupported avatar file formats before calling the API", async () =>
   await screen.findByText("Chọn ảnh JPEG hoặc PNG có dung lượng tối đa 2 MB.");
   expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.startsWith("/api/v2/candidates/me/avatar?"))).toBe(false);
 });
+
+it("displays unread notification count badge on candidate navbar bell", async () => {
+  window.history.replaceState({}, "", "/");
+  const original = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation((path, options) => {
+    if (path === "/api/v2/notifications?limit=1") {
+      return Promise.resolve({ unreadCount: 4, items: [] });
+    }
+    return original(path, options);
+  });
+
+  render(<CandidateProfilePage session={session} onLogout={vi.fn()} />);
+  const bell = await screen.findByRole("button", { name: "Thông báo (4 chưa đọc)" });
+  expect(bell).toHaveTextContent("4");
+});

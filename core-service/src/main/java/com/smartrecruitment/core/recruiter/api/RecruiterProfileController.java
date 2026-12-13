@@ -1,7 +1,7 @@
 package com.smartrecruitment.core.recruiter.api;
 
-import com.smartrecruitment.core.recruiter.api.dto.PutRecruiterProfileRequest;
-import com.smartrecruitment.core.recruiter.api.dto.RecruiterProfileResponse;
+import com.smartrecruitment.core.recruiter.api.RecruiterApiModels.PutRecruiterProfileRequest;
+import com.smartrecruitment.core.recruiter.api.RecruiterApiModels.RecruiterProfileResponse;
 import com.smartrecruitment.core.recruiter.application.RecruiterProfileService;
 import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;

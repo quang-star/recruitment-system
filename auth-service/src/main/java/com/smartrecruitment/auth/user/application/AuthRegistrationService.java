@@ -1,12 +1,7 @@
 package com.smartrecruitment.auth.user.application;
 
-import com.smartrecruitment.auth.user.application.port.AuthUserRepository;
-import com.smartrecruitment.auth.user.application.port.OneTimeTokenRepository;
-import com.smartrecruitment.auth.user.application.port.PasswordCredentialRepository;
-import com.smartrecruitment.auth.user.application.port.RoleRepository;
-import com.smartrecruitment.auth.user.application.port.VerificationEmailSender;
-import com.smartrecruitment.auth.user.application.port.VerificationTokenGenerator;
 import com.smartrecruitment.auth.user.domain.AuthUser;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,9 +48,17 @@ public class AuthRegistrationService {
         if (!roleCode.equals("CANDIDATE") && !roleCode.equals("RECRUITER")) {
             throw new IllegalArgumentException("accountType must be CANDIDATE or RECRUITER");
         }
+        if (password == null || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new PasswordPolicyException("Password must not exceed 72 UTF-8 bytes");
+        }
         AuthUser pendingUser = AuthUser.pending(email);
         if (users.existsByNormalizedEmail(pendingUser.normalizedEmail())) throw new EmailAlreadyRegisteredException();
-        AuthUser savedUser = users.insert(pendingUser);
+        AuthUser savedUser;
+        try {
+            savedUser = users.insert(pendingUser);
+        } catch (DataIntegrityViolationException exception) {
+            throw new EmailAlreadyRegisteredException();
+        }
         Instant now = Instant.now();
         credentials.insert(savedUser.id(), passwordEncoder.encode(password), now);
         if (roleCode.equals("RECRUITER")) roles.assignRecruiterRole(savedUser.id(), now);

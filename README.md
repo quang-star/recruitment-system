@@ -63,7 +63,7 @@ flowchart LR
 | `ai-service/` | Python 3.12, FastAPI, SQLAlchemy, Alembic | Phân tích CV/JD, danh mục kỹ năng, xử lý tác vụ và đối chiếu hồ sơ. |
 | Hạ tầng | PostgreSQL, Kafka, MinIO, Mailpit | Database, sự kiện, tài liệu riêng tư và email local. |
 
-Auth, Core và AI sở hữu database riêng. Web gọi API qua Gateway; Core và AI trao đổi sự kiện qua Kafka. AI API và worker chạy thành hai process trong cùng image. Các tác vụ phân tích dùng outbox, xử lý lặp an toàn và retry có giới hạn. CV/JD và hồ sơ ứng tuyển giữ snapshot theo phiên bản.
+Auth, Core và AI sở hữu database riêng. Web gọi API qua Gateway; Core và AI trao đổi sự kiện qua Kafka. AI API, Kafka worker và outbox relay chạy thành ba process trong cùng image. Các tác vụ phân tích dùng outbox, xử lý lặp an toàn và retry có giới hạn. CV/JD và hồ sơ ứng tuyển giữ snapshot theo phiên bản.
 
 AI hỗ trợ thử nghiệm 9Router bằng provider `router9`: cấu hình biến môi trường process
 `AI_EXTRACTION_PROVIDER=router9`, `AI_ROUTER9_ENABLED=true`, `AI_ROUTER9_BASE_URL`,
@@ -182,7 +182,7 @@ Tin đã đăng của công ty chưa ACTIVE được giữ nhưng tạm ẩn cho
 Duyệt hoạt động không đổi trạng thái xác minh thành `VERIFIED`.
 Với bộ seed mở rộng, thêm `--draft-only` ở lượt đầu, duyệt các công ty rồi chạy lại cùng bộ dữ liệu để đăng tin.
 
-Để nạp **bộ dữ liệu showcase thực tế trọn gói** (`scripts/seed-showcase-data.json`: cây danh mục CNTT & 6 ngành ngoài CNTT, 42 kỹ năng CNTT bổ sung, **21 doanh nghiệp** gồm 20 `ACTIVE` + 1 `PENDING`, **53 tin tuyển dụng** chuẩn HTML có tỉnh/thành & lương VND, **8 ứng viên**, **9 CV PDF**, **2 bản nháp CV Builder tiếng Việt** và **22 đơn ứng tuyển** trải đều 7 cột Kanban có điểm đối sánh AI), chạy:
+Để nạp **bộ dữ liệu showcase thực tế trọn gói** (`scripts/seed-showcase-data.json`: cây danh mục CNTT & 6 ngành ngoài CNTT, 42 kỹ năng CNTT bổ sung, **21 doanh nghiệp** gồm 20 `ACTIVE` + 1 `PENDING`, **53 tin tuyển dụng** chuẩn HTML có tỉnh/thành & lương VND, **8 ứng viên**, **9 CV PDF**, **2 bản nháp CV Builder tiếng Việt** và **22 đơn ứng tuyển** trải đều các trạng thái tuyển dụng — hiển thị theo 4 cột sàng lọc Kanban kèm nhãn giai đoạn sau shortlist — có điểm đối sánh AI), chạy:
 
 ```bash
 python scripts/seed-showcase.py --dry-run
@@ -281,7 +281,7 @@ của hệ thống và giữ nguyên cơ chế xoay vòng/thu hồi phiên.
 - Với tài khoản chưa có hồ sơ ở Core, đăng nhập Google trích xuất tên hiển thị, email và
   URL ảnh đại diện HTTPS (`picture`, cho ứng viên) từ ID token đã xác minh để khởi tạo
   hồ sơ lần đầu mà không lưu vào Auth DB và không ghi đè hồ sơ đã tồn tại.
-- Khi đăng nhập Google với email Gmail hoặc Google Workspace trùng email đã đăng ký, tài khoản `ACTIVE` đã xác minh email được tự động liên kết và giữ nguyên mật khẩu. Tài khoản `PENDING` được xác minh, kích hoạt và xóa mật khẩu lúc đăng ký. Cả hai trường hợp giữ nguyên vai trò và hồ sơ. Tài khoản bị vô hiệu hóa hoặc đã liên kết với một Google `sub` khác sẽ bị từ chối. Với email bên thứ ba, hãy xác minh qua email nếu cần, rồi đăng nhập bằng mật khẩu và liên kết Google trong phần bảo mật tài khoản.
+- Khi đăng nhập Google với email Gmail hoặc Google Workspace trùng email đã đăng ký, tài khoản `ACTIVE` đã xác minh email được tự động liên kết và giữ nguyên mật khẩu. Tài khoản `PENDING` được xác minh, kích hoạt và xóa mật khẩu lúc đăng ký. Cả hai trường hợp giữ nguyên vai trò và hồ sơ. Tài khoản bị vô hiệu hóa hoặc đã liên kết với một Google `sub` khác sẽ bị từ chối. Với email bên thứ ba đã đăng ký bằng mật khẩu, hãy đăng nhập bằng email và mật khẩu (tính năng liên kết Google thủ công trong phần bảo mật tài khoản hiện tạm ẩn trên giao diện).
 - Tài khoản chỉ dùng Google có thể tạo mật khẩu qua **Quên mật khẩu** và liên kết gửi tới email.
 - Migration Auth `V5__google_sign_in.sql` bổ sung bảng identity/challenge, giữ nguyên dữ liệu cũ.
   Backend cần truy cập HTTPS tới JWKS của Google; trình duyệt cần tải `accounts.google.com/gsi/client`.

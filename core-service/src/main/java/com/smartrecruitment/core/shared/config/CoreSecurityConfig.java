@@ -36,6 +36,7 @@ public class CoreSecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/actuator/health", "/api/v2/public/**").permitAll()
                         .requestMatchers("/api/v2/candidates/**", "/api/v2/cvs/**", "/api/v2/candidate/**").hasRole("CANDIDATE")
+                        .requestMatchers(HttpMethod.GET, "/api/v2/jobs/versions/*/preview-access").hasRole("CANDIDATE")
                         .requestMatchers(HttpMethod.POST, "/api/v2/companies/invitations/accept-for-account")
                         .hasAnyRole("CANDIDATE", "RECRUITER")
                         .requestMatchers("/api/v2/recruiter/**", "/api/v2/companies/**", "/api/v2/jobs/**").hasRole("RECRUITER")
@@ -50,7 +51,8 @@ public class CoreSecurityConfig {
                           @Value("${AUTH_JWT_ISSUER:http://localhost:8080}") String issuer,
                           @Value("${AUTH_JWT_AUDIENCE:smart-recruitment-api}") String audience) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwksUri).build();
-        OAuth2TokenValidator<Jwt> audienceValidator = jwt -> jwt.getAudience().contains(audience)
+        OAuth2TokenValidator<Jwt> audienceValidator = jwt -> jwt.getAudience() != null
+                && jwt.getAudience().contains(audience)
                 ? OAuth2TokenValidatorResult.success()
                 : OAuth2TokenValidatorResult.failure(
                         new OAuth2Error("invalid_token", "JWT audience is not accepted", null));

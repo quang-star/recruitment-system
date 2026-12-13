@@ -8,6 +8,7 @@ vi.mock("./features/candidate/CandidateProfilePage", () => ({ CandidateProfilePa
   <section><h1>Candidate workspace</h1><input aria-label="Unsaved draft" /><button onClick={onLogout}>Logout</button></section> }));
 vi.mock("./features/public/PublicHomePage", () => ({ PublicHomePage: () => <h1>Public home</h1> }));
 vi.mock("./features/recruiter/RecruiterWorkspace", () => ({ RecruiterWorkspace: () => <h1>Recruiter workspace</h1> }));
+vi.mock("./features/admin/AdminWorkspace", () => ({ AdminWorkspace: () => <h1>Admin workspace</h1> }));
 
 const session: AuthSession = { userId: "user-1", accessToken: "old-access", refreshToken: "old-refresh",
   accessTokenExpiresAt: "2026-09-30T00:00:00Z", refreshTokenExpiresAt: "2026-12-01T00:00:00Z", roles: ["CANDIDATE"] };
@@ -137,5 +138,37 @@ it("blocks recruiter workspace on narrow mobile viewports with a desktop notice 
     expect(await screen.findByText("Candidate workspace")).toBeInTheDocument();
   } finally {
     vi.unstubAllGlobals();
+  }
+});
+
+it("lets a multi-role candidate+admin user switch between workspaces and return from narrow admin gate", async () => {
+  const adminCandidateSession: AuthSession = { ...session, roles: ["CANDIDATE", "SYSTEM_ADMIN"] };
+  saveSession(adminCandidateSession);
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () => json({ ...me, roles: ["CANDIDATE", "SYSTEM_ADMIN"] }));
+
+  const view = render(<App />);
+  expect(await screen.findByText("Candidate workspace")).toBeInTheDocument();
+
+  act(() => {
+    window.history.pushState(null, "", "/admin/companies");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  expect(await screen.findByText("Admin workspace")).toBeInTheDocument();
+  view.unmount();
+
+  vi.stubGlobal("matchMedia", vi.fn(() => ({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn()
+  })));
+  try {
+    window.history.replaceState(null, "", "/admin/companies");
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Không gian này chỉ hỗ trợ màn hình máy tính" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Về không gian Ứng viên" }));
+    expect(await screen.findByText("Candidate workspace")).toBeInTheDocument();
+  } finally {
+    vi.unstubAllGlobals();
+    window.history.replaceState(null, "", "/");
   }
 });

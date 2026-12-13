@@ -21,6 +21,7 @@ export type MatchClaim = {
   cvLocations?: Array<{ id: string; page: number | null; start: number; end: number }>;
   jdLocations?: Array<{ id: string; page: number | null; start: number; end: number }>;
   limitationCode?: string | null;
+  relatedSkills?: string[];
 };
 
 export type ApplicationMatch = {
@@ -59,6 +60,36 @@ const statusConfig: Record<ApplicationMatch["status"], { label: string; tone: "s
   INSUFFICIENT_DATA: { label: "Chưa đủ dữ liệu", tone: "neutral" }
 };
 
+const qualityFlagLabels: Record<string, string> = {
+  JOB_SCOPED_SKILLS: "Có kỹ năng riêng ngoài danh mục chuẩn",
+  UNCONFIRMED_JOB_SKILLS: "JD còn kỹ năng chưa được nhà tuyển dụng xác nhận",
+  RELEVANT_EXPERIENCE_DATES_MISSING: "Một số kinh nghiệm liên quan thiếu mốc thời gian",
+  CV_SENIORITY_UNVERIFIED: "CV chưa nêu rõ cấp bậc ở vị trí liên quan",
+  LANGUAGE_PROFICIENCY_UNVERIFIED: "Chưa đủ thông tin trình độ ngoại ngữ trong CV",
+  NO_REQUIRED_SKILLS: "JD chưa có kỹ năng bắt buộc",
+  CV_SKILLS_UNAVAILABLE: "CV chưa có kỹ năng được xác minh",
+  UNVERIFIED_SKILL_ASSERTIONS: "Có kỹ năng ứng viên tự khai chưa kèm bằng chứng trong CV",
+  CRITICAL_REQUIREMENT_PENALTY: "Đã áp dụng giảm trừ do thiếu kỹ năng trọng yếu",
+  PARTIAL_REQUIREMENTS: "Đáp ứng một phần các tiêu chí yêu cầu",
+  NO_APPLICABLE_COMPONENTS: "Không có tiêu chí nào đủ dữ liệu để áp dụng",
+  RELATED_SKILL_INFERRED: "Có kỹ năng được ghi nhận bán phần qua công nghệ liên quan",
+  INPUT_REVISION_UNAVAILABLE: "Chưa có dữ liệu CV hoặc JD đã xác nhận"
+};
+
+const limitationLabels: Record<string, string> = {
+  LEXICAL_NGRAM_SIMILARITY_ONLY: "Chỉ so sánh mức độ trùng khớp từ khóa mô tả công việc",
+  PARTIAL_PREFERRED_MATCH: "Đáp ứng một phần kỹ năng ưu tiên",
+  NO_CV_EVIDENCE: "Chưa tìm thấy đoạn trích bằng chứng tương ứng trong CV",
+  EXPERIENCE_DATES_MISSING: "Kinh nghiệm liên quan thiếu ngày bắt đầu/kết thúc",
+  NO_JD_EXPERIENCE_OFFSET: "Không xác định được vị trí bằng chứng kinh nghiệm",
+  CV_SENIORITY_UNVERIFIED: "Chưa xác minh được cấp bậc từ kinh nghiệm trong CV",
+  LANGUAGE_PROFICIENCY_UNVERIFIED: "CV có ngoại ngữ nhưng chưa rõ chứng chỉ/trình độ",
+  USER_ASSERTED_NO_EVIDENCE: "Kỹ năng tự khai, chưa có bằng chứng trích từ PDF",
+  NOT_FOUND_IN_CV: "Không tìm thấy trong CV",
+  CV_OFFSET_UNAVAILABLE: "Chưa định vị được vị trí ký tự trên PDF",
+  RELATED_SKILL_MATCH: "Ghi nhận bán phần qua kỹ năng liên quan trong CV"
+};
+
 /** Displays transparent rubric scores, verified skill claims, and clickable CV evidence jumps. */
 export function MatchBreakdown({ match, onViewCv }: { match: ApplicationMatch; onViewCv?: (page: number) => void }) {
   const components = match.explanation?.components ?? [];
@@ -75,7 +106,7 @@ export function MatchBreakdown({ match, onViewCv }: { match: ApplicationMatch; o
       ? Math.round(Math.max(0, Math.min(1, match.explanation.confidence)) * 100)
       : null;
   const penaltyValue = typeof match.explanation?.penalty === "number" ? match.explanation.penalty : 0;
-  const badge = statusConfig[match.status];
+  const badge = statusConfig[match.status] ?? { label: match.status, tone: "neutral" as const };
 
   const claimGroups = [
     {
@@ -110,6 +141,8 @@ export function MatchBreakdown({ match, onViewCv }: { match: ApplicationMatch; o
         <div className="match-summary-score flex flex-wrap items-center justify-between gap-2">
           {match.status === "INSUFFICIENT_DATA" ? (
             <strong className="text-sm font-bold text-ink-900">Chưa đủ dữ liệu để đánh giá</strong>
+          ) : match.status === "DEGRADED" ? (
+            <strong className="text-sm font-bold text-ink-900">Chưa đủ căn cứ xếp hạng bằng sao</strong>
           ) : (
             <MatchRating match={match} />
           )}
@@ -177,7 +210,7 @@ export function MatchBreakdown({ match, onViewCv }: { match: ApplicationMatch; o
           </small>
           {match.qualityFlags?.length > 0 && (
             <p className="text-xs text-amber-800 m-0">
-              Cảnh báo chất lượng: {match.qualityFlags.join(", ")}. Kết quả chỉ hỗ trợ sàng lọc, không tự động quyết định.
+              Cảnh báo chất lượng: {match.qualityFlags.map((flag) => qualityFlagLabels[flag] ?? flag).join(", ")}. Kết quả chỉ hỗ trợ sàng lọc, không tự động quyết định.
             </p>
           )}
         </div>
@@ -228,6 +261,9 @@ export function MatchBreakdown({ match, onViewCv }: { match: ApplicationMatch; o
                         {claim.subject === "JOB_REQUIRED_SKILL" && (
                           <small className="text-ink-500"> · kỹ năng riêng của Job, đối chiếu tên chính xác</small>
                         )}
+                        {claim.limitationCode === "RELATED_SKILL_MATCH" && (claim.relatedSkills?.length ?? 0) > 0 && (
+                          <small className="text-ink-500"> · ghi nhận bán phần từ: {claim.relatedSkills!.join(", ")}</small>
+                        )}
                         {((claim.cvEvidenceIds?.length ?? 0) > 0 || (claim.jdEvidenceIds?.length ?? 0) > 0) && (
                           <small className="text-ink-500">
                             {" "}
@@ -277,7 +313,7 @@ export function MatchBreakdown({ match, onViewCv }: { match: ApplicationMatch; o
                 </span>{" "}
                 <span>{claim.label ?? claim.subject}</span>
                 {claim.limitationCode && (
-                  <small className="text-amber-700"> · giới hạn: {claim.limitationCode}</small>
+                  <small className="text-amber-700"> · lưu ý: {limitationLabels[claim.limitationCode] ?? claim.limitationCode}</small>
                 )}
                 {claim.cvLocations?.slice(0, 2).map((location) => (
                   <span key={location.id} className="inline-flex items-center ml-1.5">

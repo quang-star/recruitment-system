@@ -221,3 +221,16 @@ class _ScalarSession:
 
     def scalar(self, _statement):
         return self.value
+
+
+def test_null_or_invalid_confidence_on_known_skill_does_not_crash() -> None:
+    value = payload()
+    value["skills"][0]["confidence"] = None
+    validated = _validate_user_payload(CV_VERSION_ID, value)
+    assert validated["skills"][0]["confidence"] == 0.95
+
+    bad = payload()
+    bad["skills"][0]["confidence"] = "not-a-number"
+    with pytest.raises(ApiContractError) as exc:
+        _validate_user_payload(CV_VERSION_ID, bad)
+    assert exc.value.status_code == 422

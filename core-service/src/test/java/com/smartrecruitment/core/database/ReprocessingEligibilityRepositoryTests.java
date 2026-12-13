@@ -38,7 +38,7 @@ import static com.smartrecruitment.core.infrastructure.jooq.generated.tables.Cvs
 import static com.smartrecruitment.core.infrastructure.jooq.generated.tables.JobVersions.JOB_VERSIONS;
 import static com.smartrecruitment.core.infrastructure.jooq.generated.tables.Jobs.JOBS;
 import static com.smartrecruitment.core.reprocessing.application.ReprocessingEligibilityCheck.Operation.*;
-import static com.smartrecruitment.core.reprocessing.application.port.ReprocessingEligibilityRepository.Reason.*;
+import static com.smartrecruitment.core.reprocessing.application.ReprocessingEligibilityRepository.Reason.*;
 import static org.assertj.core.api.Assertions.*;
 
 class ReprocessingEligibilityRepositoryTests {
@@ -125,6 +125,12 @@ class ReprocessingEligibilityRepositoryTests {
         dsl.update(COMPANIES).set(COMPANIES.STATUS, "PENDING").where(COMPANIES.ID.eq(member.getCompanyId())).execute();
         assertThat(repository.check(check)).isEqualTo(LIVE);
         assertThat(repository.check(matching(fixture))).isEqualTo(LIVE);
+        assertThat(repository.check(check)).isEqualTo(LIVE);
+        for (String inactiveStatus : new String[]{"SUSPENDED", "CLOSED"}) {
+            dsl.update(COMPANIES).set(COMPANIES.STATUS, inactiveStatus).where(COMPANIES.ID.eq(member.getCompanyId())).execute();
+            assertThat(repository.check(check)).isEqualTo(SOURCE_NOT_AVAILABLE);
+        }
+        dsl.update(COMPANIES).set(COMPANIES.STATUS, "PENDING").where(COMPANIES.ID.eq(member.getCompanyId())).execute();
         assertThat(repository.check(check)).isEqualTo(LIVE);
         assertThat(dsl.selectFrom(JOB_VERSIONS).where(JOB_VERSIONS.ID.eq(check.resourceId())).fetchOne().intoMap()).isEqualTo(sourceBefore);
         assertThat(dsl.selectFrom(JOBS).where(JOBS.ID.eq(fixture.job().id())).fetchOne().intoMap()).isEqualTo(jobBefore);

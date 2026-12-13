@@ -1,6 +1,5 @@
 package com.smartrecruitment.core.catalog.application;
 
-import com.smartrecruitment.core.catalog.application.port.CategoryRepository;
 import com.smartrecruitment.core.catalog.domain.CategoryEntry;
 import com.smartrecruitment.core.catalog.domain.CategoryKind;
 import com.smartrecruitment.core.catalog.domain.CategoryChoice;
@@ -11,11 +10,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.text.Normalizer;
-import java.util.List;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class CategoryService {
@@ -26,8 +27,16 @@ public class CategoryService {
     public List<CategoryEntry> list(boolean includeInactive) {
         List<CategoryEntry> entries = categories.list(includeInactive);
         if (includeInactive) return entries;
-        return entries.stream().map(entry -> new CategoryEntry(entry.id(), entry.kind(), canonicalId(entry.parentId()),
-                entry.name(), entry.status(), entry.mergedIntoId(), entry.version())).toList();
+        var activeById = entries.stream().collect(Collectors.toMap(CategoryEntry::id, entry -> entry, (a, b) -> a));
+        var resolvedParents = new HashMap<Long, Long>();
+        return entries.stream().map(entry -> {
+            Long parentId = entry.parentId();
+            Long resolvedParentId = parentId == null ? null
+                    : activeById.containsKey(parentId) ? parentId
+                    : resolvedParents.computeIfAbsent(parentId, this::canonicalId);
+            return new CategoryEntry(entry.id(), entry.kind(), resolvedParentId,
+                    entry.name(), entry.status(), entry.mergedIntoId(), entry.version());
+        }).toList();
     }
 
     @Transactional(readOnly = true)
@@ -100,6 +109,13 @@ public class CategoryService {
                 Long parentId = before.parentId() == null ? null : canonicalId(before.parentId());
                 validateParent(before.kind(), parentId, true);
                 if (name != null) clean = cleanName(name);
+                String normalized = normalize(clean);
+                for (CategoryEntry sibling : categories.findAllByKindAndNormalizedName(before.kind(), normalized)) {
+                    if (!sibling.id().equals(before.id())
+                            && Objects.equals(canonicalId(sibling.parentId()), parentId)) {
+                        throw new CategoryConflictException();
+                    }
+                }
                 status = "ACTIVE";
             }
             case "REJECT" -> {

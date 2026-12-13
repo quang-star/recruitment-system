@@ -7,7 +7,7 @@ import {
   SearchIcon,
   StarIcon
 } from "../../shared/components/Icon";
-import { Button, cn } from "../../shared/ui";
+import { Badge, Button, cn } from "../../shared/ui";
 import { MatchRating } from "../application/MatchRating";
 import {
   Application,
@@ -18,7 +18,9 @@ import {
   canRejectApplication,
   candidateDisplayName,
   candidateInitials,
-  screeningStageFor
+  screeningStageFor,
+  statusTone,
+  translateApplicationStatus
 } from "./recruiterApplicationTypes";
 
 const STAGE_ICONS = {
@@ -130,16 +132,18 @@ export function RecruiterKanbanBoard({
                         <small className="block text-[11px] text-ink-500">
                           {new Date(application.appliedAt).toLocaleDateString("vi-VN")}
                         </small>
+                        {application.status !== stage.key && (
+                          <div className="mt-1">
+                            <Badge tone={statusTone(application.status)}>
+                              {translateApplicationStatus(application.status)}
+                            </Badge>
+                          </div>
+                        )}
                       </div>
                     </div>
 
                     <div>
                       <MatchRating {...application} compact />
-                      {application.match?.status === "DEGRADED" && (
-                        <small className="mt-1 block text-[11px] font-medium text-amber-700">
-                          Chưa đủ căn cứ chấm điểm · Cần xem thủ công
-                        </small>
-                      )}
                     </div>
 
                     {application.coverLetter && (

@@ -26,14 +26,30 @@ import com.smartrecruitment.core.application.application.ApplicationNotFoundExce
 import com.smartrecruitment.core.application.application.ApplicationStateException;
 import com.smartrecruitment.core.notification.application.NotificationNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import org.springframework.context.MessageSourceResolvable;
+import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.validation.FieldError;
+import org.springframework.validation.ObjectError;
+import org.springframework.validation.method.ParameterErrors;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @RestControllerAdvice
@@ -97,6 +113,15 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     ResponseEntity<ApiError> handleMaxUpload(MaxUploadSizeExceededException exception, HttpServletRequest request) {
+        String uri = request != null ? request.getRequestURI() : null;
+        if (uri != null && uri.contains("/avatar")) {
+            return error(HttpStatus.BAD_REQUEST, "AVATAR_UPLOAD_TOO_LARGE",
+                    "Avatar image exceeds maximum allowed size", Map.of(), request);
+        }
+        if (uri != null && (uri.contains("/logo") || uri.contains("/cover"))) {
+            return error(HttpStatus.BAD_REQUEST, "COMPANY_IMAGE_TOO_LARGE",
+                    "Company image exceeds maximum allowed size", Map.of(), request);
+        }
         return error(HttpStatus.BAD_REQUEST, "CV_UPLOAD_TOO_LARGE", "CV file must not exceed 10 MiB", Map.of(), request);
     }
 
@@ -188,6 +213,35 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", exception.getMessage(), Map.of(), request);
     }
 
+    @ExceptionHandler(AccessDeniedException.class)
+    ResponseEntity<ApiError> handleAccessDenied(AccessDeniedException exception, HttpServletRequest request) {
+        String message = exception.getMessage() == null || exception.getMessage().isBlank()
+                ? "Access denied" : exception.getMessage();
+        return error(HttpStatus.FORBIDDEN, "FORBIDDEN", message, Map.of(), request);
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<ApiError> handleResponseStatus(ResponseStatusException exception, HttpServletRequest request) {
+        HttpStatus status = HttpStatus.resolve(exception.getStatusCode().value());
+        HttpStatus resolved = status != null ? status : HttpStatus.BAD_REQUEST;
+        String message = exception.getReason() != null && !exception.getReason().isBlank()
+                ? exception.getReason() : resolved.getReasonPhrase();
+        String code = resolved == HttpStatus.FORBIDDEN ? "FORBIDDEN"
+                : resolved == HttpStatus.NOT_FOUND ? "NOT_FOUND"
+                : resolved == HttpStatus.CONFLICT ? "CONFLICT"
+                : "INVALID_REQUEST";
+        return error(resolved, code, message, Map.of(), request);
+    }
+
+    @ExceptionHandler({
+            HttpMessageNotReadableException.class,
+            MethodArgumentTypeMismatchException.class,
+            MissingServletRequestParameterException.class
+    })
+    ResponseEntity<ApiError> handleMalformedRequest(Exception exception, HttpServletRequest request) {
+        return error(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "Request could not be parsed", Map.of(), request);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException exception, HttpServletRequest request) {
         Map<String, Object> fields = exception.getBindingResult().getFieldErrors().stream()
@@ -197,9 +251,68 @@ public class GlobalExceptionHandler {
                 Map.of("fields", fields), request);
     }
 
+    @ExceptionHandler(ConstraintViolationException.class)
+    ResponseEntity<ApiError> handleConstraintViolation(ConstraintViolationException exception,
+                                                       HttpServletRequest request) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        for (ConstraintViolation<?> violation : exception.getConstraintViolations()) {
+            String path = violation.getPropertyPath() != null ? violation.getPropertyPath().toString() : "";
+            String key = path.isBlank() ? "request" : path;
+            String message = violation.getMessage() != null ? violation.getMessage() : "Invalid value";
+            fields.putIfAbsent(key, message);
+        }
+        return error(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Request contains invalid fields",
+                Map.of("fields", Map.copyOf(fields)), request);
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    ResponseEntity<ApiError> handleMethodValidation(HandlerMethodValidationException exception,
+                                                    HttpServletRequest request) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        for (ParameterValidationResult result : exception.getParameterValidationResults()) {
+            if (result instanceof ParameterErrors parameterErrors) {
+                for (FieldError fieldError : parameterErrors.getFieldErrors()) {
+                    fields.putIfAbsent(fieldError.getField(), resolveMessage(fieldError));
+                }
+                for (ObjectError objectError : parameterErrors.getGlobalErrors()) {
+                    fields.putIfAbsent(resolveParameterName(result), resolveMessage(objectError));
+                }
+                continue;
+            }
+            String paramName = resolveParameterName(result);
+            for (MessageSourceResolvable resolvable : result.getResolvableErrors()) {
+                String key = resolvable instanceof FieldError fieldError ? fieldError.getField() : paramName;
+                fields.putIfAbsent(key, resolveMessage(resolvable));
+            }
+        }
+        return error(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Request contains invalid fields",
+                Map.of("fields", Map.copyOf(fields)), request);
+    }
+
+    private static String resolveParameterName(ParameterValidationResult result) {
+        MethodParameter parameter = result.getMethodParameter();
+        String name = parameter != null ? parameter.getParameterName() : null;
+        if (name == null || name.isBlank()) {
+            name = parameter != null ? "arg" + parameter.getParameterIndex() : "request";
+        }
+        if (result.getContainerIndex() != null) {
+            return name + "[" + result.getContainerIndex() + "]";
+        }
+        if (result.getContainerKey() != null) {
+            return name + "[" + result.getContainerKey() + "]";
+        }
+        return name;
+    }
+
+    private static String resolveMessage(MessageSourceResolvable resolvable) {
+        String message = resolvable.getDefaultMessage();
+        return (message == null || message.isBlank()) ? "Invalid value" : message;
+    }
+
     private ResponseEntity<ApiError> error(HttpStatus status, String code, String message,
                                            Map<String, Object> details, HttpServletRequest request) {
+        String correlationId = request != null ? CorrelationIdFilter.current(request) : UUID.randomUUID().toString();
         return ResponseEntity.status(status)
-                .body(ApiError.of(code, message, details, CorrelationIdFilter.current(request)));
+                .body(ApiError.of(code, message, details, correlationId));
     }
 }

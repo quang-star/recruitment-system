@@ -1,6 +1,6 @@
 package com.smartrecruitment.auth.user.infrastructure.persistence;
 
-import com.smartrecruitment.auth.user.application.port.SessionRepository;
+import com.smartrecruitment.auth.user.application.SessionRepository;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 
@@ -20,11 +20,13 @@ public class JooqSessionRepository implements SessionRepository {
     @Override
     public Session insert(Long userId, String clientType, String deviceName, String userAgent, String createdIp,
                           Instant authenticatedAt, Instant idleExpiresAt, Instant absoluteExpiresAt) {
+        String safeUserAgent = userAgent == null ? null
+                : (userAgent.length() > 512 ? userAgent.substring(0, 512) : userAgent);
         var record = dsl.insertInto(AUTH_SESSIONS)
                 .set(AUTH_SESSIONS.USER_ID, userId)
                 .set(AUTH_SESSIONS.CLIENT_TYPE, clientType)
                 .set(AUTH_SESSIONS.DEVICE_NAME, deviceName)
-                .set(AUTH_SESSIONS.USER_AGENT, userAgent)
+                .set(AUTH_SESSIONS.USER_AGENT, safeUserAgent)
                 .set(AUTH_SESSIONS.CREATED_IP, createdIp)
                 .set(AUTH_SESSIONS.LAST_SEEN_IP, createdIp)
                 .set(AUTH_SESSIONS.AUTHENTICATED_AT, utc(authenticatedAt))

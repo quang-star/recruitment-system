@@ -1,6 +1,7 @@
 import { ApiClientError } from "../../shared/api/client";
 import { externalAiPolicyVersion } from "../../shared/components/ExternalAiConsent";
 import type { BadgeTone } from "../../shared/ui";
+import { extractSkillsFromJob, formatSalaryOrNull } from "../public/jobPresentation";
 import { CategoryChoice, defaultCategory } from "./JobCategoryFields";
 
 export type Job = {
@@ -154,52 +155,12 @@ export function getJobErrorMessage(error: unknown): string {
   return error instanceof ApiClientError ? error.error.message : "Không thể kết nối tới Gateway. Vui lòng thử lại.";
 }
 
-const commonTechs = [
-  "Java",
-  "Kafka",
-  "Spring Boot",
-  "React",
-  "Python",
-  "Docker",
-  "PostgreSQL",
-  "AWS",
-  "TypeScript",
-  "Node.js",
-  "AI",
-  "Go",
-  "SQL",
-  "Kubernetes",
-  "C#",
-  ".NET",
-  "Vue",
-  "Angular"
-];
-
 export function extractJobSkills(text: string): string[] {
-  return commonTechs.filter((tech) => new RegExp(`\\b${tech.replace(".", "\\.")}\\b`, "i").test(text));
-}
-
-function formatSalaryValue(amount: number, currency: string): string {
-  if (currency === "VND") {
-    return `${new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 }).format(amount / 1_000_000)} triệu`;
-  }
-  return new Intl.NumberFormat("vi-VN", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount);
+  return extractSkillsFromJob(text);
 }
 
 export function formatJobSalary(job: Pick<Job, "salaryMin" | "salaryMax" | "salaryCurrency" | "salaryPeriod" | "salaryNegotiable">): string | null {
-  if (job.salaryNegotiable) return "Lương thỏa thuận";
-  const currency = job.salaryCurrency ?? "VND";
-  const periodSuffix = job.salaryPeriod === "YEAR" ? "/năm" : job.salaryPeriod === "HOUR" ? "/giờ" : "/tháng";
-  if (job.salaryMin != null && job.salaryMax != null) {
-    return `${formatSalaryValue(job.salaryMin, currency)} - ${formatSalaryValue(job.salaryMax, currency)} ${currency === "VND" ? "VND" : ""}${periodSuffix}`.replace(/\s+/g, " ").trim();
-  }
-  if (job.salaryMin != null) {
-    return `Từ ${formatSalaryValue(job.salaryMin, currency)}${currency === "VND" ? " VND" : ""}${periodSuffix}`;
-  }
-  if (job.salaryMax != null) {
-    return `Đến ${formatSalaryValue(job.salaryMax, currency)}${currency === "VND" ? " VND" : ""}${periodSuffix}`;
-  }
-  return null;
+  return formatSalaryOrNull(job);
 }
 
 export function jobStatusLabel(status: Job["status"]): string {

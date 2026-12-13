@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 
 import { ApiClientError, apiDownload, apiRequest } from "../../shared/api/client";
 import { usePagedResource } from "../../shared/api/pagination";
@@ -6,6 +7,7 @@ import { AuthSession } from "../../shared/auth/session";
 import { AlertCircleIcon, CvIcon, KanbanIcon, ListIcon } from "../../shared/components/Icon";
 import { PageControls } from "../../shared/components/PageControls";
 import { ReasonDialog } from "../../shared/components/ReasonDialog";
+import { EnsureRouter } from "../../shared/router";
 import { Badge, Button, Card, EmptyState, ErrorBanner, cn } from "../../shared/ui";
 import { ApplicationMatch } from "../application/MatchBreakdown";
 import { RecruiterApplicationDetail } from "./RecruiterApplicationDetail";
@@ -29,16 +31,19 @@ import {
   translateApplicationStatus
 } from "./recruiterApplicationTypes";
 
-/** Recruiter ATS pipeline panel coordinating list/Kanban views, match enrichment, and status transitions. */
-export function RecruiterApplicationsPanel({
-  session,
-  jobId,
-  canTransition
-}: {
+type RecruiterApplicationsPanelProps = {
   session: AuthSession;
   jobId: string | null;
   canTransition: boolean;
-}) {
+};
+
+/** Recruiter ATS pipeline panel coordinating list/Kanban views, match enrichment, and status transitions. */
+function RecruiterApplicationsPanelContent({
+  session,
+  jobId,
+  canTransition
+}: RecruiterApplicationsPanelProps) {
+  const location = useLocation();
   const [applications, setApplications] = useState<ApplicationWithMatch[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -56,8 +61,15 @@ export function RecruiterApplicationsPanel({
   const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
   const [dragOverStage, setDragOverStage] = useState<string | null>(null);
 
-  const [selectedId, setSelectedId] = useState<string | null>(() => new URLSearchParams(window.location.search).get("application"));
-  const [linkedApplicationId, setLinkedApplicationId] = useState<string | null>(() => new URLSearchParams(window.location.search).get("application"));
+  const [selectedId, setSelectedId] = useState<string | null>(() => new URLSearchParams(location.search).get("application"));
+  const [linkedApplicationId, setLinkedApplicationId] = useState<string | null>(() => new URLSearchParams(location.search).get("application"));
+
+  useEffect(() => {
+    const applicationId = new URLSearchParams(location.search).get("application");
+    setSelectedId(applicationId);
+    setLinkedApplicationId(applicationId);
+  }, [location.search]);
+
   const [query, setQuery] = useState("");
   const results = usePagedResource<Application>(
     jobId ? "/api/v2/recruiter/applications" : null,
@@ -476,5 +488,13 @@ export function RecruiterApplicationsPanel({
         );
       })()}
     </Card>
+  );
+}
+
+export function RecruiterApplicationsPanel(props: RecruiterApplicationsPanelProps) {
+  return (
+    <EnsureRouter>
+      <RecruiterApplicationsPanelContent {...props} />
+    </EnsureRouter>
   );
 }

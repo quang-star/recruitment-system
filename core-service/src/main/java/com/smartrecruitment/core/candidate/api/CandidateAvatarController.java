@@ -1,6 +1,6 @@
 package com.smartrecruitment.core.candidate.api;
 
-import com.smartrecruitment.core.candidate.api.dto.CandidateProfileResponse;
+import com.smartrecruitment.core.candidate.api.CandidateApiModels.CandidateProfileResponse;
 import com.smartrecruitment.core.candidate.application.CandidateAvatarService;
 import com.smartrecruitment.core.shared.api.SubjectId;
 import org.springframework.core.io.InputStreamResource;

@@ -1,6 +1,5 @@
 package com.smartrecruitment.core.catalog.application;
 
-import com.smartrecruitment.core.catalog.application.port.CategoryRepository;
 import com.smartrecruitment.core.catalog.domain.CategoryEntry;
 import com.smartrecruitment.core.catalog.domain.CategoryKind;
 import org.junit.jupiter.api.Test;
@@ -133,6 +132,55 @@ class CategoryServiceTests {
         assertThat(approved.status()).isEqualTo("ACTIVE");
         assertThat(approved.parentId()).isEqualTo(mergedParentId);
         verify(repository).update(child, approved, "backend engineering", actor, "APPROVE", "Canonical parent active", correlation);
+    }
+
+    @Test
+    void rejectsApprovingPendingChildWhenDuplicateExistsUnderCanonicalMergedParent() {
+        Long mergedParentId = com.smartrecruitment.core.support.TestIds.next();
+        Long canonicalIndustryId = com.smartrecruitment.core.support.TestIds.next();
+        Long pendingChildId = com.smartrecruitment.core.support.TestIds.next();
+        Long existingChildId = com.smartrecruitment.core.support.TestIds.next();
+        var mergedParent = new CategoryEntry(mergedParentId, CategoryKind.INDUSTRY, null, "Old Industry", "MERGED", canonicalIndustryId, 1L);
+        var canonicalIndustry = new CategoryEntry(canonicalIndustryId, CategoryKind.INDUSTRY, null, "Canonical Industry", "ACTIVE", null, 0L);
+        var pendingChild = new CategoryEntry(pendingChildId, CategoryKind.SPECIALIZATION, mergedParentId, "Backend Engineering", "PENDING", null, 0L);
+        var existingChild = new CategoryEntry(existingChildId, CategoryKind.SPECIALIZATION, canonicalIndustryId, "Backend Engineering", "ACTIVE", null, 0L);
+
+        when(repository.find(pendingChildId)).thenReturn(Optional.of(pendingChild));
+        when(repository.find(mergedParentId)).thenReturn(Optional.of(mergedParent));
+        when(repository.find(canonicalIndustryId)).thenReturn(Optional.of(canonicalIndustry));
+        when(repository.findAllByKindAndNormalizedName(CategoryKind.SPECIALIZATION, "backend engineering"))
+                .thenReturn(List.of(pendingChild, existingChild));
+
+        assertThatThrownBy(() -> service.act(actor, pendingChildId, 0, "APPROVE", null, null, "Duplicate check", correlation))
+                .isInstanceOf(CategoryConflictException.class);
+        verify(repository, never()).update(any(), any(), anyString(), any(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void listPublicCategoriesAvoidsPerRowParentLookupsAndCachesMergedParents() {
+        Long activeParentId = com.smartrecruitment.core.support.TestIds.next();
+        Long activeChildId = com.smartrecruitment.core.support.TestIds.next();
+        Long mergedParentId = com.smartrecruitment.core.support.TestIds.next();
+        Long childAId = com.smartrecruitment.core.support.TestIds.next();
+        Long childBId = com.smartrecruitment.core.support.TestIds.next();
+
+        var activeParent = new CategoryEntry(activeParentId, CategoryKind.INDUSTRY, null, "IT", "ACTIVE", null, 0L);
+        var activeChild = new CategoryEntry(activeChildId, CategoryKind.SPECIALIZATION, activeParentId, "Backend", "ACTIVE", null, 0L);
+        var mergedParent = new CategoryEntry(mergedParentId, CategoryKind.INDUSTRY, null, "Old IT", "MERGED", activeParentId, 1L);
+        var childA = new CategoryEntry(childAId, CategoryKind.SPECIALIZATION, mergedParentId, "Frontend", "ACTIVE", null, 0L);
+        var childB = new CategoryEntry(childBId, CategoryKind.SPECIALIZATION, mergedParentId, "QA", "ACTIVE", null, 0L);
+
+        when(repository.list(false)).thenReturn(List.of(activeParent, activeChild, childA, childB));
+        when(repository.find(mergedParentId)).thenReturn(Optional.of(mergedParent));
+        when(repository.find(activeParentId)).thenReturn(Optional.of(activeParent));
+
+        var result = service.list(false);
+
+        assertThat(result).extracting(CategoryEntry::parentId)
+                .containsExactly(null, activeParentId, activeParentId, activeParentId);
+        verify(repository, never()).find(activeChildId);
+        verify(repository, times(1)).find(mergedParentId);
+        verify(repository, times(1)).find(activeParentId);
     }
 
     private CategoryEntry entry(String status, long version) {

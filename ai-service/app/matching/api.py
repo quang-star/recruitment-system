@@ -1,18 +1,28 @@
 from app.shared.api_ids import BusinessId
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import Request as UrlRequest, build_opener
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.cv.repository import ParsedCvRevisionRepository
+from app.extraction.source_extraction import _NoRedirect
 from app.jd.repository import ParsedJdRevisionRepository
 from app.matching.algorithm import ALGORITHM_VERSION, compute_match
+from app.matching.shadow import supported_job
 from app.shared.api import ApiContractError
+from app.shared.config import Settings, get_settings
 from app.shared.database import get_session
+from app.shared.privacy import require_live_cv
 from app.shared.security import AuthenticatedPrincipal, require_access_token
-from app.taxonomy.normalizer import taxonomy_version
+from app.taxonomy.catalog import SkillCatalogRecord, snapshot
+from app.taxonomy.normalizer import taxonomy_version, use_taxonomy
+from app.taxonomy.occurrences import require_live_jd
 
 router = APIRouter(
     prefix="/api/v2/matching-requests",
@@ -52,12 +62,53 @@ class MatchPreviewResponse(BaseModel):
     summary: MatchPreviewSummary
 
 
+def verify_jd_preview_access(
+    job_version_id: BusinessId,
+    http_request: Request,
+    settings: Settings | None = None,
+) -> None:
+    resolved_settings = settings or get_settings()
+    base = resolved_settings.jd_core_access_base_url.rstrip("/")
+    parsed = urlsplit(base)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+        raise ApiContractError(503, "CORE_ACCESS_CHECK_UNAVAILABLE", "Core access endpoint is invalid")
+    url = f"{base}/{job_version_id}/preview-access"
+    headers = {
+        "Authorization": http_request.headers.get("Authorization", ""),
+        "Accept": "application/json",
+    }
+    correlation_id = getattr(http_request.state, "correlation_id", None)
+    if correlation_id:
+        headers["X-Correlation-Id"] = str(correlation_id)
+    req = UrlRequest(url, headers=headers, method="GET")
+    try:
+        with build_opener(_NoRedirect()).open(req, timeout=resolved_settings.jd_core_access_timeout_seconds) as response:
+            if response.status != 200:
+                raise ApiContractError(404, "JD_NOT_FOUND", "Confirmed JD was not found for this position")
+    except HTTPError as error:
+        error.close()
+        if error.code in (401, 403, 404):
+            raise ApiContractError(404, "JD_NOT_FOUND", "Confirmed JD was not found for this position") from None
+        raise ApiContractError(503, "CORE_ACCESS_CHECK_UNAVAILABLE", "Could not verify job visibility") from None
+    except (URLError, OSError):
+        raise ApiContractError(503, "CORE_ACCESS_CHECK_UNAVAILABLE", "Could not verify job visibility") from None
+
+
+def get_jd_preview_verifier() -> Callable[[BusinessId, Request], None]:
+    return verify_jd_preview_access
+
+
 @router.post("/preview", response_model=MatchPreviewResponse)
 def preview_match(
     request: MatchPreviewRequest,
+    http_request: Request,
     principal: AuthenticatedPrincipal = Depends(require_access_token),
     session: Session = Depends(get_session),
+    preview_verifier: Callable[[BusinessId, Request], None] = Depends(get_jd_preview_verifier),
 ) -> MatchPreviewResponse:
+    if "CANDIDATE" not in principal.roles:
+        raise ApiContractError(403, "FORBIDDEN", "Candidate role is required")
+    require_live_cv(session, request.cvVersionId)
     cv_repo = ParsedCvRevisionRepository(session)
     if cv_repo.find_owned(request.cvVersionId, principal.subject) is None:
         raise ApiContractError(404, "CV_NOT_FOUND", "Parsed CV was not found for this user")
@@ -66,13 +117,25 @@ def preview_match(
     if cv_revision is None or cv_revision.owner_user_id != principal.subject:
         raise ApiContractError(409, "CV_NOT_CONFIRMED", "Parsed CV must be confirmed before matching")
 
+    preview_verifier(request.jobVersionId, http_request)
+    require_live_jd(session, request.jobVersionId)
     jd_repo = ParsedJdRevisionRepository(session)
     jd_revision = jd_repo.find_confirmed(request.jobVersionId)
     if jd_revision is None:
         raise ApiContractError(404, "JD_NOT_FOUND", "Confirmed JD was not found for this position")
+    if not supported_job(session, request.jobVersionId):
+        raise ApiContractError(409, "JOB_MATCHING_UNSUPPORTED", "AI matching is only supported for IT jobs")
 
     as_of_month = datetime.now(UTC).strftime("%Y-%m")
-    computed = compute_match(cv_revision.payload, jd_revision.payload, as_of_month=as_of_month)
+    if session.get(SkillCatalogRecord, 1) is not None:
+        with use_taxonomy(snapshot(session)):
+            computed = compute_match(cv_revision.payload, jd_revision.payload, as_of_month=as_of_month)
+            resolved_taxonomy_version = taxonomy_version()
+    else:
+        computed = compute_match(cv_revision.payload, jd_revision.payload, as_of_month=as_of_month)
+        resolved_taxonomy_version = str(
+            jd_revision.payload.get("document", {}).get("taxonomyVersion") or taxonomy_version()
+        )
 
     skills_by_type: dict[str, list[str]] = {"SUPPORTED": [], "MISSING": [], "UNCERTAIN": []}
     total_required = 0
@@ -114,10 +177,21 @@ def preview_match(
     # A high score from weak signals must not read as a confident recommendation.
     if "NO_REQUIRED_SKILLS" in computed.quality_flags:
         headline = "Tin tuyển dụng chưa nêu kỹ năng bắt buộc, kết quả chỉ mang tính tham khảo."
+        advice = "Tin tuyển dụng chưa xác định rõ kỹ năng bắt buộc. Hãy đọc kỹ mô tả công việc trước khi quyết định ứng tuyển."
     elif "CV_SKILLS_UNAVAILABLE" in computed.quality_flags:
         headline = "CV chưa có kỹ năng được xác minh, kết quả chỉ mang tính tham khảo."
+        advice = "CV chưa có kỹ năng được xác minh. Hãy kiểm tra và bổ sung bằng chứng kỹ năng trong CV để đánh giá chính xác hơn."
     if skills_by_type["UNCERTAIN"]:
-        advice += " Một số kỹ năng bạn tự khai chưa có minh chứng trong CV; hãy bổ sung dự án hoặc kinh nghiệm cụ thể để được tính điểm."
+        uncertain_claims = [
+            claim for claim in computed.claims
+            if claim.get("component", "REQUIRED_SKILLS") == "REQUIRED_SKILLS" and claim.get("type") == "UNCERTAIN"
+        ]
+        has_user_asserted = any(claim.get("limitationCode") == "USER_ASSERTED_NO_EVIDENCE" for claim in uncertain_claims)
+        has_related = any(claim.get("limitationCode") == "RELATED_SKILL_MATCH" for claim in uncertain_claims)
+        if has_user_asserted or not has_related:
+            advice += " Một số kỹ năng bạn tự khai chưa có minh chứng trong CV; hãy bổ sung dự án hoặc kinh nghiệm cụ thể để được tính điểm."
+        if has_related:
+            advice += " Một số kỹ năng được ghi nhận bán phần từ công nghệ liên quan trong CV; hãy nêu rõ kỹ năng yêu cầu nếu bạn đã có kinh nghiệm trực tiếp."
 
     summary = MatchPreviewSummary(
         matchLevel=match_level,
@@ -147,7 +221,7 @@ def preview_match(
             },
         },
         algorithmVersion=ALGORITHM_VERSION,
-        taxonomyVersion=taxonomy_version(),
+        taxonomyVersion=resolved_taxonomy_version,
         cvVersionId=request.cvVersionId,
         jobVersionId=request.jobVersionId,
         summary=summary,

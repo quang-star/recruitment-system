@@ -9,7 +9,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.cv.repository import ParsedCvRevisionRecord, ParsedCvHeadRecord
 from app.jd.repository import ParsedJdRevisionRecord, ParsedJdHeadRecord
-from app.matching.api import router
+from app.matching.api import get_jd_preview_verifier, router
 from app.shared.api import install_api_conventions
 from app.shared.database import Base, get_session
 from app.shared.security import AuthenticatedPrincipal, require_access_token
@@ -121,13 +121,15 @@ def test_setup():
             yield session
 
     app.dependency_overrides[get_session] = override_session
-    app.dependency_overrides[require_access_token] = lambda: AuthenticatedPrincipal(actor_id, ("CANDIDATE",))
+    principal_holder = {"principal": AuthenticatedPrincipal(actor_id, ("CANDIDATE",))}
+    app.dependency_overrides[require_access_token] = lambda: principal_holder["principal"]
+    app.dependency_overrides[get_jd_preview_verifier] = lambda: (lambda *_args: None)
 
-    return TestClient(app), actor_id, cv_version_id, job_version_id
+    return TestClient(app), actor_id, cv_version_id, job_version_id, session_factory, principal_holder
 
 
 def test_matching_preview_returns_score_and_summary(test_setup):
-    client, actor_id, cv_version_id, job_version_id = test_setup
+    client, actor_id, cv_version_id, job_version_id, *_ = test_setup
 
     resp = client.post(
         "/api/v2/matching-requests/preview",
@@ -151,7 +153,7 @@ def test_matching_preview_returns_score_and_summary(test_setup):
 
 
 def test_matching_preview_rejects_unowned_cv(test_setup):
-    client, actor_id, cv_version_id, job_version_id = test_setup
+    client, actor_id, cv_version_id, job_version_id, *_ = test_setup
     unowned_cv_id = new_id()
 
     resp = client.post(
@@ -165,7 +167,7 @@ def test_matching_preview_rejects_unowned_cv(test_setup):
 def test_matching_preview_counts_uncertain_required_skills(test_setup, monkeypatch):
     from dataclasses import replace
 
-    client, _, cv_version_id, job_version_id = test_setup
+    client, _, cv_version_id, job_version_id, *_ = test_setup
     from app.matching import api
 
     original = api.compute_match
@@ -196,7 +198,7 @@ def test_matching_preview_requires_the_users_confirmed_cv_revision(test_setup, m
     from dataclasses import replace
     from app.cv.repository import ParsedCvRevisionRepository
 
-    client, _, cv_version_id, job_version_id = test_setup
+    client, _, cv_version_id, job_version_id, *_ = test_setup
     original = ParsedCvRevisionRepository.find_confirmed
 
     def find_confirmed(self, version_id):
@@ -214,7 +216,7 @@ def test_matching_preview_requires_the_users_confirmed_cv_revision(test_setup, m
 def test_matching_preview_without_required_skills_uses_cautious_headline(test_setup, monkeypatch):
     from dataclasses import replace
 
-    client, _, cv_version_id, job_version_id = test_setup
+    client, _, cv_version_id, job_version_id, *_ = test_setup
     from app.matching import api
 
     original = api.compute_match
@@ -233,7 +235,7 @@ def test_matching_preview_without_required_skills_uses_cautious_headline(test_se
 
 
 def test_matching_preview_rejects_nonexistent_jd(test_setup):
-    client, actor_id, cv_version_id, job_version_id = test_setup
+    client, actor_id, cv_version_id, job_version_id, *_ = test_setup
     unknown_job_id = new_id()
 
     resp = client.post(
@@ -245,7 +247,7 @@ def test_matching_preview_rejects_nonexistent_jd(test_setup):
 
 
 def test_matching_preview_exposes_v7_penalty_confidence_without_inflating_required_skill_counts(test_setup):
-    client, _, cv_version_id, job_version_id = test_setup
+    client, _, cv_version_id, job_version_id, *_ = test_setup
     resp = client.post(
         "/api/v2/matching-requests/preview",
         json={"cvVersionId": str(cv_version_id), "jobVersionId": str(job_version_id)},
@@ -259,3 +261,180 @@ def test_matching_preview_exposes_v7_penalty_confidence_without_inflating_requir
     assert body["explanation"]["penalty"] == 7.5
     assert 0 < body["explanation"]["confidence"] <= 1.0
     assert any(c.get("component") == "EXPERIENCE" for c in body["explanation"]["claims"])
+
+
+def test_matching_preview_requires_candidate_role(test_setup):
+    client, _, cv_version_id, job_version_id, _, principal_holder = test_setup
+    principal_holder["principal"] = AuthenticatedPrincipal(new_id(), ("RECRUITER",))
+    resp = client.post(
+        "/api/v2/matching-requests/preview",
+        json={"cvVersionId": str(cv_version_id), "jobVersionId": str(job_version_id)},
+    )
+    assert resp.status_code == 403
+    assert resp.json()["code"] == "FORBIDDEN"
+
+
+def test_matching_preview_rejects_outside_it_jobs(test_setup):
+    from app.matching.shadow import register_job_domain
+
+    client, _, cv_version_id, job_version_id, session_factory, _ = test_setup
+    with session_factory() as session:
+        register_job_domain(session, job_version_id, "OUTSIDE_IT")
+        session.commit()
+
+    resp = client.post(
+        "/api/v2/matching-requests/preview",
+        json={"cvVersionId": str(cv_version_id), "jobVersionId": str(job_version_id)},
+    )
+    assert resp.status_code == 409
+    assert resp.json()["code"] == "JOB_MATCHING_UNSUPPORTED"
+
+
+def test_matching_preview_degraded_advice_is_cautious_and_uses_published_taxonomy_version(test_setup, monkeypatch):
+    from dataclasses import replace
+    from app.matching import api
+    from app.taxonomy.catalog import SkillCatalogRecord, seed_skills
+
+    client, _, cv_version_id, job_version_id, session_factory, _ = test_setup
+    with session_factory() as session:
+        session.add(SkillCatalogRecord(id=1, version=2, published_version=2, skills=seed_skills()))
+        session.commit()
+
+    original = api.compute_match
+
+    def compute(*args, **kwargs):
+        return replace(original(*args, **kwargs), final_score=90.0, status="DEGRADED",
+                       quality_flags=["NO_REQUIRED_SKILLS"], claims=[])
+
+    monkeypatch.setattr(api, "compute_match", compute)
+    resp = client.post(
+        "/api/v2/matching-requests/preview",
+        json={"cvVersionId": str(cv_version_id), "jobVersionId": str(job_version_id)},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["taxonomyVersion"] == "1.0.2"
+    assert "Hãy tự tin ứng tuyển ngay!" not in body["summary"]["advice"]
+    assert "chưa xác định rõ kỹ năng bắt buộc" in body["summary"]["advice"]
+
+
+def test_matching_preview_reports_related_skill_advice(test_setup):
+    client, actor_id, _, _, session_factory, _ = test_setup
+    cv_ver_id = new_id()
+    job_ver_id = new_id()
+    with session_factory() as session:
+        cv_rec = ParsedCvRevisionRecord(
+            id=new_id(),
+            cv_version_id=cv_ver_id,
+            owner_user_id=actor_id,
+            revision_number=1,
+            source_hash="sha256cv-rel",
+            created_at=datetime.now(UTC), updated_at=datetime.now(UTC),
+            payload={
+                "document": {"taxonomyVersion": "1.0.0"},
+                "skills": [
+                    {"raw": "Spring Boot", "canonicalSkillId": "2", "normalizationStatus": "KNOWN",
+                     "evidenceIds": ["e-sb"], "confidence": 0.9, "provenance": "EXTRACTED"},
+                ],
+                "evidence": [{"id": "e-sb", "page": 1, "start": 0, "end": 11}],
+                "experiences": [],
+                "summary": {"totalExperienceMonths": 12, "overallConfidence": 0.9, "qualityFlags": []},
+            },
+            status="CONFIRMED",
+            version=1,
+        )
+        session.add(cv_rec)
+        session.flush()
+        session.add(ParsedCvHeadRecord(
+            cv_version_id=cv_ver_id, revision_id=cv_rec.id,
+            confirmed_by=actor_id, confirmed_at=datetime.now(UTC), version=1,
+        ))
+        jd_rec = ParsedJdRevisionRecord(
+            id=new_id(),
+            job_id=new_id(),
+            job_version_id=job_ver_id,
+            owner_user_id=new_id(),
+            revision_number=1,
+            source_hash="sha256jd-rel",
+            created_at=datetime.now(UTC), updated_at=datetime.now(UTC),
+            payload={
+                "document": {"jobVersionId": str(job_ver_id), "taxonomyVersion": "1.0.0"},
+                "title": {"raw": "Backend Developer", "canonicalFamily": "BACKEND", "confidence": 0.9, "evidenceIds": []},
+                "requirements": {
+                    "requiredSkills": [
+                        {"raw": "Java", "canonicalSkillId": "1", "normalizationStatus": "KNOWN",
+                         "criticality": "CRITICAL", "evidenceIds": [], "confidence": 0.9, "confirmedByRecruiter": True},
+                    ],
+                    "preferredSkills": [],
+                    "minimumRelevantExperienceMonths": None,
+                    "education": [],
+                    "languages": [],
+                },
+                "responsibilities": [],
+                "overallConfidence": 0.9,
+                "qualityFlags": [],
+            },
+            status="CONFIRMED",
+            confirmed_by=new_id(),
+            version=1,
+        )
+        session.add(jd_rec)
+        session.flush()
+        session.add(ParsedJdHeadRecord(
+            job_version_id=job_ver_id, revision_id=jd_rec.id,
+            confirmed_by=new_id(), confirmed_at=datetime.now(UTC), version=1,
+        ))
+        session.commit()
+
+    resp = client.post(
+        "/api/v2/matching-requests/preview",
+        json={"cvVersionId": str(cv_ver_id), "jobVersionId": str(job_ver_id)},
+    )
+    assert resp.status_code == 200
+    summary = resp.json()["summary"]
+    assert summary["uncertainSkills"] == ["Java"]
+    assert "công nghệ liên quan" in summary["advice"]
+
+
+def test_verify_jd_preview_access_rejects_unpublished_or_unavailable_core(monkeypatch):
+    from urllib.error import HTTPError, URLError
+    from fastapi import Request
+    from app.matching.api import verify_jd_preview_access
+    from app.shared.api import ApiContractError
+    from app.shared.config import Settings
+
+    class _StatusOpener:
+        def __init__(self, exc):
+            self.exc = exc
+
+        def open(self, *_args, **_kwargs):
+            raise self.exc
+
+    fake_request = Request({"type": "http", "headers": [(b"authorization", b"Bearer token")], "state": {}})
+    settings = Settings(db_url="sqlite://", auth_jwks_uri="http://auth/jwks", auth_jwt_issuer="iss", auth_jwt_audience="aud")
+
+    monkeypatch.setattr("app.matching.api.build_opener", lambda *_args: _StatusOpener(
+        HTTPError("http://core-service:8082", 404, "Not Found", {}, None)
+    ))
+    with pytest.raises(ApiContractError) as exc:
+        verify_jd_preview_access(new_id(), fake_request, settings)
+    assert exc.value.status_code == 404
+
+    monkeypatch.setattr("app.matching.api.build_opener", lambda *_args: _StatusOpener(URLError("down")))
+    with pytest.raises(ApiContractError) as exc2:
+        verify_jd_preview_access(new_id(), fake_request, settings)
+    assert exc2.value.status_code == 503
+
+
+def test_matching_preview_rejects_tombstoned_cv_or_jd(test_setup):
+    from app.shared.privacy import PrivacyTombstone
+    client, _actor_id, cv_version_id, job_version_id, session_factory, _ = test_setup
+    with session_factory() as session:
+        session.add(PrivacyTombstone(kind="JD", resource_id=job_version_id, created_at=datetime.now(UTC)))
+        session.commit()
+
+    resp = client.post(
+        "/api/v2/matching-requests/preview",
+        json={"cvVersionId": str(cv_version_id), "jobVersionId": str(job_version_id)},
+    )
+    assert resp.status_code == 410

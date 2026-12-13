@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17.10-alpine
     environment:
       POSTGRES_DB: postgres
       POSTGRES_USER: platform_admin
@@ -122,6 +122,10 @@ services:
       AUTH_EMAIL_FROM: ${AUTH_EMAIL_FROM:-no-reply@smart-recruitment.local}
       AUTH_EMAIL_VERIFICATION_BASE_URL: ${AUTH_EMAIL_VERIFICATION_BASE_URL:-${WEB_ORIGIN:-http://localhost:5173}/verify-email}
       AUTH_EMAIL_PASSWORD_RESET_BASE_URL: ${AUTH_EMAIL_PASSWORD_RESET_BASE_URL:-${WEB_ORIGIN:-http://localhost:5173}/reset-password}
+      AUTH_GOOGLE_CLIENT_ID: ${AUTH_GOOGLE_CLIENT_ID-966565620442-94hm4pug32bnl7k1kare639up4uh32ue.apps.googleusercontent.com}
+      AUTH_GOOGLE_ANDROID_CLIENT_IDS: ${AUTH_GOOGLE_ANDROID_CLIENT_IDS:-}
+      AUTH_GOOGLE_DESKTOP_CLIENT_ID: ${AUTH_GOOGLE_DESKTOP_CLIENT_ID:-}
+      AUTH_GOOGLE_DESKTOP_CLIENT_SECRET: ${AUTH_GOOGLE_DESKTOP_CLIENT_SECRET:-}
     volumes:
       - type: bind
         source: ${AUTH_JWT_PRIVATE_KEY_FILE}

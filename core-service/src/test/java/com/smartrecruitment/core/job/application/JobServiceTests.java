@@ -2,13 +2,12 @@ package com.smartrecruitment.core.job.application;
 
 import com.smartrecruitment.core.application.application.ApplicationSubmittedEvent;
 import com.smartrecruitment.core.cv.application.CvUploadedEvent;
-import com.smartrecruitment.core.shared.application.port.ObjectStorage;
-import com.smartrecruitment.core.shared.application.port.OutboxEventRepository;
-import com.smartrecruitment.core.job.application.port.JobRepository;
+import com.smartrecruitment.core.shared.application.ObjectStorage;
+import com.smartrecruitment.core.shared.application.OutboxEventRepository;
 import com.smartrecruitment.core.job.domain.Job;
 import com.smartrecruitment.core.job.domain.JobStatus;
 import com.smartrecruitment.core.job.domain.JobVersion;
-import com.smartrecruitment.core.recruiter.application.port.CompanyRepository;
+import com.smartrecruitment.core.recruiter.application.CompanyRepository;
 import com.smartrecruitment.core.recruiter.domain.Company;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -121,6 +120,14 @@ class JobServiceTests {
         assertThat(outbox.event.correlationId()).isEqualTo(correlationId);
         assertThat(outbox.event.externalAiConsent().granted()).isTrue();
         assertThat(outbox.event.externalAiConsent()).isEqualTo(created.activeVersion().externalAiConsent());
+    }
+
+    @Test
+    void requirePublicPreviewAccessRejectsUnpublishedVersions() {
+        FakeJobs jobs = new FakeJobs();
+        JobService service = new JobService(jobs, new AllowCompany());
+        assertThatThrownBy(() -> service.requirePublicPreviewAccessForVersion(999L))
+                .isInstanceOf(JobNotFoundException.class);
     }
 
     @Test

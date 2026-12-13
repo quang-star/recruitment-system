@@ -1,5 +1,7 @@
 package com.smartrecruitment.core.candidate.domain;
 
+import com.smartrecruitment.core.shared.domain.SafeUrls;
+
 import java.util.Objects;
 
 public record CandidateProfile(Long id, Long userId, String displayName, String headline,
@@ -14,10 +16,10 @@ public record CandidateProfile(Long id, Long userId, String displayName, String 
         locationText = optionalText(locationText, "locationText", 160);
         phoneNumber = optionalText(phoneNumber, "phoneNumber", 30);
         contactEmail = optionalText(contactEmail, "contactEmail", 255);
-        linkedinUrl = optionalText(linkedinUrl, "linkedinUrl", 300);
-        githubUrl = optionalText(githubUrl, "githubUrl", 300);
-        portfolioUrl = optionalText(portfolioUrl, "portfolioUrl", 300);
-        avatarUrl = optionalText(avatarUrl, "avatarUrl", 500);
+        linkedinUrl = SafeUrls.requireHttpUrl(linkedinUrl, "linkedinUrl", 300);
+        githubUrl = SafeUrls.requireHttpUrl(githubUrl, "githubUrl", 300);
+        portfolioUrl = SafeUrls.requireHttpUrl(portfolioUrl, "portfolioUrl", 300);
+        avatarUrl = SafeUrls.requireImageOrRelativeUrl(avatarUrl, "avatarUrl", 500);
         bio = optionalText(bio, "bio", 2000);
         Objects.requireNonNull(visibility, "visibility");
         if (version < 0) throw new IllegalArgumentException("version must not be negative");

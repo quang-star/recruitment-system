@@ -86,12 +86,14 @@ it("labels the redacted AI projection without exposing extra historical fields",
 it("rejects an inverted time window before requesting history", async () => {
   render(<AdminAuditPanel accessToken="synthetic-admin" />);
   await screen.findByText("Synthetic Core edit");
-  const calls = vi.mocked(apiRequest).mock.calls.length;
+  const historyCalls = () =>
+    vi.mocked(apiRequest).mock.calls.filter(([path]) => String(path).includes("/history"));
+  const calls = historyCalls().length;
   fireEvent.change(screen.getByLabelText("Thời gian từ (giờ địa phương)"), { target: { value: "2026-10-03T08:00" } });
   fireEvent.change(screen.getByLabelText("Thời gian đến (giờ địa phương)"), { target: { value: "2026-10-01T08:00" } });
   fireEvent.click(screen.getByRole("button", { name: "Tìm nhật ký" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Thời điểm bắt đầu");
-  expect(vi.mocked(apiRequest).mock.calls).toHaveLength(calls);
+  expect(historyCalls()).toHaveLength(calls);
 });
 
 it("retries the same applied filters after an API failure", async () => {

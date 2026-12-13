@@ -1,12 +1,5 @@
 package com.smartrecruitment.auth.user.application;
 
-import com.smartrecruitment.auth.user.application.port.AccessTokenIssuer;
-import com.smartrecruitment.auth.user.application.port.AuthUserRepository;
-import com.smartrecruitment.auth.user.application.port.PasswordCredentialRepository;
-import com.smartrecruitment.auth.user.application.port.RefreshTokenRepository;
-import com.smartrecruitment.auth.user.application.port.RoleRepository;
-import com.smartrecruitment.auth.user.application.port.SessionRepository;
-import com.smartrecruitment.auth.user.application.port.VerificationTokenGenerator;
 import com.smartrecruitment.auth.user.domain.AuthUser;
 import com.smartrecruitment.auth.user.domain.UserStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -63,7 +56,10 @@ public class AuthAuthenticationService {
         AuthUser user = users.findByNormalizedEmail(normalizedEmail).orElse(null);
         PasswordCredentialRepository.PasswordCredential credential = user == null ? null
                 : credentials.findByUserId(user.id()).orElse(null);
-        boolean passwordMatches = credential != null && passwordEncoder.matches(password, credential.passwordHash());
+        boolean withinBcryptLimit = password != null
+                && password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 72;
+        boolean passwordMatches = withinBcryptLimit && credential != null
+                && passwordEncoder.matches(password, credential.passwordHash());
         Instant now = Instant.now(clock);
         if (!passwordMatches || user == null || user.status() != UserStatus.ACTIVE
                 || credential.lockedUntil() != null && credential.lockedUntil().isAfter(now)) {

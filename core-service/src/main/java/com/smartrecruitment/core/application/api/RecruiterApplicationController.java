@@ -1,7 +1,7 @@
 package com.smartrecruitment.core.application.api;
 
-import com.smartrecruitment.core.application.api.dto.ApplicationResponse;
-import com.smartrecruitment.core.application.api.dto.UpdateApplicationStatusRequest;
+import com.smartrecruitment.core.application.api.ApplicationApiModels.ApplicationResponse;
+import com.smartrecruitment.core.application.api.ApplicationApiModels.UpdateApplicationStatusRequest;
 import com.smartrecruitment.core.application.application.ApplicationCvAccessService;
 import com.smartrecruitment.core.application.application.ApplicationSearch;
 import com.smartrecruitment.core.application.application.ApplicationService;
@@ -63,6 +63,7 @@ public class RecruiterApplicationController {
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .contentLength(download.sizeBytes())
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                         .filename(download.originalFilename(), java.nio.charset.StandardCharsets.UTF_8)
                         .build().toString())

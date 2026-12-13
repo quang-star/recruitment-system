@@ -1,7 +1,6 @@
 package com.smartrecruitment.core.notification.application;
 
 import com.smartrecruitment.core.application.domain.Application;
-import com.smartrecruitment.core.notification.application.port.NotificationRepository;
 import com.smartrecruitment.core.notification.domain.Notification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

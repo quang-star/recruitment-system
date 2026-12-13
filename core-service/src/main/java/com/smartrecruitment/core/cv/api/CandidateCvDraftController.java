@@ -1,7 +1,7 @@
 package com.smartrecruitment.core.cv.api;
 
-import com.smartrecruitment.core.cv.api.dto.CvDraftResponse;
-import com.smartrecruitment.core.cv.api.dto.SaveCvDraftRequest;
+import com.smartrecruitment.core.cv.api.CvApiModels.CvDraftResponse;
+import com.smartrecruitment.core.cv.api.CvApiModels.SaveCvDraftRequest;
 import com.smartrecruitment.core.cv.application.CvDraftService;
 import com.smartrecruitment.core.cv.application.CvDraftValidationException;
 import com.smartrecruitment.core.shared.api.SubjectId;

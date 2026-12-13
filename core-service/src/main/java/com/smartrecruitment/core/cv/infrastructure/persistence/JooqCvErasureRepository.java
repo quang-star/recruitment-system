@@ -1,6 +1,6 @@
 package com.smartrecruitment.core.cv.infrastructure.persistence;
 
-import com.smartrecruitment.core.cv.application.port.CvErasureRepository;
+import com.smartrecruitment.core.cv.application.CvErasureRepository;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 

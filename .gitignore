@@ -5,6 +5,9 @@
 /local-reference/
 /.local/
 /.qa/
+/.qa-*/
+/outputs/
+/delivery/
 # Keep only the project guides and Coolify runbook public; other documents stay local.
 /docs/
 **/*.md

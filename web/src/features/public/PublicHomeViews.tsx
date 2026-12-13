@@ -79,6 +79,11 @@ export function PublicHomeViews({
             >
               <h1 className="text-xl font-bold text-ink-900 m-0">Không mở được vị trí này</h1>
               <p className="text-sm text-ink-500 m-0">Tin có thể đã ngừng tuyển hoặc tạm thời chưa tải được.</p>
+              <div>
+                <Button type="button" variant="secondary" onClick={() => onOpenSearch()}>
+                  Quay lại tìm việc
+                </Button>
+              </div>
             </section>
           </div>
         ) : detailJob ? (

@@ -176,6 +176,16 @@ describe("Public job discovery", () => {
     expect(screen.queryByRole("button", { name: "Ứng tuyển vị trí này" })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+
+  it("returns to job search from the unavailable job detail error screen", async () => {
+    window.history.replaceState(null, "", "/?job=missing");
+    render(<PublicHomePage onLoginSuccess={vi.fn()} />);
+    expect(await screen.findByRole("heading", { name: "Không mở được vị trí này", level: 1 })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Quay lại tìm việc" }));
+    expect(await screen.findByRole("heading", { name: "Tìm việc làm đang tuyển", level: 1 })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/jobs");
+    window.history.replaceState(null, "", "/");
+  });
   it("filters jobs by salary range and displays active filter chips with removal", async () => {
     await openPortal();
     fireEvent.click(screen.getByRole("button", { name: "Tìm việc làm" }));
@@ -274,6 +284,37 @@ describe("Public job discovery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Đăng tin tuyển dụng" }));
     expect(await screen.findByText(/Tính năng đăng tin và quản lý ứng viên dành cho tài khoản Nhà tuyển dụng/)).toBeInTheDocument();
     expect(navigateSpy).not.toHaveBeenCalled();
+  });
+
+  it("routes dual-role accounts to recruiter workspace from recruiter footer actions", async () => {
+    const navigateSpy = vi.fn();
+    const openRecruiterSpy = vi.fn();
+    const session = {
+      userId: "dual-1",
+      accessToken: "token",
+      refreshToken: "refresh",
+      accessTokenExpiresAt: "2030-01-01T00:00:00Z",
+      refreshTokenExpiresAt: "2030-01-02T00:00:00Z",
+      roles: ["CANDIDATE", "RECRUITER"]
+    };
+    render(
+      <PublicHomePage
+        session={session}
+        onLoginSuccess={vi.fn()}
+        candidate={{
+          name: "Dual Role",
+          activeView: "jobs",
+          onNavigate: navigateSpy,
+          onOpenRecruiter: openRecruiterSpy,
+          onLogout: vi.fn()
+        }}
+      />
+    );
+    await screen.findByText("2 vị trí đang tuyển");
+    fireEvent.click(screen.getByRole("button", { name: "Đăng tin tuyển dụng" }));
+    expect(openRecruiterSpy).toHaveBeenCalledOnce();
+    expect(navigateSpy).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Tính năng đăng tin và quản lý ứng viên dành cho tài khoản Nhà tuyển dụng/)).not.toBeInTheDocument();
   });
 
   it("keeps the public navigation focused on jobs and companies while still rendering /ai directly", async () => {

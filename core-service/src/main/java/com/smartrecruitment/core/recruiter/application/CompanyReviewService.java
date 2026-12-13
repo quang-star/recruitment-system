@@ -1,6 +1,5 @@
 package com.smartrecruitment.core.recruiter.application;
 
-import com.smartrecruitment.core.recruiter.application.port.CompanyReviewRepository;
 import com.smartrecruitment.core.recruiter.domain.Company;
 import com.smartrecruitment.core.recruiter.domain.CompanyReviewChange;
 import com.smartrecruitment.core.recruiter.domain.CompanyStatus;

@@ -69,11 +69,6 @@ export function RecruiterApplicationsTable({
                 </td>
                 <td className="px-4 py-3 align-top">
                   <MatchRating {...application} compact />
-                  {application.match?.status === "DEGRADED" && (
-                    <small className="mt-1 block text-xs font-medium text-amber-700">
-                      Chưa đủ căn cứ chấm điểm · Cần xem thủ công
-                    </small>
-                  )}
                 </td>
               </tr>
             );

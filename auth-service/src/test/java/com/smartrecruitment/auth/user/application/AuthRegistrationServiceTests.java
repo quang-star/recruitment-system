@@ -1,8 +1,5 @@
 package com.smartrecruitment.auth.user.application;
 
-import com.smartrecruitment.auth.user.application.port.AuthUserRepository;
-import com.smartrecruitment.auth.user.application.port.OneTimeTokenRepository;
-import com.smartrecruitment.auth.user.application.port.VerificationTokenGenerator;
 import com.smartrecruitment.auth.user.domain.AuthUser;
 import com.smartrecruitment.auth.user.domain.UserStatus;
 import org.junit.jupiter.api.Test;
@@ -63,6 +60,18 @@ class AuthRegistrationServiceTests {
         assertThatThrownBy(() -> service.register("CANDIDATE@example.com", "another password"))
                 .isInstanceOf(EmailAlreadyRegisteredException.class);
         assertThat(repositories.passwordInsertCount).isEqualTo(1);
+    }
+
+    @Test
+    void rejectsPasswordsExceeding72Utf8Bytes() {
+        TestRepositories repositories = new TestRepositories();
+        AuthRegistrationService service = repositories.service();
+
+        for (String password : List.of("a".repeat(73), "á".repeat(37))) {
+            assertThatThrownBy(() -> service.register("candidate@example.com", password))
+                    .isInstanceOf(PasswordPolicyException.class);
+        }
+        assertThat(repositories.passwordInsertCount).isZero();
     }
 
     private static final class TestRepositories {

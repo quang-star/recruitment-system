@@ -1,9 +1,9 @@
 package com.smartrecruitment.core.recruiter.application;
 
-import com.smartrecruitment.core.recruiter.application.port.CompanyRepository;
 import com.smartrecruitment.core.recruiter.domain.Company;
 import com.smartrecruitment.core.recruiter.domain.CompanyMember;
 import com.smartrecruitment.core.recruiter.domain.CompanyStatus;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,8 +28,12 @@ public class CompanyService {
     public Company create(Long ownerUserId, String legalName, String displayName, String slug,
                           String description, String websiteUrl, String countryCode,
                           String registrationNumber, String sizeRange, String logoUrl, String coverImageUrl) {
-        return companies.insertWithOwner(Company.create(ownerUserId, legalName, displayName, slug,
-                description, websiteUrl, countryCode, registrationNumber, sizeRange, logoUrl, coverImageUrl), ownerUserId);
+        try {
+            return companies.insertWithOwner(Company.create(ownerUserId, legalName, displayName, slug,
+                    description, websiteUrl, countryCode, registrationNumber, sizeRange, logoUrl, coverImageUrl), ownerUserId);
+        } catch (DataIntegrityViolationException exception) {
+            throw new CompanyConflictException();
+        }
     }
 
     @Transactional
@@ -77,7 +81,7 @@ public class CompanyService {
         if (expectedVersion == null || expectedVersion != existing.version()) {
             throw new CompanyConflictException();
         }
-        if (existing.status() == CompanyStatus.ACTIVE) {
+        if (existing.status() == CompanyStatus.ACTIVE || existing.status() == CompanyStatus.SUSPENDED) {
             String nextLegal = legalName == null ? null : legalName.trim();
             String nextCountry = countryCode == null ? null : countryCode.trim().toUpperCase(Locale.ROOT);
             String nextReg = (registrationNumber == null || registrationNumber.isBlank()) ? null : registrationNumber.trim();
@@ -90,7 +94,11 @@ public class CompanyService {
         }
         Company updated = existing.update(legalName, displayName, slug, description, websiteUrl,
                 countryCode, registrationNumber, sizeRange, logoUrl, coverImageUrl);
-        return companies.update(updated, expectedVersion).orElseThrow(CompanyConflictException::new);
+        try {
+            return companies.update(updated, expectedVersion).orElseThrow(CompanyConflictException::new);
+        } catch (DataIntegrityViolationException exception) {
+            throw new CompanyConflictException();
+        }
     }
 
     @Transactional

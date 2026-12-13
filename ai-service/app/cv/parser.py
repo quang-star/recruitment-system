@@ -4,11 +4,13 @@ from datetime import UTC, datetime
 from io import BytesIO
 import re
 from typing import Any
+import unicodedata
 from uuid import UUID, uuid5
 
 from pypdf import PdfReader
 
 from app.cv.ocr import OcrProcessingError, OcrUnavailableError, extract_pdf_text
+from app.cv.spelling import detect_spelling_warnings
 from app.taxonomy.normalizer import extract_known_skills, normalize_skill, taxonomy_version
 from app.extraction.evidence import attach_source_evidence, skill_locations
 from app.extraction.skill_proposals import propose_skill, skill_name_key
@@ -25,9 +27,26 @@ _TITLE_MARKERS: tuple[tuple[str, str], ...] = (
     ("full-stack", "FULLSTACK_DEVELOPER"),
     ("full stack", "FULLSTACK_DEVELOPER"),
     ("devops", "DEVOPS_ENGINEER"),
+    ("sre", "DEVOPS_ENGINEER"),
+    ("site reliability", "DEVOPS_ENGINEER"),
     ("data engineer", "DATA_ENGINEER"),
     ("data scientist", "DATA_SCIENTIST"),
     ("machine learning", "MACHINE_LEARNING_ENGINEER"),
+    ("ml engineer", "MACHINE_LEARNING_ENGINEER"),
+    ("deep learning", "AI_ENGINEER"),
+    ("ai engineer", "AI_ENGINEER"),
+    ("qa", "QA_ENGINEER"),
+    ("quality assurance", "QA_ENGINEER"),
+    ("mobile", "MOBILE_DEVELOPER"),
+    ("android", "MOBILE_DEVELOPER"),
+    ("ios", "MOBILE_DEVELOPER"),
+    ("flutter", "MOBILE_DEVELOPER"),
+    ("react native", "MOBILE_DEVELOPER"),
+    ("security", "SECURITY_ENGINEER"),
+    ("cybersecurity", "SECURITY_ENGINEER"),
+    ("pentester", "SECURITY_ENGINEER"),
+    ("pentest", "SECURITY_ENGINEER"),
+    ("bảo mật", "SECURITY_ENGINEER"),
     ("software engineer", "SOFTWARE_ENGINEER"),
     ("software developer", "SOFTWARE_DEVELOPER"),
     ("developer", "SOFTWARE_DEVELOPER"),
@@ -67,7 +86,7 @@ def parse_pdf(cv_version_id: str, source_hash: str, content: bytes, *,
               ocr_timeout_seconds: float = 60.0, ocr_extractor=extract_pdf_text,
               enricher=None) -> dict[str, object]:
     reader = PdfReader(BytesIO(content))
-    pages = [(page.extract_text() or "").strip() for page in reader.pages]
+    pages = [unicodedata.normalize("NFC", (page.extract_text() or "")).strip() for page in reader.pages]
     text = "\n".join(value for value in pages if value).strip()
     extraction_method = "EMBEDDED_TEXT" if text else "NONE"
     ocr_flag: str | None = None
@@ -76,7 +95,9 @@ def parse_pdf(cv_version_id: str, source_hash: str, content: bytes, *,
             ocr_flag = "OCR_DISABLED"
         else:
             try:
-                ocr_text = ocr_extractor(content, len(reader.pages), ocr_max_pages, ocr_timeout_seconds)
+                ocr_text = unicodedata.normalize(
+                    "NFC", ocr_extractor(content, len(reader.pages), ocr_max_pages, ocr_timeout_seconds)
+                )
                 if _text_signal(ocr_text) > _text_signal(text):
                     text = _repair_ocr_skill_spacing(ocr_text)
                     extraction_method = "OCR"
@@ -155,6 +176,9 @@ def parse_pdf(cv_version_id: str, source_hash: str, content: bytes, *,
         quality_flags.append("PARTIAL_SOURCE_EVIDENCE")
     if text and not quality_flags:
         quality_flags.append("RULE_BASED_EXTRACTION")
+    spelling_warnings = detect_spelling_warnings(
+        text, source_pages, is_ocr=(extraction_method == "OCR"),
+    )
     payload: dict[str, Any] = {
         "$schema": "https://smart-recruitment.local/contracts/schemas/parsed-cv-v2.schema.json",
         "schemaVersion": "parsed-cv/2.0",
@@ -180,6 +204,7 @@ def parse_pdf(cv_version_id: str, source_hash: str, content: bytes, *,
             ),
             "qualityFlags": quality_flags,
         },
+        "spellingWarnings": spelling_warnings,
     }
     return enricher("cv", text, payload) if enricher is not None else payload
 
@@ -213,7 +238,8 @@ def _repair_ocr_skill_spacing(text: str) -> str:
 def _language(text: str) -> str:
     # A common Latin-1 decoding artifact prefixes bullets/NBSP with U+00C2.
     # It must not be treated as Vietnamese text merely because it contains Â.
-    lowered = re.sub("\u00c2(?=[\u00a0-\u00bf])", "", text).casefold()
+    normalized = unicodedata.normalize("NFC", text)
+    lowered = re.sub("\u00c2(?=[\u00a0-\u00bf])", "", normalized).casefold()
     # Technical acronyms in a Chinese resume do not establish English support.
     # The contract has no Chinese document language; retain the review state.
     cjk_count = len(re.findall(r"[\u4e00-\u9fff]", lowered))
@@ -226,7 +252,7 @@ def _language(text: str) -> str:
         return "mixed"
     if has_vi:
         return "vi"
-    return "en" if re.search(r"[a-zA-Z]{3}", text) else "unknown"
+    return "en" if re.search(r"[a-zA-Z]{3}", normalized) else "unknown"
 
 
 def _title(text: str) -> tuple[str | None, str | None]:
@@ -328,7 +354,7 @@ def _first_date_range(text: str) -> tuple[str | None, str | None, bool]:
 
 
 def _heading_key(line: str) -> str:
-    value = line.strip(" -•\t:#|").casefold()
+    value = unicodedata.normalize("NFC", line).strip(" -•\t:#|").casefold()
     return re.sub(r"\s+", " ", value)
 
 

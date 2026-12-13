@@ -1,7 +1,7 @@
 package com.smartrecruitment.core.recruiter.infrastructure.persistence;
 
 import com.smartrecruitment.core.recruiter.application.CompanyReviewSearch;
-import com.smartrecruitment.core.recruiter.application.port.CompanyReviewRepository;
+import com.smartrecruitment.core.recruiter.application.CompanyReviewRepository;
 import com.smartrecruitment.core.recruiter.domain.Company;
 import com.smartrecruitment.core.recruiter.domain.CompanyReviewChange;
 import com.smartrecruitment.core.recruiter.domain.CompanyStatus;

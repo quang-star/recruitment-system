@@ -14,12 +14,26 @@ import com.smartrecruitment.auth.user.application.PasswordPolicyException;
 import com.smartrecruitment.auth.user.application.SessionNotFoundException;
 import com.smartrecruitment.auth.user.application.GoogleSignInException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import org.springframework.context.MessageSourceResolvable;
+import org.springframework.core.MethodParameter;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.FieldError;
+import org.springframework.validation.ObjectError;
+import org.springframework.validation.method.ParameterErrors;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -109,6 +123,79 @@ public class AuthExceptionHandler {
                         (first, ignored) -> first));
         return error(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Request contains invalid fields",
                 Map.of("fields", fields), request);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    ResponseEntity<ApiError> handleConstraintViolation(ConstraintViolationException exception,
+                                                       HttpServletRequest request) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        for (ConstraintViolation<?> violation : exception.getConstraintViolations()) {
+            String path = violation.getPropertyPath() != null ? violation.getPropertyPath().toString() : "";
+            String key = path.isBlank() ? "request" : path;
+            String message = violation.getMessage() != null ? violation.getMessage() : "Invalid value";
+            fields.putIfAbsent(key, message);
+        }
+        return error(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Request contains invalid fields",
+                Map.of("fields", Map.copyOf(fields)), request);
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    ResponseEntity<ApiError> handleMethodValidation(HandlerMethodValidationException exception,
+                                                    HttpServletRequest request) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        for (ParameterValidationResult result : exception.getParameterValidationResults()) {
+            if (result instanceof ParameterErrors parameterErrors) {
+                for (FieldError fieldError : parameterErrors.getFieldErrors()) {
+                    fields.putIfAbsent(fieldError.getField(), resolveMessage(fieldError));
+                }
+                for (ObjectError objectError : parameterErrors.getGlobalErrors()) {
+                    fields.putIfAbsent(resolveParameterName(result), resolveMessage(objectError));
+                }
+                continue;
+            }
+            String paramName = resolveParameterName(result);
+            for (MessageSourceResolvable resolvable : result.getResolvableErrors()) {
+                String key = resolvable instanceof FieldError fieldError ? fieldError.getField() : paramName;
+                fields.putIfAbsent(key, resolveMessage(resolvable));
+            }
+        }
+        return error(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Request contains invalid fields",
+                Map.of("fields", Map.copyOf(fields)), request);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ResponseEntity<ApiError> handleDataIntegrity(DataIntegrityViolationException exception,
+                                                 HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, "CONFLICT", "Request conflicts with existing account data",
+                Map.of(), request);
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    ResponseEntity<ApiError> handleIllegalArgument(IllegalArgumentException exception, HttpServletRequest request) {
+        return error(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", exception.getMessage(), Map.of(), request);
+    }
+
+    @ExceptionHandler({
+            HttpMessageNotReadableException.class,
+            MethodArgumentTypeMismatchException.class,
+            MissingServletRequestParameterException.class
+    })
+    ResponseEntity<ApiError> handleMalformedRequest(Exception exception, HttpServletRequest request) {
+        return error(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "Request could not be parsed", Map.of(), request);
+    }
+
+    private static String resolveParameterName(ParameterValidationResult result) {
+        MethodParameter parameter = result.getMethodParameter();
+        String name = parameter != null ? parameter.getParameterName() : null;
+        if (name == null || name.isBlank()) {
+            name = parameter != null ? "arg" + parameter.getParameterIndex() : "request";
+        }
+        return name;
+    }
+
+    private static String resolveMessage(MessageSourceResolvable resolvable) {
+        String message = resolvable.getDefaultMessage();
+        return (message == null || message.isBlank()) ? "Invalid value" : message;
     }
 
     private ResponseEntity<ApiError> error(HttpStatus status, String code, String message,

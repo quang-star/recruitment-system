@@ -1,5 +1,6 @@
 from app.shared.api_ids import BusinessId
 from datetime import UTC, datetime
+from functools import lru_cache
 import json
 from pathlib import Path
 from typing import Any
@@ -113,6 +114,7 @@ class ParsedJdResponse(BaseModel):
 def get_parsed_jd(job_version_id: BusinessId,
                   principal: AuthenticatedPrincipal = Depends(verify_jd_recruit_access),
                   session: Session = Depends(get_session)) -> ParsedJdResponse:
+    require_live_jd(session, job_version_id)
     revision = ParsedJdRevisionRepository(session).find_by_version(job_version_id)
     if revision is None:
         raise ApiContractError(404, "PARSED_JD_NOT_FOUND", "Parsed JD was not found")
@@ -120,7 +122,7 @@ def get_parsed_jd(job_version_id: BusinessId,
 
 
 @router.patch("/{job_version_id}", response_model=ParsedJdResponse)
-async def update_parsed_jd(
+def update_parsed_jd(
     job_version_id: BusinessId,
     request_body: UpdateParsedJdRequest,
     request: Request,
@@ -164,7 +166,7 @@ async def update_parsed_jd(
 
 
 @router.post("/{job_version_id}/confirm", response_model=ParsedJdResponse)
-async def confirm_parsed_jd(
+def confirm_parsed_jd(
     job_version_id: BusinessId,
     request_body: ConfirmParsedJdRequest,
     request: Request,
@@ -198,6 +200,26 @@ async def confirm_parsed_jd(
     enqueue(session, settings.kafka_job_confirmed_topic, str(revision.job_id), event)
     session.commit()
     return ParsedJdResponse.from_revision(revision)
+
+
+@lru_cache(maxsize=1)
+def _jd_schema_validator() -> Draft202012Validator:
+    schema_path = Path(__file__).resolve().parents[3] / "contracts" / "schemas" / "parsed-jd-v2.schema.json"
+    if not schema_path.exists():
+        schema_path = Path("/app/contracts/schemas/parsed-jd-v2.schema.json")
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    return Draft202012Validator(schema, format_checker=FormatChecker())
+
+
+def _safe_confidence(value: Any) -> float:
+    if value is None:
+        return 0.0
+    if isinstance(value, bool):
+        raise ApiContractError(422, "PARSED_JD_SCHEMA_INVALID", "confidence must be a number")
+    try:
+        return float(value)
+    except (TypeError, ValueError) as exc:
+        raise ApiContractError(422, "PARSED_JD_SCHEMA_INVALID", "confidence must be a number") from exc
 
 
 def _validate_user_payload(job_version_id: BusinessId, source_hash: str,
@@ -251,10 +273,10 @@ def _validate_user_payload(job_version_id: BusinessId, source_hash: str,
             prior = prior_skills.get(_skill_key(skill))
             skill["evidenceIds"] = list(prior.get("evidenceIds", [])) if prior else []
             if normalized:
-                skill["confidence"] = max(float(skill.get("confidence", 0)), 0.95)
+                skill["confidence"] = max(_safe_confidence(skill.get("confidence", 0)), 0.95)
     title = payload.get("title")
     if isinstance(title, dict):
-        title["confidence"] = max(float(title.get("confidence", 0)), 0.95)
+        title["confidence"] = max(_safe_confidence(title.get("confidence", 0)), 0.95)
         prior_title = (prior_payload or {}).get("title", {})
         title["evidenceIds"] = (
             list(prior_title.get("evidenceIds", []))
@@ -265,16 +287,17 @@ def _validate_user_payload(job_version_id: BusinessId, source_hash: str,
         for item in (prior_payload or {}).get("responsibilities", [])
         if isinstance(item, dict)
     }
-    for responsibility in payload.get("responsibilities", []):
+    responsibilities = payload.get("responsibilities")
+    if "responsibilities" not in payload:
+        responsibilities = []
+    elif not isinstance(responsibilities, list):
+        raise ApiContractError(422, "PARSED_JD_SCHEMA_INVALID", "payload.responsibilities must be an array")
+    for responsibility in responsibilities:
         if isinstance(responsibility, dict):
             responsibility["confirmedByRecruiter"] = True
             prior = prior_responsibilities.get(str(responsibility.get("raw", "")))
             responsibility["evidenceIds"] = list(prior.get("evidenceIds", [])) if prior else []
-    schema_path = Path(__file__).resolve().parents[3] / "contracts" / "schemas" / "parsed-jd-v2.schema.json"
-    if not schema_path.exists():
-        schema_path = Path("/app/contracts/schemas/parsed-jd-v2.schema.json")
-    schema = json.loads(schema_path.read_text(encoding="utf-8"))
-    errors = sorted(Draft202012Validator(schema, format_checker=FormatChecker()).iter_errors(payload),
+    errors = sorted(_jd_schema_validator().iter_errors(payload),
                     key=lambda error: list(error.absolute_path))
     if errors:
         location = ".".join(str(part) for part in errors[0].absolute_path) or "payload"

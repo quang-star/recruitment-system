@@ -204,3 +204,14 @@ def test_matching_completed_v2_supports_legacy_and_v7_penalty_confidence_fields(
     for bad in ({"confidence": 1.2}, {"confidence": -0.1}, {"penalty": -1}, {"penaltyVersion": ""}):
         with pytest.raises(ValidationError):
             schema.validate({**legacy, **bad})
+
+
+def test_application_submitted_v2_accepts_optional_matching_domain() -> None:
+    identifier = "123456789012345678"
+    schema = event_validator("application-submitted-v2.schema.json")
+    base = {"applicationId": identifier, "cvVersionId": identifier, "jobVersionId": identifier}
+    schema.validate(base)
+    schema.validate({**base, "matchingDomain": "IT"})
+    schema.validate({**base, "matchingDomain": "OUTSIDE_IT"})
+    with pytest.raises(ValidationError):
+        schema.validate({**base, "matchingDomain": "OTHER"})

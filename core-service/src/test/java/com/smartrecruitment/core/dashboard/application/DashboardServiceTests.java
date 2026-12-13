@@ -1,10 +1,10 @@
 package com.smartrecruitment.core.dashboard.application;
 
-import com.smartrecruitment.core.dashboard.application.port.DashboardRepository;
-import com.smartrecruitment.core.dashboard.application.port.DashboardRepository.PendingJobInfo;
+import com.smartrecruitment.core.dashboard.application.DashboardRepository.PendingJobInfo;
 import com.smartrecruitment.core.recruiter.application.CompanyNotFoundException;
-import com.smartrecruitment.core.recruiter.application.port.CompanyRepository;
+import com.smartrecruitment.core.recruiter.application.CompanyRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.util.List;
 import java.util.Map;
@@ -105,5 +105,31 @@ class DashboardServiceTests {
 
         assertThatThrownBy(() -> service.get(userId, List.of("RECRUITER"), companyId))
                 .isInstanceOf(CompanyNotFoundException.class);
+    }
+
+    @Test
+    void dualRoleUserGetsCandidateMetricsWithoutCompanyIdAndRecruiterMetricsWithCompanyId() {
+        Long userId = com.smartrecruitment.core.support.TestIds.next();
+        Long companyId = com.smartrecruitment.core.support.TestIds.next();
+
+        when(dashboard.candidateMetrics(userId)).thenReturn(Map.of("cvs", 2L, "applications", 4L));
+        when(companies.isActiveMember(companyId, userId)).thenReturn(true);
+        when(dashboard.recruiterMetrics(userId, companyId, null)).thenReturn(Map.of("jobs", 3L));
+
+        var candidateResult = service.get(userId, List.of("CANDIDATE", "RECRUITER"), null);
+        assertThat(candidateResult.audience()).isEqualTo("CANDIDATE");
+        assertThat(candidateResult.metrics().get("cvs")).isEqualTo(2L);
+
+        var recruiterResult = service.get(userId, List.of("CANDIDATE", "RECRUITER"), companyId);
+        assertThat(recruiterResult.audience()).isEqualTo("RECRUITER");
+        assertThat(recruiterResult.metrics().get("jobs")).isEqualTo(3L);
+    }
+
+    @Test
+    void adminOnlyCannotLoadCandidateOrRecruiterDashboard() {
+        Long userId = com.smartrecruitment.core.support.TestIds.next();
+
+        assertThatThrownBy(() -> service.get(userId, List.of("SYSTEM_ADMIN"), null))
+                .isInstanceOf(AccessDeniedException.class);
     }
 }

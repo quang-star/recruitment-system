@@ -36,10 +36,10 @@ describe("MatchBreakdown", () => {
       }
     }} />);
 
-    expect(screen.getByRole("img", { name: "Mức độ phù hợp: 4/5 sao · Phù hợp cao" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Mức độ phù hợp: 3/5 sao · Phù hợp trung bình" })).toBeInTheDocument();
+    expect(screen.getByText("Chưa đủ căn cứ xếp hạng bằng sao")).toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(screen.queryByText("62.5/100")).not.toBeInTheDocument();
-    expect(screen.getByText("Chưa đủ căn cứ chấm điểm · Cần xem thủ công")).toBeInTheDocument();
+    expect(screen.getAllByText("Chưa đủ căn cứ chấm điểm · Cần xem thủ công").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("Kỹ năng bắt buộc")).not.toBeNull();
     expect(screen.getByText(/Chưa tìm thấy trong CV:\s+Kafka/)).not.toBeNull();
     expect(screen.getByText(/tham chiếu CV 0, JD 1/)).not.toBeNull();
@@ -103,6 +103,31 @@ describe("MatchBreakdown", () => {
     expect(screen.getByText(/Giảm trừ thiếu tiêu chí trọng yếu \(penalty-v1\): −7\.5/)).toBeInTheDocument();
     expect(screen.getByText("1 đáp ứng")).toBeInTheDocument();
     expect(screen.getByText(/Chức danh nhóm BACKEND · cấp SENIOR/)).toBeInTheDocument();
-    expect(screen.getByText(/LEXICAL_NGRAM_SIMILARITY_ONLY/)).toBeInTheDocument();
+    expect(screen.getByText(/Chỉ so sánh mức độ trùng khớp từ khóa mô tả công việc/)).toBeInTheDocument();
+  });
+
+  it("renders related skill source note and Vietnamese quality flag descriptions", () => {
+    render(<MatchBreakdown match={{
+      status: "COMPLETED",
+      finalScore: 60,
+      algorithmVersion: "baseline-v7",
+      taxonomyVersion: "1.0.0",
+      qualityFlags: ["RELATED_SKILL_INFERRED"],
+      explanation: {
+        components: [],
+        claims: [
+          {
+            type: "UNCERTAIN",
+            component: "REQUIRED_SKILLS",
+            subject: "REQUIRED_SKILL",
+            label: "Java",
+            limitationCode: "RELATED_SKILL_MATCH",
+            relatedSkills: ["Spring Boot"]
+          }
+        ]
+      }
+    }} />);
+    expect(screen.getByText(/ghi nhận bán phần từ: Spring Boot/)).toBeInTheDocument();
+    expect(screen.getByText(/Có kỹ năng được ghi nhận bán phần qua công nghệ liên quan/)).toBeInTheDocument();
   });
 });

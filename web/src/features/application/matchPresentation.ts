@@ -16,7 +16,7 @@ export function matchRating(application: MatchPresentation) {
   const { match } = application;
   if (application.cvAccessGranted === false || application.matchingSupported === false ||
     application.matchState === "loading" || application.matchState === "error" ||
-    !match || match.status === "INSUFFICIENT_DATA" ||
+    !match || match.status === "INSUFFICIENT_DATA" || match.status === "DEGRADED" ||
     !Number.isFinite(match.finalScore) || match.finalScore < 0 || match.finalScore > 100) return null;
   const stars = Math.min(5, Math.floor(match.finalScore / 20) + 1);
   return { stars, label: ratingLabels[stars - 1] };
@@ -33,6 +33,7 @@ export function matchSummary(application: MatchPresentation) {
   if (application.matchState === "error") return "Không tải được kết quả đối chiếu";
   const rating = matchRating(application);
   if (rating) return `${rating.stars}/5 sao · ${rating.label}`;
+  if (application.match?.status === "DEGRADED") return "Chưa đủ căn cứ chấm điểm · Cần xem thủ công";
   if (application.match) return "Chưa đủ dữ liệu";
   return "Đang chờ đối chiếu";
 }

@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { ApiClientError, apiRequest } from "../../shared/api/client";
 import { AuthSession } from "../../shared/auth/session";
+import { ConfirmDialog } from "../../shared/components/ConfirmDialog";
 import { Badge, Button, Card, ErrorBanner } from "../../shared/ui";
 
 export type CompanyMember = {
@@ -46,6 +47,8 @@ export function CompanyAccessPanel({ session, companyId, members, canManage, onM
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pendingLeftMember, setPendingLeftMember] = useState<CompanyMember | null>(null);
+  const [pendingRevokeInvitation, setPendingRevokeInvitation] = useState<CompanyInvitation | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -147,7 +150,11 @@ export function CompanyAccessPanel({ session, companyId, members, canManage, onM
             <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3" key={member.memberId}>
               <div>
                 <p className="text-sm font-semibold text-ink-900 m-0">
-                  {member.userId === session.userId ? "Bạn" : `${member.userId.slice(0, 8)}…`}
+                  {member.userId === session.userId
+                    ? "Bạn"
+                    : member.userId.length <= 8
+                      ? `#${member.userId}`
+                      : `${member.userId.slice(0, 8)}…`}
                 </p>
                 <p className="text-xs text-ink-500 m-0 mt-0.5">
                   Tham gia {new Date(member.joinedAt).toLocaleDateString("vi-VN")} · v{member.version}
@@ -176,7 +183,14 @@ export function CompanyAccessPanel({ session, companyId, members, canManage, onM
                       className={fieldClass}
                       value={member.status}
                       disabled={busyId === member.memberId}
-                      onChange={(event) => void updateMember(member, member.role, event.target.value as CompanyMember["status"])}
+                      onChange={(event) => {
+                        const nextStatus = event.target.value as CompanyMember["status"];
+                        if (nextStatus === "LEFT") {
+                          setPendingLeftMember(member);
+                        } else {
+                          void updateMember(member, member.role, nextStatus);
+                        }
+                      }}
                     >
                       <option value="ACTIVE">ACTIVE</option>
                       <option value="SUSPENDED">SUSPENDED</option>
@@ -258,7 +272,7 @@ export function CompanyAccessPanel({ session, companyId, members, canManage, onM
                           variant="danger"
                           size="sm"
                           disabled={busyId === invitation.invitationId}
-                          onClick={() => void revoke(invitation)}
+                          onClick={() => setPendingRevokeInvitation(invitation)}
                         >
                           Thu hồi
                         </Button>
@@ -274,6 +288,48 @@ export function CompanyAccessPanel({ session, companyId, members, canManage, onM
 
       {message && <ErrorBanner tone="success" message={message} />}
       {error && <ErrorBanner tone="error" message={error} />}
+
+      <ConfirmDialog
+        open={Boolean(pendingLeftMember)}
+        title="Xác nhận rời đội ngũ"
+        description={
+          pendingLeftMember
+            ? `Bạn chắc chắn muốn chuyển thành viên #${pendingLeftMember.userId} sang trạng thái LEFT? Thao tác này thu hồi quyền truy cập công ty và không thể hoàn tác.`
+            : ""
+        }
+        confirmLabel="Xác nhận rời đội ngũ"
+        busy={Boolean(pendingLeftMember && busyId === pendingLeftMember.memberId)}
+        onCancel={() => {
+          if (!busyId) setPendingLeftMember(null);
+        }}
+        onConfirm={() => {
+          if (!pendingLeftMember) return;
+          const target = pendingLeftMember;
+          setPendingLeftMember(null);
+          void updateMember(target, target.role, "LEFT");
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingRevokeInvitation)}
+        title="Thu hồi lời mời"
+        description={
+          pendingRevokeInvitation
+            ? `Thu hồi lời mời đã gửi tới ${pendingRevokeInvitation.email}? Liên kết mời trước đó sẽ không còn hiệu lực.`
+            : ""
+        }
+        confirmLabel="Xác nhận thu hồi"
+        busy={Boolean(pendingRevokeInvitation && busyId === pendingRevokeInvitation.invitationId)}
+        onCancel={() => {
+          if (!busyId) setPendingRevokeInvitation(null);
+        }}
+        onConfirm={() => {
+          if (!pendingRevokeInvitation) return;
+          const target = pendingRevokeInvitation;
+          setPendingRevokeInvitation(null);
+          void revoke(target);
+        }}
+      />
     </Card>
   );
 }

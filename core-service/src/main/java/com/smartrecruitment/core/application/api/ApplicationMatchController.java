@@ -1,5 +1,6 @@
 package com.smartrecruitment.core.application.api;
 
+import com.smartrecruitment.core.application.application.ApplicationNotFoundException;
 import com.smartrecruitment.core.application.infrastructure.persistence.JooqApplicationMatchingProjectionRepository;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -25,7 +26,7 @@ public class ApplicationMatchController {
     @GetMapping("/api/v2/applications/{applicationId}/match")
     public MatchResponse get(@AuthenticationPrincipal Jwt jwt, @PathVariable Long applicationId) {
         var projection = projections.findForViewer(applicationId, com.smartrecruitment.core.shared.api.SubjectId.parse(jwt.getSubject()))
-                .orElseThrow(() -> new IllegalArgumentException("Matching result was not found"));
+                .orElseThrow(ApplicationNotFoundException::new);
         return new MatchResponse(projection.applicationId(), projection.cvVersionId(), projection.jobVersionId(),
                 projection.matchingResultId(), projection.status(), projection.finalScore(),
                 readJson(projection.qualityFlagsJson()), readJson(projection.explanationJson()),

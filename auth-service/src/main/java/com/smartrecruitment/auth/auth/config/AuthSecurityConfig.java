@@ -4,8 +4,8 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.proc.SecurityContext;
 import com.smartrecruitment.auth.user.application.AuthTokenProperties;
-import com.smartrecruitment.auth.user.application.port.AccessTokenIssuer;
-import com.smartrecruitment.auth.user.application.port.SessionRepository;
+import com.smartrecruitment.auth.user.application.AccessTokenIssuer;
+import com.smartrecruitment.auth.user.application.SessionRepository;
 import com.smartrecruitment.auth.user.domain.AuthUser;
 import com.smartrecruitment.auth.shared.api.SubjectId;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -71,7 +71,8 @@ public class AuthSecurityConfig {
     private JwtDecoder createJwtDecoder(RSAKey signingKey, AuthTokenProperties properties,
                                       SessionRepository sessions, Clock clock) throws Exception {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey(signingKey.toRSAPublicKey()).build();
-        OAuth2TokenValidator<Jwt> audienceValidator = jwt -> jwt.getAudience().contains(properties.jwt().audience())
+        OAuth2TokenValidator<Jwt> audienceValidator = jwt -> jwt.getAudience() != null
+                && jwt.getAudience().contains(properties.jwt().audience())
                 ? OAuth2TokenValidatorResult.success()
                 : OAuth2TokenValidatorResult.failure(
                         new OAuth2Error("invalid_token", "JWT audience is not accepted", null));
@@ -156,6 +157,7 @@ public class AuthSecurityConfig {
                                 "/api/v2/auth/reset-password",
                                 "/api/v2/auth/login",
                                 "/api/v2/auth/google/login",
+                                "/api/v2/auth/google/desktop/exchange",
                                 "/api/v2/auth/google/challenge",
                                 "/api/v2/auth/refresh",
                                 "/api/v2/auth/logout").permitAll()

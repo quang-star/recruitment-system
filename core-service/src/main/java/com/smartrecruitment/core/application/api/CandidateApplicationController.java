@@ -1,8 +1,8 @@
 package com.smartrecruitment.core.application.api;
 
-import com.smartrecruitment.core.application.api.dto.ApplicationResponse;
-import com.smartrecruitment.core.application.api.dto.ApplyRequest;
-import com.smartrecruitment.core.application.api.dto.WithdrawApplicationRequest;
+import com.smartrecruitment.core.application.api.ApplicationApiModels.ApplicationResponse;
+import com.smartrecruitment.core.application.api.ApplicationApiModels.ApplyRequest;
+import com.smartrecruitment.core.application.api.ApplicationApiModels.WithdrawApplicationRequest;
 import com.smartrecruitment.core.application.application.ApplicationSearch;
 import com.smartrecruitment.core.application.application.ApplicationService;
 import com.smartrecruitment.core.application.domain.ApplicationStatus;

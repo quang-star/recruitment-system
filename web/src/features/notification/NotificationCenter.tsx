@@ -1,4 +1,5 @@
 import { KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 
 import { ApiClientError, apiRequest } from "../../shared/api/client";
 import { AuthSession } from "../../shared/auth/session";
@@ -10,8 +11,10 @@ import {
   Notification,
   getNotificationTypeInfo,
   isApplicationNotificationType,
+  isRecruiterNotificationContext,
   resolveNotificationActionTarget
 } from "./notificationPresentation";
+import { dispatchUnreadNotificationCount } from "./useUnreadNotificationCount";
 
 export type { Notification } from "./notificationPresentation";
 
@@ -61,8 +64,9 @@ function applyReadUpdate(items: Notification[], notificationId: string, readAt: 
 }
 
 function NotificationCenterInner({ session, onLogout }: Props) {
+  const location = useLocation();
   const navigate = useSafeNavigate();
-  const isRecruiter = session.roles.includes("RECRUITER");
+  const isRecruiter = isRecruiterNotificationContext(location.pathname, session.roles);
   const [feed, setFeed] = useState<Feed>({ items: [], unreadCount: 0 });
   const [unreadSlice, setUnreadSlice] = useState<TabSlice | null>(null);
   const [applicationSlice, setApplicationSlice] = useState<TabSlice | null>(null);
@@ -74,6 +78,19 @@ function NotificationCenterInner({ session, onLogout }: Props) {
   const [activeTab, setActiveTab] = useState<TabType>("ALL");
   const [selectedNotification, setSelectedNotification] = useState<Notification | null>(null);
   const allStaleRef = useRef(false);
+  const loadedOnceRef = useRef(false);
+  const accessTokenRef = useRef(session.accessToken);
+  accessTokenRef.current = session.accessToken;
+  const onLogoutRef = useRef(onLogout);
+  onLogoutRef.current = onLogout;
+  const loadRequestSeqRef = useRef(0);
+  const loadAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (loadedOnceRef.current) {
+      dispatchUnreadNotificationCount(feed.unreadCount);
+    }
+  }, [feed.unreadCount]);
 
   const currentOffsetForTab = useCallback(
     (tab: TabType): number => {
@@ -86,15 +103,23 @@ function NotificationCenterInner({ session, onLogout }: Props) {
 
   const loadTab = useCallback(
     async (tab: TabType, append = false) => {
+      loadAbortRef.current?.abort();
+      const controller = new AbortController();
+      loadAbortRef.current = controller;
+      const requestSeq = ++loadRequestSeqRef.current;
+
       const offset = append ? currentOffsetForTab(tab) : 0;
       if (append) setLoadingMore(true);
       else setLoading(true);
       setError(null);
       try {
         const result = await apiRequest<Feed>(buildFeedPath(tab, offset), {
-          accessToken: session.accessToken
+          accessToken: accessTokenRef.current,
+          signal: controller.signal
         });
+        if (controller.signal.aborted || requestSeq !== loadRequestSeqRef.current) return;
         const nextHasMore = Boolean(result.hasMore);
+        loadedOnceRef.current = true;
 
         setFeed((current) => ({
           ...current,
@@ -135,21 +160,27 @@ function NotificationCenterInner({ session, onLogout }: Props) {
           }
         }
       } catch (requestError) {
-        if (requestError instanceof ApiClientError && requestError.status === 401) onLogout();
+        if (controller.signal.aborted || requestSeq !== loadRequestSeqRef.current) return;
+        if (requestError instanceof ApiClientError && requestError.status === 401) onLogoutRef.current();
         else setError(errorMessage(requestError));
       } finally {
-        if (append) setLoadingMore(false);
-        else setLoading(false);
+        if (requestSeq === loadRequestSeqRef.current) {
+          if (append) setLoadingMore(false);
+          else setLoading(false);
+        }
       }
     },
-    [currentOffsetForTab, onLogout, session.accessToken]
+    [currentOffsetForTab]
   );
 
   useEffect(() => {
     void loadTab("ALL");
-    // Initial load runs once per session token / logout handler.
+    return () => {
+      loadAbortRef.current?.abort();
+    };
+    // Initial load runs once per signed-in account.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session.accessToken, onLogout]);
+  }, [session.userId]);
 
   function selectTab(nextTab: TabType) {
     setActiveTab(nextTab);
@@ -211,10 +242,21 @@ function NotificationCenterInner({ session, onLogout }: Props) {
         onLogout();
         return "unauthorized";
       }
-      if (
-        requestError instanceof ApiClientError &&
-        (requestError.status === 404 || requestError.status === 409)
-      ) {
+      if (requestError instanceof ApiClientError && requestError.status === 409) {
+        const readAt = new Date().toISOString();
+        setFeed((current) => ({
+          ...current,
+          unreadCount: Math.max(0, current.unreadCount - 1),
+          items: applyReadUpdate(current.items, notification.notificationId, readAt)
+        }));
+        setUnreadSlice((current) =>
+          current
+            ? { ...current, items: current.items.filter((value) => value.notificationId !== notification.notificationId) }
+            : null
+        );
+        return "already_handled";
+      }
+      if (requestError instanceof ApiClientError && requestError.status === 404) {
         return "already_handled";
       }
       setError(errorMessage(requestError));

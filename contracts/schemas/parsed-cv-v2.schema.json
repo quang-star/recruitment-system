@@ -98,6 +98,63 @@
     },
     "summary": {
       "$ref": "#/$defs/summary"
+    },
+    "spellingWarnings": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "section",
+          "token"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "SKILL_TYPO",
+              "COMMON_TYPO",
+              "REPEATED_WORD"
+            ]
+          },
+          "section": {
+            "enum": [
+              "SUMMARY",
+              "SKILLS",
+              "EXPERIENCE",
+              "PROJECTS",
+              "EDUCATION",
+              "LANGUAGES",
+              "CERTIFICATES",
+              "ACTIVITIES",
+              "GENERAL"
+            ]
+          },
+          "page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "suggestion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "fromOcr": {
+            "type": "boolean"
+          }
+        }
+      }
     }
   },
   "$defs": {

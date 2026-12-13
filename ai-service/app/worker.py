@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 from minio import Minio
 from sqlalchemy import create_engine
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
 from app.cv.parser import parse_pdf
@@ -22,16 +23,17 @@ from app.matching.algorithm import ALGORITHM_VERSION, compute_match
 from app.matching.repository import MatchingResultRepository, _input_unavailable
 from app.matching.semantic import compare_hybrid
 from app.matching.shadow import register_job_domain, supported_job, save_comparison, MatchingShadowResult
-from app.taxonomy.normalizer import use_taxonomy
-from app.taxonomy.catalog import snapshot as taxonomy_snapshot
-from app.taxonomy.occurrences import record_cv_revision, record_jd_revision, require_live_jd
+from app.taxonomy.normalizer import taxonomy_version, use_taxonomy
+from app.taxonomy.catalog import SkillCatalogRecord, snapshot as taxonomy_snapshot
+from app.taxonomy.occurrences import record_cv_revision, record_jd_revision
+from app.shared.api import ApiContractError
 from app.shared.config import get_settings
 from app.extraction.policy import get_extractor
 from app.extraction.contracts import ExtractionContext
 from app.shared.processing_errors import ProcessingFailure, storage_failure
 from app.shared.privacy import lock_resource, erased, process_privacy_event
 from app.task.domain import TaskState, TaskType
-from app.task.persistence import SqlAlchemyProcessingTaskRepository
+from app.task.persistence import SqlAlchemyProcessingTaskRepository, StaleProcessingGenerationError
 
 
 LOGGER = logging.getLogger(__name__)
@@ -46,6 +48,13 @@ async def _catalog_parse(factory, parser, *args, **kwargs):
 
 def _input_taxonomy(cv: dict, jd: dict) -> str:
     return jd.get("document", {}).get("taxonomyVersion", "1.0.0")
+
+
+def _compute_match_with_catalog(session, cv_payload: dict, jd_payload: dict, as_of_month: str):
+    if session.get(SkillCatalogRecord, 1) is not None:
+        with use_taxonomy(taxonomy_snapshot(session)):
+            return compute_match(cv_payload, jd_payload, as_of_month=as_of_month), taxonomy_version()
+    return compute_match(cv_payload, jd_payload, as_of_month=as_of_month), _input_taxonomy(cv_payload, jd_payload)
 
 
 async def _save_shadow(session, result, settings):
@@ -132,6 +141,9 @@ def _object_parts(object_ref: str) -> tuple[str, str]:
     return bucket, key
 
 
+_MAX_SOURCE_BYTES = 10 * 1024 * 1024
+
+
 def _read_object(storage: Minio, object_ref: str) -> bytes:
     try:
         bucket, key = _object_parts(object_ref)
@@ -140,12 +152,17 @@ def _read_object(storage: Minio, object_ref: str) -> bytes:
     try:
         response = storage.get_object(bucket, key)
         try:
-            return response.read()
+            data = response.read(_MAX_SOURCE_BYTES + 1)
+            if isinstance(data, (bytes, bytearray)) and len(data) > _MAX_SOURCE_BYTES:
+                raise ProcessingFailure("SOURCE_OBJECT_TOO_LARGE")
+            return data
         finally:
             try:
                 response.close()
             finally:
                 response.release_conn()
+    except ProcessingFailure:
+        raise
     except Exception as exc:
         raise storage_failure(exc) from exc
 
@@ -230,10 +247,24 @@ async def _handle_message(message, consumer, factory, storage, producer, setting
         )
         return
     if envelope.get("eventType") in ("cv.deleted.v2", "application.cv-access.revoked.v2"):
-        # Privacy commands must survive transient DB errors; do not acknowledge or discard them to DLQ.
+        # Privacy commands must survive transient DB errors; malformed payloads go to DLQ
+        # instead of wedging the Kafka partition indefinitely.
         while True:
             try:
                 await asyncio.to_thread(process_privacy_event, envelope, factory)
+            except (KeyError, ValueError, TypeError, ApiContractError) as exc:
+                LOGGER.error("Invalid privacy event moved to DLQ error_type=%s", type(exc).__name__)
+                dead_letter = _dead_letter_event(envelope, message, exc, 1)
+                await producer.send_and_wait(
+                    settings.kafka_dead_letter_topic,
+                    key=str(envelope.get("eventId", "unknown")).encode("utf-8"),
+                    value=dead_letter,
+                )
+                await consumer.commit()
+                return
+            except (SQLAlchemyError, OSError, TimeoutError) as exc:
+                LOGGER.error("Privacy event retry error_type=%s", type(exc).__name__)
+                await asyncio.sleep(min(30, settings.kafka_retry_backoff_seconds))
             except Exception as exc:
                 LOGGER.error("Privacy event retry error_type=%s", type(exc).__name__)
                 await asyncio.sleep(min(30, settings.kafka_retry_backoff_seconds))
@@ -317,7 +348,7 @@ async def _process_one(envelope: dict, factory, storage: Minio,
             session.commit()
             stage = "storage"
             try:
-                raw_document = _read_object(storage, object_ref)
+                raw_document = await asyncio.to_thread(_read_object, storage, object_ref)
                 if hashlib.sha256(raw_document).hexdigest() != source_hash:
                     raise ProcessingFailure("CV_SOURCE_HASH_MISMATCH")
                 stage = "parser"
@@ -336,13 +367,19 @@ async def _process_one(envelope: dict, factory, storage: Minio,
                 lock_resource(session, "CV", cv_version_id)
                 if erased(session, "CV", cv_version_id):
                     return
+                latest_task = tasks.find_by_resource_id(cv_version_id)
+                if latest_task and latest_task.processing_generation > generation:
+                    return
                 LOGGER.error("CV processing failed stage=%s error_type=%s", stage, type(exc).__name__)
-                if isinstance(exc, ProcessingFailure) and exc.retryable and not final_attempt:
-                    tasks.retry(task.id)
-                    session.commit()
-                    raise
-                failure_code = exc.code if isinstance(exc, ProcessingFailure) else "CV_PDF_PARSE_FAILED"
-                task = tasks.fail(task.id, failure_code)
+                try:
+                    if isinstance(exc, ProcessingFailure) and exc.retryable and not final_attempt:
+                        tasks.retry(task.id, expected_generation=generation)
+                        session.commit()
+                        raise
+                    failure_code = exc.code if isinstance(exc, ProcessingFailure) else "CV_PDF_PARSE_FAILED"
+                    task = tasks.fail(task.id, failure_code, expected_generation=generation)
+                except StaleProcessingGenerationError:
+                    return
                 status = "FAILED"
                 if isinstance(exc, ProcessingFailure) and exc.retryable:
                     retry_failure = exc
@@ -350,9 +387,15 @@ async def _process_one(envelope: dict, factory, storage: Minio,
                 lock_resource(session, "CV", cv_version_id)
                 if erased(session, "CV", cv_version_id):
                     return
+                latest_task = tasks.find_by_resource_id(cv_version_id)
+                if latest_task and latest_task.processing_generation > generation:
+                    return
                 # Persistence errors must roll back and reach Kafka retries; they
                 # are not evidence that the uploaded PDF is invalid.
-                task = tasks.complete(task.id, parsed)
+                try:
+                    task = tasks.complete(task.id, parsed, expected_generation=generation)
+                except StaleProcessingGenerationError:
+                    return
                 revision = revisions.create(cv_version_id, owner_user_id, source_hash, parsed)
                 record_cv_revision(session, revision, correlation_id=UUID(envelope["correlationId"]))
                 status, failure_code = "PARSED", None
@@ -391,13 +434,17 @@ async def _process_job(envelope: dict, factory, storage: Minio,
     source_hash = payload["sourceHash"]
 
     with factory() as session:
-        require_live_jd(session, job_version_id)
+        lock_resource(session, "JD", job_version_id)
+        if erased(session, "JD", job_version_id):
+            return
         register_job_domain(session, job_version_id, payload.get("matchingDomain", "IT"))
         session.commit()
         if not supported_job(session, job_version_id):
             return
     with factory() as session:
-        require_live_jd(session, job_version_id)
+        lock_resource(session, "JD", job_version_id)
+        if erased(session, "JD", job_version_id):
+            return
         tasks = SqlAlchemyProcessingTaskRepository(session)
         revisions = ParsedJdRevisionRepository(session)
         retry_failure = None
@@ -412,7 +459,8 @@ async def _process_job(envelope: dict, factory, storage: Minio,
             task = tasks.start_jd(job_version_id, owner_user_id, object_ref, source_hash)
             session.commit()
             try:
-                snapshot = json.loads(_read_object(storage, object_ref))
+                raw_snapshot = await asyncio.to_thread(_read_object, storage, object_ref)
+                snapshot = json.loads(raw_snapshot)
                 if not isinstance(snapshot, dict) or any(
                     not isinstance(snapshot.get(field), str)
                     for field in ("title", "description", "requirementsText", "sourceHash")
@@ -441,7 +489,9 @@ async def _process_job(envelope: dict, factory, storage: Minio,
                 if isinstance(exc, ProcessingFailure) and exc.retryable:
                     retry_failure = exc
             else:
-                require_live_jd(session, job_version_id)
+                lock_resource(session, "JD", job_version_id)
+                if erased(session, "JD", job_version_id):
+                    return
                 task = tasks.complete(task.id, parsed)
                 revision = revisions.upsert(job_id, job_version_id, owner_user_id, source_hash, parsed)
                 record_jd_revision(session, revision, correlation_id=UUID(envelope["correlationId"]))
@@ -531,7 +581,9 @@ async def _process_application(envelope: dict, factory,
                 )
             else:
                 as_of_month = datetime.now(UTC).strftime("%Y-%m")
-                computed = compute_match(cv_revision.payload, jd_revision.payload, as_of_month=as_of_month)
+                computed, _resolved_taxonomy = _compute_match_with_catalog(
+                    session, cv_revision.payload, jd_revision.payload, as_of_month
+                )
                 result = results.save(
                     application_id, cv_version_id, job_version_id,
                     computed.status, computed.final_score, computed.quality_flags,
@@ -566,6 +618,10 @@ async def _retry_waiting_matches(envelope: dict, factory,
             lock_resource(session, "APPLICATION", prior.application_id)
             if erased(session, "CV", prior.cv_version_id) or erased(session, "APPLICATION", prior.application_id):
                 continue
+            results = MatchingResultRepository(session)
+            latest = results.find_latest(prior.application_id)
+            if latest is None or not _input_unavailable(latest.status, latest.quality_flags):
+                continue
             if not supported_job(session, prior.job_version_id):
                 continue
             cv_revision = ParsedCvRevisionRepository(session).find_confirmed(prior.cv_version_id)
@@ -573,8 +629,10 @@ async def _retry_waiting_matches(envelope: dict, factory,
             if cv_revision is None or jd_revision is None:
                 continue
             as_of_month = datetime.now(UTC).strftime("%Y-%m")
-            computed = compute_match(cv_revision.payload, jd_revision.payload, as_of_month=as_of_month)
-            result = MatchingResultRepository(session).save(
+            computed, _resolved_taxonomy = _compute_match_with_catalog(
+                session, cv_revision.payload, jd_revision.payload, as_of_month
+            )
+            result = results.save(
                 prior.application_id, prior.cv_version_id, prior.job_version_id,
                 computed.status, computed.final_score, computed.quality_flags,
                 computed.components, computed.claims,

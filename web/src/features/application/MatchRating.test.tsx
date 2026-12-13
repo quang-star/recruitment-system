@@ -34,6 +34,7 @@ describe("MatchRating", () => {
     [{ matchState: "loading" }, "Đang tải kết quả đối chiếu…"],
     [{ matchState: "error" }, "Không tải được kết quả đối chiếu"],
     [{ match: { status: "INSUFFICIENT_DATA", finalScore: 0 } }, "Chưa đủ dữ liệu"],
+    [{ match: { status: "DEGRADED", finalScore: 75 } }, "Chưa đủ căn cứ chấm điểm · Cần xem thủ công"],
     [{ match: null }, "Đang chờ đối chiếu"],
   ])("keeps state messages separate from ratings (%j)", (override, message) => {
     render(<MatchRating match={{ status: "COMPLETED", finalScore: 90 }} {...override} />);

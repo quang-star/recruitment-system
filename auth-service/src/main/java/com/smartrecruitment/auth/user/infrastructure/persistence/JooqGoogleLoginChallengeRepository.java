@@ -1,6 +1,6 @@
 package com.smartrecruitment.auth.user.infrastructure.persistence;
 
-import com.smartrecruitment.auth.user.application.port.GoogleLoginChallengeRepository;
+import com.smartrecruitment.auth.user.application.GoogleLoginChallengeRepository;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 

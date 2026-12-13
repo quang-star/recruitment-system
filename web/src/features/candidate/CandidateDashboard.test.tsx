@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import { CandidateDashboard } from "./CandidateDashboard";
 import { apiRequest } from "../../shared/api/client";
@@ -67,4 +68,36 @@ it("displays application jobTitle and companyName even when job is absent from r
   expect(await screen.findByText("Principal Platform Engineer")).toBeInTheDocument();
   expect(screen.getByText(/Acme Corp/)).toBeInTheDocument();
   expect(screen.getByText("Đã tuyển dụng")).toBeInTheDocument();
+});
+
+it("navigates to the selected recent application deep link when clicked", async () => {
+  vi.mocked(apiRequest).mockImplementation(async (path) => {
+    if (path === "/api/v2/cvs") return [];
+    if (path === "/api/v2/dashboard") return { metrics: { applications: 1, underReview: 0, shortlisted: 0 } };
+    if (String(path).startsWith("/api/v2/candidate/applications?")) {
+      return {
+        items: [{ applicationId: "app-42", jobId: "job-9", jobTitle: "Staff Platform Engineer", companyName: "Acme Corp", status: "INTERVIEW", appliedAt: "2026-10-01T00:00:00Z" }],
+        total: 1,
+        page: 0,
+        size: 4
+      };
+    }
+    return { items: [], total: 0, page: 0, size: 4 };
+  });
+
+  function LocationProbe() {
+    const location = useLocation();
+    return <output data-testid="location">{`${location.pathname}${location.search}`}</output>;
+  }
+
+  render(
+    <MemoryRouter initialEntries={["/candidate"]}>
+      <LocationProbe />
+      <CandidateDashboard session={session} profile={null} onNavigate={vi.fn()} onOpenJob={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const row = await screen.findByRole("button", { name: /Staff Platform Engineer/ });
+  fireEvent.click(row);
+  expect(screen.getByTestId("location")).toHaveTextContent("/candidate/applications?application=app-42");
 });

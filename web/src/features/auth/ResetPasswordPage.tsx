@@ -1,7 +1,9 @@
 import { FormEvent, useState } from "react";
 import { ApiClientError, apiRequest } from "../../shared/api/client";
+import { validatePasswordBytes } from "../../shared/auth/passwordPolicy";
 import { BrandMark } from "../../shared/components/BrandMark";
 import { CheckCircleIcon } from "../../shared/components/Icon";
+import { routes } from "../../shared/router";
 import { Button, Card, ErrorBanner } from "../../shared/ui";
 
 export function ResetPasswordPage() {
@@ -15,6 +17,11 @@ export function ResetPasswordPage() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!token || busy) return;
+    const passwordByteError = validatePasswordBytes(newPassword);
+    if (passwordByteError) {
+      setError(passwordByteError);
+      return;
+    }
     if (newPassword !== confirmPassword) {
       setError("Hai mật khẩu chưa trùng khớp.");
       return;
@@ -56,7 +63,7 @@ export function ResetPasswordPage() {
               <span>Mật khẩu đã được đặt lại. Tất cả phiên đăng nhập cũ đã được thu hồi để bảo mật tài khoản.</span>
             </div>
             <a
-              href="/"
+              href={routes.login}
               className="inline-flex h-10 w-full items-center justify-center rounded-md bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 transition-colors no-underline"
             >
               Đăng nhập lại
@@ -99,7 +106,7 @@ export function ResetPasswordPage() {
               {busy ? "Đang cập nhật…" : "Đặt lại mật khẩu"}
             </Button>
             <div className="text-center">
-              <a href="/" className="text-xs font-semibold text-brand-700 hover:text-brand-800 no-underline">
+              <a href={routes.home} className="text-xs font-semibold text-brand-700 hover:text-brand-800 no-underline">
                 Quay lại trang chủ
               </a>
             </div>

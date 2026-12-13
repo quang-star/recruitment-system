@@ -1,6 +1,6 @@
 package com.smartrecruitment.core.recruiter.infrastructure.persistence;
 
-import com.smartrecruitment.core.recruiter.application.port.CompanyRepository;
+import com.smartrecruitment.core.recruiter.application.CompanyRepository;
 import com.smartrecruitment.core.recruiter.domain.Company;
 import com.smartrecruitment.core.recruiter.domain.CompanyStatus;
 import com.smartrecruitment.core.recruiter.domain.CompanyVerificationStatus;
@@ -94,6 +94,7 @@ public class JooqCompanyRepository implements CompanyRepository {
                 .from(COMPANIES)
                 .join(COMPANY_MEMBERS).on(COMPANY_MEMBERS.COMPANY_ID.eq(COMPANIES.ID))
                 .where(COMPANIES.ID.eq(companyId))
+                .and(COMPANIES.STATUS.ne(CompanyStatus.CLOSED.name()))
                 .and(COMPANY_MEMBERS.USER_ID.eq(userId))
                 .and(COMPANY_MEMBERS.STATUS.eq("ACTIVE")));
     }
@@ -104,6 +105,7 @@ public class JooqCompanyRepository implements CompanyRepository {
                 .from(COMPANIES)
                 .join(COMPANY_MEMBERS).on(COMPANY_MEMBERS.COMPANY_ID.eq(COMPANIES.ID))
                 .where(COMPANIES.ID.eq(companyId))
+                .and(COMPANIES.STATUS.in(CompanyStatus.PENDING.name(), CompanyStatus.ACTIVE.name()))
                 .and(COMPANY_MEMBERS.USER_ID.eq(userId))
                 .and(COMPANY_MEMBERS.STATUS.eq("ACTIVE"))
                 .and(COMPANY_MEMBERS.ROLE.in("OWNER", "COMPANY_ADMIN")));
@@ -151,7 +153,9 @@ public class JooqCompanyRepository implements CompanyRepository {
                 .set(COMPANY_MEMBERS.STATUS, status)
                 .set(COMPANY_MEMBERS.UPDATED_AT, TimestampGuards.atLeast(COMPANY_MEMBERS.CREATED_AT, now))
                 .set(COMPANY_MEMBERS.VERSION, COMPANY_MEMBERS.VERSION.plus(1L));
-        if ("LEFT".equals(status)) update.set(COMPANY_MEMBERS.LEFT_AT, now);
+        if ("LEFT".equals(status)) {
+            update.set(COMPANY_MEMBERS.LEFT_AT, TimestampGuards.atLeast(COMPANY_MEMBERS.JOINED_AT, now));
+        }
         return update.where(COMPANY_MEMBERS.COMPANY_ID.eq(internalCompanyId))
                 .and(COMPANY_MEMBERS.ID.eq(memberId))
                 .and(COMPANY_MEMBERS.ROLE.ne("OWNER"))
@@ -167,6 +171,7 @@ public class JooqCompanyRepository implements CompanyRepository {
                 .from(COMPANIES)
                 .join(COMPANY_MEMBERS).on(COMPANY_MEMBERS.COMPANY_ID.eq(COMPANIES.ID))
                 .where(COMPANIES.ID.eq(companyId))
+                .and(COMPANIES.STATUS.in(CompanyStatus.PENDING.name(), CompanyStatus.ACTIVE.name()))
                 .and(COMPANY_MEMBERS.USER_ID.eq(userId))
                 .and(COMPANY_MEMBERS.STATUS.eq("ACTIVE"))
                 .and(COMPANY_MEMBERS.ROLE.in("OWNER", "COMPANY_ADMIN", "RECRUITER")));
@@ -209,6 +214,15 @@ public class JooqCompanyRepository implements CompanyRepository {
                 .from(COMPANIES)
                 .where(COMPANIES.ID.eq(companyId))
                 .and(COMPANIES.STATUS.eq(CompanyStatus.ACTIVE.name()))
+                .fetchOptional(record -> toDomain(record.into(COMPANIES)));
+    }
+
+    @Override
+    public Optional<Company> findByIdForImage(Long companyId) {
+        return dsl.select(COMPANIES.fields())
+                .from(COMPANIES)
+                .where(COMPANIES.ID.eq(companyId))
+                .and(COMPANIES.STATUS.ne(CompanyStatus.CLOSED.name()))
                 .fetchOptional(record -> toDomain(record.into(COMPANIES)));
     }
 

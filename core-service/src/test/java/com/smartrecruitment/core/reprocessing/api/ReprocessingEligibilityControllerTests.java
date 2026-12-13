@@ -2,7 +2,7 @@ package com.smartrecruitment.core.reprocessing.api;
 
 import com.smartrecruitment.core.reprocessing.application.ReprocessingEligibilityCheck;
 import com.smartrecruitment.core.reprocessing.application.ReprocessingEligibilityService;
-import com.smartrecruitment.core.reprocessing.application.port.ReprocessingEligibilityRepository.Reason;
+import com.smartrecruitment.core.reprocessing.application.ReprocessingEligibilityRepository.Reason;
 import com.smartrecruitment.core.shared.api.GlobalExceptionHandler;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;

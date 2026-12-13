@@ -1,12 +1,5 @@
 package com.smartrecruitment.auth.user.application;
 
-import com.smartrecruitment.auth.user.application.port.AccessTokenIssuer;
-import com.smartrecruitment.auth.user.application.port.AuthUserRepository;
-import com.smartrecruitment.auth.user.application.port.PasswordCredentialRepository;
-import com.smartrecruitment.auth.user.application.port.RefreshTokenRepository;
-import com.smartrecruitment.auth.user.application.port.RoleRepository;
-import com.smartrecruitment.auth.user.application.port.SessionRepository;
-import com.smartrecruitment.auth.user.application.port.VerificationTokenGenerator;
 import com.smartrecruitment.auth.user.domain.AuthUser;
 import com.smartrecruitment.auth.user.domain.UserStatus;
 import org.junit.jupiter.api.Test;
@@ -81,6 +74,19 @@ class AuthAuthenticationServiceTests {
         var result = service.loginVerifiedIdentity(fixtures.user.id(), "browser", "127.0.0.1");
         assertThat(result.roles()).containsExactly("CANDIDATE");
         assertThat(service.refresh(result.refreshToken(), null).refreshToken()).isEqualTo("refresh-token-2");
+    }
+
+    @Test
+    void rejectsPasswordsOver72Utf8BytesOnLoginWithInvalidCredentials() {
+        Fixtures fixtures = new Fixtures(UserStatus.ACTIVE);
+        AuthAuthenticationService service = fixtures.service();
+
+        for (String password : List.of("a".repeat(73), "á".repeat(37))) {
+            assertThatThrownBy(() -> service.login(
+                    "candidate@example.com", password, "WEB", null, null, null))
+                    .isInstanceOf(InvalidCredentialsException.class);
+        }
+        assertThat(fixtures.sessionCreated).isFalse();
     }
 
     private static final class Fixtures {

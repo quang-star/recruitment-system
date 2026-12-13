@@ -251,6 +251,10 @@ it("keeps edits until source replacement is explicitly confirmed and shows speci
   fireEvent.change(screen.getByLabelText("CV nguồn"), { target: { value: "200" } });
   fireEvent.click(screen.getByRole("button", { name: "Nhập nội dung CV cũ" }));
   await screen.findByRole("dialog", { name: "Áp dụng dữ liệu vào bản CV?" });
+  expect(apiRequest).toHaveBeenCalledWith(
+    "/api/v2/parsed-cvs/300",
+    expect.objectContaining({ accessToken: "synthetic-test" }),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Hủy" }));
   expect(screen.getByLabelText("Kỹ năng")).toHaveValue("Java, SQL");
 
@@ -444,4 +448,99 @@ it("supports font family, custom color, editable section heading, Phase-2 sectio
   expect(postedBody.payload.sectionTitles).toEqual({ awards: "THÀNH TÍCH NỔI BẬT" });
   expect(postedBody.payload.awards).toHaveLength(1);
   expect(onDraftSaved).toHaveBeenCalledWith(savedDraft);
+});
+
+it("prevents manual save from racing with an in-flight debounced auto-save", async () => {
+  const initialDraft: CvDraftRecord = {
+    draftId: "draft-lock-1",
+    candidateUserId: "100",
+    title: "Nguyễn Minh An",
+    templateId: "classic",
+    accentColor: "#0f766e",
+    sectionOrder: [...BODY_SECTIONS],
+    payload: {
+      fullName: "Nguyễn Minh An",
+      headline: "",
+      email: "",
+      phone: "",
+      location: "",
+      links: "",
+      introduction: "",
+      skills: "Java, SQL",
+      experiences: [],
+      education: [],
+      projects: [],
+      certificates: [],
+      languages: [],
+    },
+    createdAt: "2026-11-14T00:00:00Z",
+    updatedAt: "2026-11-14T00:00:00Z",
+    version: 1,
+  };
+  const savedV2: CvDraftRecord = { ...initialDraft, title: "Tên sau auto-save", version: 2, payload: { ...initialDraft.payload, fullName: "Tên sau auto-save" } };
+  const savedV3: CvDraftRecord = { ...initialDraft, title: "Tên sau lưu tay", version: 3, payload: { ...initialDraft.payload, fullName: "Tên sau lưu tay" } };
+
+  let resolveAutoSave!: (value: CvDraftRecord) => void;
+  const autoSavePromise = new Promise<CvDraftRecord>(resolve => {
+    resolveAutoSave = resolve;
+  });
+
+  vi.mocked(apiRequest)
+    .mockImplementationOnce(() => autoSavePromise)
+    .mockResolvedValueOnce(savedV3);
+
+  vi.useFakeTimers();
+  try {
+    render(<CvBuilder session={session} cvs={cvs} initialDraft={initialDraft} onClose={onClose} />);
+    fireEvent.change(screen.getByLabelText("Họ và tên"), { target: { value: "Tên sau auto-save" } });
+
+    await act(async () => {
+      vi.advanceTimersByTime(2500);
+    });
+
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+    expect(apiRequest).toHaveBeenCalledWith(
+      "/api/v2/cvs/drafts/draft-lock-1",
+      expect.objectContaining({ method: "PUT" }),
+    );
+
+    // Triggering manual save (button or Ctrl+S) while auto-save is in-flight must not fire a second PUT.
+    fireEvent.click(screen.getByRole("button", { name: "Cập nhật bản nháp" }));
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveAutoSave(savedV2);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText("Tự động lưu ✓")).toBeInTheDocument();
+
+    // Once auto-save finishes, the lock is released and subsequent manual saves proceed with version 2.
+    fireEvent.change(screen.getByLabelText("Họ và tên"), { target: { value: "Tên sau lưu tay" } });
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(apiRequest).toHaveBeenCalledTimes(2);
+    const secondPut = JSON.parse((vi.mocked(apiRequest).mock.calls[1][1] as { body: string }).body);
+    expect(secondPut.expectedVersion).toBe(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("shows upload errors inside the upload modal and rejects PDFs larger than 10 MiB", async () => {
+  vi.mocked(renderCvPdf).mockResolvedValueOnce(
+    new Blob([new Uint8Array(10 * 1024 * 1024 + 1)], { type: "application/pdf" })
+  );
+  setup();
+  fill();
+  fireEvent.click(screen.getByRole("button", { name: "Lưu vào thư viện CV" }));
+  const modal = await screen.findByRole("dialog", { name: "Lưu CV vào thư viện" });
+  fireEvent.click(screen.getByRole("button", { name: "Xác nhận lưu vào thư viện CV" }));
+  expect(await screen.findByText(/vượt quá giới hạn 10 MiB/)).toBeInTheDocument();
+  expect(modal).toBeInTheDocument();
 });

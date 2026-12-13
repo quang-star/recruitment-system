@@ -19,6 +19,7 @@ import { EnsureRouter, routes, useSafeNavigate } from "../../shared/router";
 import { Badge, Button, Card, ErrorBanner, Modal, Skeleton, cn } from "../../shared/ui";
 import { AccountSecurityPanel } from "../auth/AccountSecurityPanel";
 import { NotificationCenter } from "../notification/NotificationCenter";
+import { useUnreadNotificationCount } from "../notification/useUnreadNotificationCount";
 import { CompanyCover } from "../public/CompanyCover";
 import { CompanyLogo } from "../public/CompanyLogo";
 import { getCompanyCover, getCompanyLogo } from "../public/companyData";
@@ -199,6 +200,14 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
   const [draggingCompanyImage, setDraggingCompanyImage] = useState<"logo" | "cover" | null>(null);
   const [imagePreview, setImagePreview] = useState<{ kind: "logo" | "cover"; url: string } | null>(null);
   const imagePreviewUrl = useRef<string | null>(null);
+  const accessTokenRef = useRef(session.accessToken);
+  accessTokenRef.current = session.accessToken;
+  const onLogoutRef = useRef(onLogout);
+  onLogoutRef.current = onLogout;
+  const handledJobSwitchRef = useRef<string | null>(null);
+  const selectedCompanyIdRef = useRef(selectedCompanyId);
+  selectedCompanyIdRef.current = selectedCompanyId;
+  const unreadNotifications = useUnreadNotificationCount(session);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedDashboardJobId, setSelectedDashboardJobId] = useState<string | null>(resolved.jobId);
@@ -250,15 +259,16 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
   useEffect(() => {
     let active = true;
     async function load() {
+      const token = accessTokenRef.current;
       try {
         const [profileResult, companiesResult] = await Promise.all([
-          apiRequest<RecruiterProfile>("/api/v2/recruiter/profile", { accessToken: session.accessToken }).catch(
+          apiRequest<RecruiterProfile>("/api/v2/recruiter/profile", { accessToken: token }).catch(
             (requestError) => {
               if (requestError instanceof ApiClientError && requestError.status === 404) return null;
               throw requestError;
             }
           ),
-          apiRequest<Company[]>("/api/v2/companies", { accessToken: session.accessToken })
+          apiRequest<Company[]>("/api/v2/companies", { accessToken: token })
         ]);
         if (!active) return;
         if (profileResult) {
@@ -271,10 +281,11 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
           try {
             const linkedJob = await apiRequest<{ companyId: string }>(
               `/api/v2/jobs/${encodeURIComponent(resolved.jobId)}`,
-              { accessToken: session.accessToken }
+              { accessToken: token }
             );
             const matched = companiesResult.find((c) => c.companyId === linkedJob.companyId);
             if (matched) initialCompany = matched;
+            handledJobSwitchRef.current = resolved.jobId;
           } catch {
             // Keep default company selection if job lookup fails.
           }
@@ -286,7 +297,7 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
         }
       } catch (requestError) {
         if (!active) return;
-        if (requestError instanceof ApiClientError && requestError.status === 401) onLogout();
+        if (requestError instanceof ApiClientError && requestError.status === 401) onLogoutRef.current();
         else if (requestError instanceof ApiClientError && requestError.status !== 404) {
           setError(getErrorMessage(requestError));
         }
@@ -298,19 +309,24 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
     return () => {
       active = false;
     };
-  }, [onLogout, session.accessToken, session.userId]);
+  }, [session.userId]);
 
   useEffect(() => {
-    if (!resolved.jobId || companies.length <= 1) return;
+    if (!resolved.jobId) {
+      handledJobSwitchRef.current = null;
+      return;
+    }
+    if (companies.length <= 1 || handledJobSwitchRef.current === resolved.jobId) return;
+    handledJobSwitchRef.current = resolved.jobId;
     const controller = new AbortController();
     void apiRequest<{ companyId: string }>(`/api/v2/jobs/${encodeURIComponent(resolved.jobId)}`, {
-      accessToken: session.accessToken,
+      accessToken: accessTokenRef.current,
       signal: controller.signal
     })
       .then((linkedJob) => {
         if (controller.signal.aborted) return;
         const matched = companies.find((c) => c.companyId === linkedJob.companyId);
-        if (matched && matched.companyId !== selectedCompanyId) {
+        if (matched && matched.companyId !== selectedCompanyIdRef.current) {
           setSelectedCompanyId(matched.companyId);
           setCompanyForm(toCompanyForm(matched));
           setSlugEdited(true);
@@ -318,29 +334,29 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [companies, resolved.jobId, selectedCompanyId, session.accessToken]);
+  }, [companies, resolved.jobId]);
 
   useEffect(() => {
-    let active = true;
     if (!selectedCompanyId) {
       setMembers([]);
-      return () => {
-        active = false;
-      };
+      return;
     }
+    setMembers([]);
+    const controller = new AbortController();
     void apiRequest<CompanyMember[]>(`/api/v2/companies/${selectedCompanyId}/members`, {
-      accessToken: session.accessToken
+      accessToken: accessTokenRef.current,
+      signal: controller.signal
     })
       .then((result) => {
-        if (active) setMembers(result);
+        if (!controller.signal.aborted) setMembers(result);
       })
       .catch((requestError) => {
-        if (active) setError(getErrorMessage(requestError));
+        if (!controller.signal.aborted) setError(getErrorMessage(requestError));
       });
     return () => {
-      active = false;
+      controller.abort();
     };
-  }, [selectedCompanyId, session.accessToken, session.userId]);
+  }, [selectedCompanyId, session.userId]);
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -481,17 +497,59 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
   }
 
   const brandLabel = BRAND_CONFIG.name ? `${BRAND_CONFIG.name} · Tuyển dụng` : BRAND_CONFIG.defaultRecruiterLabel;
+  const navItemsWithBadges = recruiterNav.map((item) =>
+    item.id === "notifications" && unreadNotifications > 0
+      ? { ...item, badge: unreadNotifications }
+      : item
+  );
+  const companySwitcher =
+    companies.length > 1 ? (
+      <label className="block rounded-md border border-border-subtle bg-slate-50/80 p-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-500">
+        <span>Công ty làm việc</span>
+        <select
+          aria-label="Chọn công ty làm việc"
+          value={selectedCompanyId ?? ""}
+          disabled={Boolean(uploadingCompanyImage) || savingCompany}
+          onChange={(event) => {
+            const next = companies.find((c) => c.companyId === event.target.value);
+            if (next) selectCompany(next);
+          }}
+          className="mt-1.5 h-8 w-full rounded-md border border-border-strong bg-white px-2 text-xs font-semibold normal-case tracking-normal text-ink-900 focus:border-brand-600 focus:outline-none"
+        >
+          {companies.map((company) => (
+            <option key={company.companyId} value={company.companyId}>
+              {company.displayName}
+            </option>
+          ))}
+        </select>
+      </label>
+    ) : selectedCompany ? (
+      <div className="rounded-md border border-border-subtle bg-slate-50/80 px-3 py-2 space-y-1">
+        <p className="m-0 text-[10px] font-semibold uppercase tracking-wider text-ink-500">Công ty đang làm việc</p>
+        <div className="flex items-center justify-between gap-2">
+          <strong className="truncate text-xs font-semibold text-ink-900">{selectedCompany.displayName}</strong>
+          <Badge tone={companyStatusTone(selectedCompany.status)}>{selectedCompany.status}</Badge>
+        </div>
+      </div>
+    ) : undefined;
 
   return (
     <WorkspaceShell
       activeItem={activeView}
       brandLabel={brandLabel}
-      navItems={recruiterNav}
+      navItems={navItemsWithBadges}
+      sidebarTop={companySwitcher}
       onLogout={onLogout}
       onNavigate={(item) => navigateToView(item)}
       userLabel={profile?.displayName || "Recruiter"}
       accountRoleLabel="Nhà tuyển dụng"
       accountMenuItems={[
+        ...(session.roles.includes("SYSTEM_ADMIN") ? [{
+          id: "admin-workspace",
+          label: "Không gian Quản trị",
+          icon: <CompanyIcon size={16} />,
+          onSelect: () => navigate(routes.admin.companies)
+        }] : []),
         ...(session.roles.includes("CANDIDATE") ? [{
           id: "candidate-workspace",
           label: "Không gian Ứng viên",
@@ -868,7 +926,12 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
 
           <Modal
             open={companyModalOpen}
-            onClose={() => setCompanyModalOpen(false)}
+            onClose={() => {
+              setCompanyModalOpen(false);
+              if (new URLSearchParams(location.search).has("tab")) {
+                navigate(routes.recruiter.company, { replace: true });
+              }
+            }}
             closeDisabled={!!uploadingCompanyImage || savingCompany}
             size="xl"
             eyebrow={!selectedCompanyId ? "Hồ sơ doanh nghiệp" : "Chi tiết công ty"}
@@ -1298,6 +1361,7 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
             const target = companies.find((company) => company.companyId === nextCompanyId);
             if (target) selectCompany(target);
           }}
+          onCreateCompany={() => navigateToView("company")}
           companyStatus={companies.find((company) => company.companyId === selectedCompanyId)?.status ?? "PENDING"}
           canRecruit={canRecruit}
           initialJobId={resolved.jobId ?? selectedDashboardJobId}
@@ -1347,6 +1411,13 @@ function toCompanyForm(company: Company): CompanyForm {
     logoUrl: company.logoUrl ?? "",
     coverImageUrl: company.coverImageUrl ?? ""
   };
+}
+
+function companyStatusTone(status: Company["status"]): "success" | "warning" | "danger" | "neutral" {
+  if (status === "ACTIVE") return "success";
+  if (status === "PENDING") return "warning";
+  if (status === "SUSPENDED") return "danger";
+  return "neutral";
 }
 
 function getErrorMessage(error: unknown): string {

@@ -1,11 +1,8 @@
 package com.smartrecruitment.core.recruiter.application;
 
-import com.smartrecruitment.core.recruiter.application.port.CompanyInvitationRepository;
-import com.smartrecruitment.core.recruiter.application.port.CompanyInvitationSender;
-import com.smartrecruitment.core.recruiter.application.port.CompanyInvitationTokenGenerator;
-import com.smartrecruitment.core.recruiter.application.port.CompanyRepository;
 import com.smartrecruitment.core.recruiter.domain.CompanyInvitation;
 import com.smartrecruitment.core.recruiter.domain.CompanyMember;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,9 +56,14 @@ public class CompanyInvitationService {
             throw new CompanyInvitationConflictException("An active invitation already exists for this email");
         }
         String rawToken = tokens.generate();
-        CompanyInvitation invitation = invitations.insert(CompanyInvitation.create(companyId, email.trim(),
-                normalizedEmail, normalizedRole, tokens.hash(rawToken), actorUserId,
-                now, now.plus(INVITATION_TTL)));
+        CompanyInvitation invitation;
+        try {
+            invitation = invitations.insert(CompanyInvitation.create(companyId, email.trim(),
+                    normalizedEmail, normalizedRole, tokens.hash(rawToken), actorUserId,
+                    now, now.plus(INVITATION_TTL)));
+        } catch (DataIntegrityViolationException exception) {
+            throw new CompanyInvitationConflictException("An active invitation already exists for this email");
+        }
         String companyName = companies.findByIdForMember(companyId, actorUserId)
                 .orElseThrow(CompanyNotFoundException::new).displayName();
         sender.send(invitation.email(), companyName, invitation.role(), rawToken, invitation.expiresAt());

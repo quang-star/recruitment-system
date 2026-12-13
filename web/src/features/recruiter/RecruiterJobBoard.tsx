@@ -12,10 +12,11 @@ import {
   PencilIcon,
   UsersIcon
 } from "../../shared/components/Icon";
-import { RichTextContent, richTextToPlainText } from "../../shared/components/RichTextEditor";
+import { RichTextContent, richTextToPlainText } from "../../shared/components/richText";
 import { EnsureRouter, routes } from "../../shared/router";
+import { ConfirmDialog } from "../../shared/components/ConfirmDialog";
 import { useUnsavedChanges } from "../../shared/useUnsavedChanges";
-import { Badge, Button, Card, ErrorBanner, cn } from "../../shared/ui";
+import { Badge, Button, Card, EmptyState, ErrorBanner, cn } from "../../shared/ui";
 import { formatJobLocation, workModeLabel } from "../public/jobPresentation";
 import { CategoryFilterValue, emptyCategoryFilter } from "./JobCategoryFilter";
 import { unclassifiedPositionName } from "./JobCategoryFields";
@@ -45,10 +46,16 @@ type BoardCompanyOption = {
 };
 
 const validWorkspaceTabs: readonly WorkspaceTab[] = ["editor", "review", "preview", "pipeline", "analytics"];
+const validStatusFilters = ["DRAFT", "PUBLISHED", "CLOSED"] as const;
 
 function parseWorkspaceTab(search: string): WorkspaceTab | null {
   const tab = new URLSearchParams(search).get("tab");
   return tab && validWorkspaceTabs.includes(tab as WorkspaceTab) ? (tab as WorkspaceTab) : null;
+}
+
+function parseStatusFilter(search: string): string {
+  const param = new URLSearchParams(search).get("status");
+  return param && (validStatusFilters as readonly string[]).includes(param) ? param : "ALL";
 }
 
 type RecruiterJobBoardProps = {
@@ -57,6 +64,7 @@ type RecruiterJobBoardProps = {
   companyName?: string | null;
   companies?: BoardCompanyOption[];
   onSelectCompany?: (companyId: string) => void;
+  onCreateCompany?: () => void;
   canRecruit: boolean;
   companyStatus?: "PENDING" | "ACTIVE" | "SUSPENDED" | "CLOSED";
   initialJobId?: string | null;
@@ -69,6 +77,7 @@ function RecruiterJobBoardContent({
   companyName = null,
   companies = [],
   onSelectCompany,
+  onCreateCompany,
   canRecruit,
   companyStatus = "PENDING",
   initialJobId,
@@ -88,9 +97,13 @@ function RecruiterJobBoardContent({
   const [parsedJd, setParsedJd] = useState<ParsedJd | null>(null);
   const [parsedJdDraft, setParsedJdDraft] = useState<ParsedJd["payload"] | null>(null);
   const [loadingParsedJd, setLoadingParsedJd] = useState(false);
+  const [parsedJdTimedOut, setParsedJdTimedOut] = useState(false);
   const [parsedJdRefreshTick, setParsedJdRefreshTick] = useState(0);
+  const accessTokenRef = useRef(session.accessToken);
+  accessTokenRef.current = session.accessToken;
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [closingJob, setClosingJob] = useState<Job | null>(null);
 
   const [viewMode, setViewMode] = useState<"list" | "workspace">(
     initialJobId || routeIsNewJob ? "workspace" : "list"
@@ -99,10 +112,7 @@ function RecruiterJobBoardContent({
     routeTab ?? (initialJobId ? "pipeline" : "editor")
   );
   const [jobSearch, setJobSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>(() => {
-    const param = new URLSearchParams(window.location.search).get("status");
-    return param && ["DRAFT", "PUBLISHED", "CLOSED"].includes(param) ? param : "ALL";
-  });
+  const [statusFilter, setStatusFilter] = useState<string>(() => parseStatusFilter(location.search));
   const [sort, setSort] = useState("newest");
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilterValue>(emptyCategoryFilter);
   const [companyCounts, setCompanyCounts] = useState<{
@@ -127,7 +137,7 @@ function RecruiterJobBoardContent({
     }
     let active = true;
     void apiRequest<{ metrics?: Record<string, number> }>(`/api/v2/dashboard?companyId=${companyId}`, {
-      accessToken: session.accessToken
+      accessToken: accessTokenRef.current
     })
       .then((res) => {
         if (active && res?.metrics) setCompanyCounts(res.metrics);
@@ -136,31 +146,46 @@ function RecruiterJobBoardContent({
     return () => {
       active = false;
     };
-  }, [companyId, session.accessToken, countsTick]);
+  }, [companyId, session.userId, countsTick]);
   const handledInitialJobRef = useRef<string | null>(null);
   const skipCompanyResetRef = useRef(false);
   const prevCompanyIdRef = useRef<string | null>(companyId);
+  const normalizedPathRef = useRef(normalizedPath);
+  normalizedPathRef.current = normalizedPath;
   const prevLocationRef = useRef({ pathname: normalizedPath, search: location.search });
 
   useEffect(() => {
     setDraftCompanyId(companyId);
-    const companyChanged = prevCompanyIdRef.current !== companyId;
+    const prevCompanyId = prevCompanyIdRef.current;
+    const companyChanged = prevCompanyId !== companyId;
     prevCompanyIdRef.current = companyId;
     if (!companyChanged) return;
     if (skipCompanyResetRef.current) {
       skipCompanyResetRef.current = false;
       return;
     }
+    const preservingUnhandledDeepLink = Boolean(
+      initialJobId && handledInitialJobRef.current !== `${prevCompanyId}:${initialJobId}`
+    );
+    if (preservingUnhandledDeepLink) return;
     setSelectedJobId(null);
     setSelectedRecord(null);
     setForm(emptyJob);
     setActiveTab("editor");
     setViewMode("list");
     handledInitialJobRef.current = null;
-    if (normalizedPath !== routes.recruiter.jobs && normalizedPath.startsWith(routes.recruiter.jobs)) {
+    if (
+      normalizedPathRef.current !== routes.recruiter.jobs &&
+      normalizedPathRef.current.startsWith(routes.recruiter.jobs)
+    ) {
       rawNavigate(routes.recruiter.jobs, { replace: true });
     }
-  }, [companyId, normalizedPath, rawNavigate]);
+  }, [companyId, initialJobId, rawNavigate]);
+
+  useEffect(() => {
+    const nextStatus = parseStatusFilter(location.search);
+    setStatusFilter((current) => (current === nextStatus ? current : nextStatus));
+  }, [location.search]);
 
   useEffect(() => {
     const prev = prevLocationRef.current;
@@ -209,11 +234,21 @@ function RecruiterJobBoardContent({
     }
     let active = true;
     void apiRequest<Job>(`/api/v2/jobs/${encodeURIComponent(initialJobId)}`, {
-      accessToken: session.accessToken
+      accessToken: accessTokenRef.current
     })
       .then((fetched) => {
-        if (!active || fetched.companyId !== companyId) return;
-        handledInitialJobRef.current = key;
+        if (!active) return;
+        if (fetched.companyId !== companyId) {
+          if (onSelectCompany) {
+            skipCompanyResetRef.current = true;
+            handledInitialJobRef.current = `${fetched.companyId}:${initialJobId}`;
+            onSelectCompany(fetched.companyId);
+          } else {
+            return;
+          }
+        } else {
+          handledInitialJobRef.current = key;
+        }
         setSelectedJobId(fetched.jobId);
         setSelectedRecord(fetched);
         setForm(toForm(fetched));
@@ -224,7 +259,7 @@ function RecruiterJobBoardContent({
     return () => {
       active = false;
     };
-  }, [initialJobId, jobs, companyId, session.accessToken]);
+  }, [initialJobId, jobs, companyId, session.userId, onSelectCompany, routeTab]);
 
   useEffect(() => {
     let active = true;
@@ -232,26 +267,32 @@ function RecruiterJobBoardContent({
     if (!selected || selected.matchingSupported === false) {
       setParsedJd(null);
       setParsedJdDraft(null);
+      setParsedJdTimedOut(false);
       return () => {
         active = false;
       };
     }
     setLoadingParsedJd(true);
+    setParsedJdTimedOut(false);
     void (async () => {
       for (let attempt = 0; attempt < 8 && active; attempt += 1) {
         try {
           const result = await apiRequest<ParsedJd>(`/api/v2/parsed-jds/${selected.jobVersionId}`, {
-            accessToken: session.accessToken
+            accessToken: accessTokenRef.current
           });
           if (active) {
             setParsedJd(result);
             setParsedJdDraft(structuredClone(result.payload));
+            setParsedJdTimedOut(false);
           }
           return;
         } catch (requestError) {
           const pending = requestError instanceof ApiClientError && requestError.status === 404;
           if (!pending) {
-            if (active) setError(getJobErrorMessage(requestError));
+            if (active) {
+              setParsedJdTimedOut(true);
+              setError(getJobErrorMessage(requestError));
+            }
             return;
           }
           if (attempt < 7) await new Promise((resolve) => window.setTimeout(resolve, 1000));
@@ -260,6 +301,7 @@ function RecruiterJobBoardContent({
       if (active) {
         setParsedJd(null);
         setParsedJdDraft(null);
+        setParsedJdTimedOut(true);
       }
     })().finally(() => {
       if (active) setLoadingParsedJd(false);
@@ -267,7 +309,7 @@ function RecruiterJobBoardContent({
     return () => {
       active = false;
     };
-  }, [selectedRecord, session.accessToken, session.userId, parsedJdRefreshTick]);
+  }, [selectedRecord, session.userId, parsedJdRefreshTick]);
 
   const reviewDirty =
     !!parsedJd && !!parsedJdDraft && JSON.stringify(parsedJdDraft) !== JSON.stringify(parsedJd.payload);
@@ -352,13 +394,14 @@ function RecruiterJobBoardContent({
       handledInitialJobRef.current = `${companyId}:${initialJobId}`;
     }
     const base = toForm(job);
-    const today = new Date().toISOString().slice(0, 10);
+    const deadlineMs = job.applicationDeadline ? Date.parse(job.applicationDeadline) : NaN;
+    const isExpiredDeadline = Number.isFinite(deadlineMs) && deadlineMs < Date.now();
     setSelectedJobId(null);
     setSelectedRecord(null);
     setForm({
       ...base,
       title: `${base.title} (Bản sao)`.slice(0, 200),
-      applicationDeadline: base.applicationDeadline && base.applicationDeadline < today ? "" : base.applicationDeadline
+      applicationDeadline: isExpiredDeadline ? "" : base.applicationDeadline
     });
     setActiveTab("editor");
     setViewMode("workspace");
@@ -612,7 +655,34 @@ function RecruiterJobBoardContent({
     });
   }
 
-  if (!companyId) return null;
+  function handleStatusFilterChange(nextStatus: string) {
+    setStatusFilter(nextStatus);
+    const params = new URLSearchParams(location.search);
+    if (nextStatus === "ALL" || !(validStatusFilters as readonly string[]).includes(nextStatus)) {
+      params.delete("status");
+    } else {
+      params.set("status", nextStatus);
+    }
+    const nextSearch = params.toString();
+    rawNavigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ""}`, { replace: true });
+  }
+
+  if (!companyId) {
+    return (
+      <EmptyState
+        icon={<CompanyIcon size={28} />}
+        title="Chưa có hồ sơ công ty"
+        description="Tạo hoặc chọn một hồ sơ công ty để bắt đầu đăng và quản lý tin tuyển dụng."
+        action={
+          onCreateCompany ? (
+            <Button type="button" variant="primary" size="sm" onClick={onCreateCompany}>
+              Tạo hồ sơ công ty
+            </Button>
+          ) : undefined
+        }
+      />
+    );
+  }
 
   const selectedJob = selectedRecord;
   const canPublish = canRecruit && companyStatus === "ACTIVE";
@@ -633,7 +703,7 @@ function RecruiterJobBoardContent({
           jobSearch={jobSearch}
           onJobSearchChange={setJobSearch}
           statusFilter={statusFilter}
-          onStatusFilterChange={setStatusFilter}
+          onStatusFilterChange={handleStatusFilterChange}
           sort={sort}
           onSortChange={setSort}
           categoryFilter={categoryFilter}
@@ -642,7 +712,10 @@ function RecruiterJobBoardContent({
           error={error}
           onNewJob={newJob}
           onSelectJob={selectJob}
-          onChangeState={(job, action) => void changeState(job, action)}
+          onChangeState={(job, action) => {
+            if (action === "close") setClosingJob(job);
+            else void changeState(job, action);
+          }}
         />
       )}
 
@@ -668,7 +741,7 @@ function RecruiterJobBoardContent({
           </span>
         </nav>
 
-        <main className="space-y-5">
+        <div className="space-y-5">
           {selectedJobId && activeTab !== "editor" && activeTab !== "review" && (
             <>
               {message && <ErrorBanner tone="success" message={message} />}
@@ -722,7 +795,7 @@ function RecruiterJobBoardContent({
                       </Button>
                     )}
                     {selectedJob.status === "PUBLISHED" && (
-                      <Button variant="danger" size="sm" onClick={() => void changeState(selectedJob, "close")}>
+                      <Button variant="danger" size="sm" disabled={saving} onClick={() => setClosingJob(selectedJob)}>
                         Đóng JD
                       </Button>
                     )}
@@ -864,10 +937,12 @@ function RecruiterJobBoardContent({
               parsedJd={parsedJd}
               parsedJdDraft={parsedJdDraft}
               loadingParsedJd={loadingParsedJd}
+              parsedJdTimedOut={parsedJdTimedOut}
               reviewDirty={reviewDirty}
               saving={saving}
               message={message}
               error={error}
+              canRecruit={canRecruit}
               onAddSkill={addJdSkill}
               onUpdateSkill={updateJdSkill}
               onRemoveSkill={removeJdSkill}
@@ -977,7 +1052,10 @@ function RecruiterJobBoardContent({
               error={error}
               onUpdateForm={updateForm}
               onSubmit={save}
-              onChangeState={(job, action) => void changeState(job, action)}
+              onChangeState={(job, action) => {
+                if (action === "close") setClosingJob(job);
+                else void changeState(job, action);
+              }}
               onDuplicate={duplicateJob}
               onSuggestionApplied={(value) => {
                 updateForm("category", value);
@@ -993,8 +1071,29 @@ function RecruiterJobBoardContent({
               message="Bạn có quyền xem JD và pipeline, nhưng không thể sửa hoặc chuyển trạng thái."
             />
           )}
-        </main>
+        </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(closingJob)}
+        title="Đóng tin tuyển dụng"
+        description={
+          closingJob
+            ? `Bạn chắc chắn muốn đóng tin "${closingJob.title}"? Tin đã đóng sẽ ngừng tiếp nhận hồ sơ mới và không thể mở lại.`
+            : ""
+        }
+        confirmLabel={saving ? "Đang đóng…" : "Xác nhận đóng tin"}
+        busy={saving}
+        onCancel={() => {
+          if (!saving) setClosingJob(null);
+        }}
+        onConfirm={() => {
+          if (!closingJob) return;
+          const target = closingJob;
+          setClosingJob(null);
+          void changeState(target, "close");
+        }}
+      />
     </div>
   );
 }

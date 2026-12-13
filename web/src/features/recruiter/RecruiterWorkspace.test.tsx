@@ -255,6 +255,18 @@ it("opens the company team tab directly when /recruiter/company?tab=team is requ
   expect(screen.queryByLabelText("Tên hiển thị")).not.toBeInTheDocument();
 });
 
+it("clears ?tab= from the URL when closing the company modal", async () => {
+  window.history.replaceState(null, "", "/recruiter/company?tab=team");
+  render(<RecruiterWorkspace session={session} onLogout={vi.fn()} />);
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  expect(window.location.search).toBe("?tab=team");
+
+  fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(window.location.pathname).toBe("/recruiter/company");
+  expect(window.location.search).toBe("");
+});
+
 it("filters, paginates, and opens company detail popup from the company card grid", async () => {
   const manyCompanies = Array.from({ length: 30 }, (_, index) => ({
     ...company,
@@ -276,15 +288,15 @@ it("filters, paginates, and opens company detail popup from the company card gri
   render(<RecruiterWorkspace session={session} onLogout={vi.fn()} />);
   expect(await screen.findByText("30 công ty")).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(screen.queryByText("ONEWAY Vietnam JSC")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /ONEWAY Vietnam JSC/ })).not.toBeInTheDocument();
 
   const loadMore = screen.getByRole("button", { name: /Xem thêm 6 công ty \(còn 6\)/ });
   fireEvent.click(loadMore);
-  expect(screen.getByText("ONEWAY Vietnam JSC")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /ONEWAY Vietnam JSC/ })).toBeInTheDocument();
 
   fireEvent.change(screen.getByLabelText("Tìm kiếm công ty"), { target: { value: "oneway" } });
   expect(screen.getByText("1/30 công ty")).toBeInTheDocument();
-  expect(screen.queryByText("Demo Company 1")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Demo Company 1\b/ })).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: /ONEWAY Vietnam JSC/ }));
   const dialog = await screen.findByRole("dialog");
@@ -293,5 +305,99 @@ it("filters, paginates, and opens company detail popup from the company card gri
 
   fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("keeps unsaved company edits and does not refetch companies when accessToken rotates", async () => {
+  const { rerender } = render(<RecruiterWorkspace session={session} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Example/ }));
+  const input = await screen.findByLabelText("Tên hiển thị");
+  fireEvent.change(input, { target: { value: "Unsaved Company Name" } });
+  const companyCallsBefore = vi.mocked(apiRequest).mock.calls.filter(([path]) => path === "/api/v2/companies").length;
+
+  rerender(<RecruiterWorkspace session={{ ...session, accessToken: "rotated-token" }} onLogout={vi.fn()} />);
+  expect(screen.getByLabelText("Tên hiển thị")).toHaveValue("Unsaved Company Name");
+  expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => path === "/api/v2/companies")).toHaveLength(companyCallsBefore);
+});
+
+it("displays unread notification badge and allows switching companies from sidebar", async () => {
+  const secondCompany = {
+    ...company,
+    companyId: "21",
+    displayName: "Second Studio",
+    legalName: "Second Studio LLC",
+    slug: "second-studio"
+  };
+  const original = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation((path, options) => {
+    if (path === "/api/v2/notifications?limit=1") {
+      return Promise.resolve({ unreadCount: 3, items: [] });
+    }
+    if (path === "/api/v2/companies") {
+      return Promise.resolve([company, secondCompany]);
+    }
+    if (path === "/api/v2/companies/21/members") {
+      return Promise.resolve([{ userId: "1", status: "ACTIVE", role: "OWNER" }]);
+    }
+    return original(path, options);
+  });
+
+  render(<RecruiterWorkspace session={session} onLogout={vi.fn()} />);
+  const switcher = await screen.findByLabelText("Chọn công ty làm việc");
+  expect(switcher).toHaveValue("20");
+  expect(await screen.findByText("3")).toBeInTheDocument();
+
+  fireEvent.change(switcher, { target: { value: "21" } });
+  await waitFor(() =>
+    expect(vi.mocked(apiRequest)).toHaveBeenCalledWith(
+      "/api/v2/companies/21/members",
+      expect.anything()
+    )
+  );
+  expect(switcher).toHaveValue("21");
+});
+
+it("does not snap back to previous company when recruiter manually switches company while job route is active", async () => {
+  const secondCompany = {
+    ...company,
+    companyId: "21",
+    displayName: "Second Studio",
+    legalName: "Second Studio LLC",
+    slug: "second-studio"
+  };
+  window.history.replaceState(null, "", "/recruiter/jobs/job-20");
+  const original = vi.mocked(apiRequest).getMockImplementation()!;
+  vi.mocked(apiRequest).mockImplementation((path, options) => {
+    if (path === "/api/v2/companies") return Promise.resolve([company, secondCompany]);
+    if (path === "/api/v2/jobs/job-20") {
+      return Promise.resolve({
+        jobId: "job-20",
+        jobVersionId: "ver-20",
+        jobVersionNumber: 1,
+        companyId: "20",
+        title: "Company 20 Job",
+        description: "<p>Desc</p>",
+        requirementsText: "<p>Req</p>",
+        status: "DRAFT",
+        version: 1,
+        openings: 1,
+        salaryNegotiable: true
+      });
+    }
+    if (path === "/api/v2/companies/21/members") {
+      return Promise.resolve([{ userId: "1", status: "ACTIVE", role: "OWNER" }]);
+    }
+    return original(path, options);
+  });
+
+  render(<RecruiterWorkspace session={session} onLogout={vi.fn()} />);
+  const switcher = await screen.findByLabelText("Chọn công ty làm việc");
+  expect(switcher).toHaveValue("20");
+
+  fireEvent.change(switcher, { target: { value: "21" } });
+  await waitFor(() => expect(switcher).toHaveValue("21"));
+  await waitFor(() =>
+    expect(vi.mocked(apiRequest)).toHaveBeenCalledWith("/api/v2/companies/21/members", expect.anything())
+  );
+  expect(switcher).toHaveValue("21");
 });
 

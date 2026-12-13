@@ -1,13 +1,12 @@
 package com.smartrecruitment.core.application.application;
 
-import com.smartrecruitment.core.application.application.port.ApplicationRepository;
 import com.smartrecruitment.core.application.domain.Application;
 import com.smartrecruitment.core.application.domain.ApplicationSource;
 import com.smartrecruitment.core.application.domain.ApplicationStatus;
 import com.smartrecruitment.core.application.domain.ApplicationStatusChange;
 import com.smartrecruitment.core.cv.application.CvUploadedEvent;
 import com.smartrecruitment.core.shared.application.PrivacyEvent;
-import com.smartrecruitment.core.shared.application.port.OutboxEventRepository;
+import com.smartrecruitment.core.shared.application.OutboxEventRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -165,6 +164,17 @@ class ApplicationServiceTests {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void viewerCannotUpdateApplicationStatusAndReceivesAccessDenied() {
+        Application current = application(ApplicationStatus.SUBMITTED);
+        FakeApplications repository = new FakeApplications(current);
+        repository.reviewerDenied = true;
+        ApplicationService service = new ApplicationService(repository);
+
+        assertThatThrownBy(() -> service.updateStatus(1L, current.id(), ApplicationStatus.UNDER_REVIEW, null, 0))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    }
+
     private static Application application(ApplicationStatus status) {
         OffsetDateTime now = OffsetDateTime.now();
         return new Application(com.smartrecruitment.core.support.TestIds.next(), com.smartrecruitment.core.support.TestIds.next(), com.smartrecruitment.core.support.TestIds.next(), com.smartrecruitment.core.support.TestIds.next(), com.smartrecruitment.core.support.TestIds.next(),
@@ -183,8 +193,12 @@ class ApplicationServiceTests {
 
         private final Application application;
         private boolean submitted;
+        private boolean reviewerDenied;
         private FakeApplications(Application application) { this.application = application; }
         @Override public Application insert(Long candidateUserId, Long jobId, Long cvId) { return application; }
+        @Override public Optional<Application> findForReviewer(Long recruiterUserId, Long applicationId) {
+            return reviewerDenied ? Optional.empty() : Optional.of(application);
+        }
         @Override public ApplicationSubmission submit(Long candidateUserId, Long jobId, Long cvId, Long cvVersionId,
                                                       String coverLetter, boolean consentAccepted, String policyVersion,
                                                       String idempotencyKeyHash, String requestHash) {

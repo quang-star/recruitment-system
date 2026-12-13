@@ -11,8 +11,10 @@ export type CandidateNavigation = {
   name: string;
   avatarUrl?: string | null;
   activeView: CandidateView;
+  unreadNotifications?: number;
   onNavigate: (view: CandidateView) => void;
   onOpenRecruiter?: () => void;
+  onOpenAdmin?: () => void;
   onLogout: () => void;
 };
 
@@ -86,17 +88,29 @@ export const PublicNavbar: FC<Props> = ({
             <>
               <button
                 type="button"
-                aria-label="Thông báo"
+                aria-label={
+                  (candidate.unreadNotifications ?? 0) > 0
+                    ? `Thông báo (${candidate.unreadNotifications} chưa đọc)`
+                    : "Thông báo"
+                }
                 aria-current={candidate.activeView === "notifications" ? "page" : undefined}
                 onClick={() => candidate.onNavigate("notifications")}
                 className={cn(
-                  "inline-flex h-9 w-9 items-center justify-center rounded-md border transition-colors cursor-pointer",
+                  "relative inline-flex h-9 w-9 items-center justify-center rounded-md border transition-colors cursor-pointer",
                   candidate.activeView === "notifications"
                     ? "border-brand-300 bg-brand-50 text-brand-700"
                     : "border-border-subtle bg-white text-ink-600 hover:bg-slate-50 hover:text-ink-900"
                 )}
               >
                 <NotificationIcon size={18} aria-hidden="true" />
+                {(candidate.unreadNotifications ?? 0) > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1.5 -right-1.5 inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] font-bold text-white leading-none shadow-xs"
+                  >
+                    {(candidate.unreadNotifications ?? 0) > 99 ? "99+" : candidate.unreadNotifications}
+                  </span>
+                )}
               </button>
               <CandidateAccountMenu
                 name={candidate.name}
@@ -104,6 +118,7 @@ export const PublicNavbar: FC<Props> = ({
                 activeView={candidate.activeView}
                 onNavigate={candidate.onNavigate}
                 onOpenRecruiter={candidate.onOpenRecruiter}
+                onOpenAdmin={candidate.onOpenAdmin}
                 onLogout={candidate.onLogout}
               />
             </>

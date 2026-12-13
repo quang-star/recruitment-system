@@ -1,6 +1,6 @@
 package com.smartrecruitment.core.cv.infrastructure.persistence;
 
-import com.smartrecruitment.core.cv.application.port.CvPrivacyRepository;
+import com.smartrecruitment.core.cv.application.CvPrivacyRepository;
 import com.smartrecruitment.core.cv.domain.CvStatus;
 import org.jooq.DSLContext;
 import org.jooq.impl.DSL;

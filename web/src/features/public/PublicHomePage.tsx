@@ -218,6 +218,10 @@ function PublicHomePageInner({ onLoginSuccess, session, candidate, children }: P
     setPortalNotice(null);
     if (candidate) {
       if (accountType === "RECRUITER") {
+        if (candidate.onOpenRecruiter) {
+          candidate.onOpenRecruiter();
+          return;
+        }
         setPortalNotice(
           "Tính năng đăng tin và quản lý ứng viên dành cho tài khoản Nhà tuyển dụng. Hãy đăng xuất ở góc trên bên phải nếu bạn muốn dùng tài khoản Nhà tuyển dụng."
         );

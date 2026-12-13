@@ -55,7 +55,15 @@ def _page_at(start: int, pages: list[str] | None) -> int | None:
 def skill_locations(text: str, skills: list, pages: list[str] | None = None) -> list[dict]:
     locations = []
     for skill in skills:
-        match = re.search(r"(?<!\w)" + re.escape(skill["raw"]) + r"(?!\w)", text, re.I)
+        raw = str(skill["raw"])
+        escaped = re.escape(raw)
+        if raw and raw[-1].isalnum():
+            pattern = rf"(?<!\w){escaped}(?![\w+#])"
+        elif raw and raw[-1] in ("+", "#"):
+            pattern = rf"(?<!\w){escaped}(?![A-Za-z_+#])"
+        else:
+            pattern = rf"(?<!\w){escaped}(?!\w)"
+        match = re.search(pattern, text, re.I)
         if match is None:
             continue
         for evidence_id in skill.get("evidenceIds", []):

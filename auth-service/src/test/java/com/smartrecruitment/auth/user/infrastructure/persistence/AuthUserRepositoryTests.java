@@ -1,9 +1,9 @@
 package com.smartrecruitment.auth.user.infrastructure.persistence;
 
 import com.smartrecruitment.auth.support.PostgresTestConfiguration;
-import com.smartrecruitment.auth.user.application.port.AuthUserRepository;
-import com.smartrecruitment.auth.user.application.port.RefreshTokenRepository;
-import com.smartrecruitment.auth.user.application.port.SessionRepository;
+import com.smartrecruitment.auth.user.application.AuthUserRepository;
+import com.smartrecruitment.auth.user.application.RefreshTokenRepository;
+import com.smartrecruitment.auth.user.application.SessionRepository;
 import com.smartrecruitment.auth.user.domain.AuthUser;
 import com.smartrecruitment.auth.user.domain.UserStatus;
 import org.junit.jupiter.api.Test;

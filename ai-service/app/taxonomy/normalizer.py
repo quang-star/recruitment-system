@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -24,6 +24,8 @@ class Taxonomy:
     version: str
     by_alias: dict[str, tuple[str, str]]
     search_aliases: tuple[tuple[str, str, str], ...]
+    related_targets: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    canonical_names: dict[str, str] = field(default_factory=dict)
 
 
 def normalize_skill(raw: str) -> TaxonomySkill | None:
@@ -32,6 +34,15 @@ def normalize_skill(raw: str) -> TaxonomySkill | None:
         return None
     stable_id, canonical_name = entry
     return TaxonomySkill(stable_id=stable_id, canonical_name=canonical_name, raw=raw.strip())
+
+
+def _alias_pattern(alias: str) -> re.Pattern[str]:
+    escaped = re.escape(alias)
+    if alias and alias[-1].isalnum():
+        return re.compile(rf"(?<![\w]){escaped}(?![\w+#])", re.IGNORECASE)
+    if alias and alias[-1] in ("+", "#"):
+        return re.compile(rf"(?<![\w]){escaped}(?![A-Za-z_+#])", re.IGNORECASE)
+    return re.compile(rf"(?<![\w]){escaped}(?![\w])", re.IGNORECASE)
 
 
 def extract_known_skills(text: str) -> list[TaxonomySkill]:
@@ -45,7 +56,7 @@ def extract_known_skills(text: str) -> list[TaxonomySkill]:
     occupied: list[tuple[int, int]] = []
     seen_ids: set[str] = set()
     for alias, stable_id, canonical_name in taxonomy().search_aliases:
-        pattern = re.compile(rf"(?<![\w]){re.escape(alias)}(?![\w])", re.IGNORECASE)
+        pattern = _alias_pattern(alias)
         for match in pattern.finditer(text):
             if stable_id in seen_ids:
                 break
@@ -66,6 +77,14 @@ def extract_known_skills(text: str) -> list[TaxonomySkill]:
 
 def taxonomy_version() -> str:
     return taxonomy().version
+
+
+def related_skill_targets(skill_id: str) -> tuple[str, ...]:
+    return taxonomy().related_targets.get(str(skill_id), ())
+
+
+def canonical_skill_name(skill_id: str) -> str | None:
+    return taxonomy().canonical_names.get(str(skill_id))
 
 
 _runtime_taxonomy: ContextVar[Taxonomy | None] = ContextVar("runtime_taxonomy", default=None)
@@ -94,9 +113,23 @@ def _seed_taxonomy() -> Taxonomy:
 def build_taxonomy(payload: dict) -> Taxonomy:
     by_alias: dict[str, tuple[str, str]] = {}
     searchable: dict[str, tuple[str, str]] = {}
+    canonical_names: dict[str, str] = {}
+    related_map: dict[str, set[str]] = {}
     for skill in payload["skills"]:
         stable_id = str(skill["stableId"])
         canonical_name = str(skill["canonicalName"])
+        canonical_names[stable_id] = canonical_name
+        for relation in skill.get("relations", []) or ():
+            if not isinstance(relation, dict):
+                continue
+            rel_type = str(relation.get("type") or "").upper()
+            target_id = str(relation.get("targetSkillId") or "")
+            if not target_id or target_id == stable_id:
+                continue
+            if rel_type in {"BROADER", "RELATED", "SUPERSEDES"}:
+                related_map.setdefault(stable_id, set()).add(target_id)
+            elif rel_type == "NARROWER":
+                related_map.setdefault(target_id, set()).add(stable_id)
         terms = [canonical_name, str(skill["normalizedName"])]
         for alias in skill.get("aliases", []):
             terms.extend((str(alias["value"]), str(alias["normalized"])))
@@ -112,10 +145,13 @@ def build_taxonomy(payload: dict) -> Taxonomy:
         (alias, value[0], value[1])
         for alias, value in sorted(searchable.items(), key=lambda item: len(item[0]), reverse=True)
     )
+    related_targets = {sid: tuple(sorted(targets)) for sid, targets in related_map.items() if targets}
     return Taxonomy(
         version=str(payload["semanticVersion"]),
         by_alias=by_alias,
         search_aliases=search_aliases,
+        related_targets=related_targets,
+        canonical_names=canonical_names,
     )
 
 

@@ -50,7 +50,9 @@ function previewErrorMessage(error: unknown): string {
   const messages: Record<string, string> = {
     JD_NOT_FOUND: "Tin tuyển dụng này chưa có dữ liệu JD đã xác nhận để đối chiếu. Vui lòng thử lại sau hoặc chọn tin khác.",
     CV_NOT_FOUND: "Không tìm thấy dữ liệu phân tích của CV đã chọn. Vui lòng kiểm tra CV trong thư viện rồi thử lại.",
-    CV_NOT_CONFIRMED: "CV đã chọn chưa được xác nhận kết quả phân tích. Vui lòng xác nhận CV trong thư viện rồi thử lại."
+    CV_NOT_CONFIRMED: "CV đã chọn chưa được xác nhận kết quả phân tích. Vui lòng xác nhận CV trong thư viện rồi thử lại.",
+    FORBIDDEN: "Tính năng đối chiếu CV chỉ áp dụng cho tài khoản Ứng viên.",
+    JOB_MATCHING_UNSUPPORTED: "Vị trí này thuộc nhóm xem xét hồ sơ thủ công, không áp dụng chấm điểm AI tự động."
   };
   return `${messages[error.error.code] ?? error.error.message} (Mã lỗi: ${error.error.code})`;
 }
@@ -75,10 +77,11 @@ export const PreApplyMatchWidget: FC<Props> = ({
   const [showFullBreakdown, setShowFullBreakdown] = useState(false);
   const [previewingCv, setPreviewingCv] = useState<CvItem | null>(null);
   const previewRequest = useRef<AbortController | null>(null);
+  const isCandidate = Boolean(session?.roles?.includes("CANDIDATE"));
 
-  // Load user's confirmed CVs when logged in
+  // Load user's confirmed CVs when logged in as a candidate
   useEffect(() => {
-    if (!session?.accessToken || job.matchingSupported === false) {
+    if (!session?.accessToken || !isCandidate || job.matchingSupported === false) {
       setCvs([]);
       setSelectedCvId("");
       setLoadingCvs(false);
@@ -109,7 +112,7 @@ export const PreApplyMatchWidget: FC<Props> = ({
         if (!controller.signal.aborted) setLoadingCvs(false);
       });
     return () => controller.abort();
-  }, [session?.accessToken, session?.userId, job.matchingSupported, cvLoadVersion]);
+  }, [session?.accessToken, session?.userId, isCandidate, job.matchingSupported, cvLoadVersion]);
 
   // Reset match preview when job changes
   useEffect(() => {
@@ -196,8 +199,8 @@ export const PreApplyMatchWidget: FC<Props> = ({
         </div>
       </div>
 
-      {session && loadingCvs && <p className="text-sm text-ink-500 m-0" role="status">Đang tải danh sách CV…</p>}
-      {session && cvError && (
+      {session && isCandidate && loadingCvs && <p className="text-sm text-ink-500 m-0" role="status">Đang tải danh sách CV…</p>}
+      {session && isCandidate && cvError && (
         <div className="rounded-md border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-900 flex flex-wrap items-center justify-between gap-2" role="alert">
           <span>{cvError}</span>
           <button
@@ -214,7 +217,7 @@ export const PreApplyMatchWidget: FC<Props> = ({
           {error}
         </p>
       )}
-      {session && !job.jobVersionId && (
+      {session && isCandidate && !job.jobVersionId && (
         <p className="text-sm text-ink-500 m-0" role="status">Chưa có phiên bản JD được xác nhận để đối chiếu.</p>
       )}
 
@@ -233,7 +236,15 @@ export const PreApplyMatchWidget: FC<Props> = ({
         </div>
       )}
 
-      {session && !loadingCvs && !cvError && cvs.length === 0 && (
+      {session && !isCandidate && (
+        <div className="rounded-lg border border-border-subtle bg-white p-4">
+          <p className="text-sm text-ink-600 m-0 leading-relaxed">
+            Tính năng đối chiếu CV trước khi nộp dành cho tài khoản Ứng viên. Hãy đăng nhập hoặc chuyển sang không gian Ứng viên để sử dụng.
+          </p>
+        </div>
+      )}
+
+      {session && isCandidate && !loadingCvs && !cvError && cvs.length === 0 && (
         <div className="space-y-3 rounded-lg border border-border-subtle bg-white p-4">
           <p className="text-sm text-ink-600 m-0 leading-relaxed">
             Bạn chưa có CV nào ở trạng thái <strong>Đã xác nhận</strong>. Hãy tải lên và xác nhận CV để AI có thể đánh giá mức độ phù hợp với vị trí này.
@@ -250,7 +261,7 @@ export const PreApplyMatchWidget: FC<Props> = ({
         </div>
       )}
 
-      {session && cvs.length > 0 && (
+      {session && isCandidate && cvs.length > 0 && (
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 rounded-lg border border-border-subtle bg-white p-3">
             <label htmlFor="pre-match-cv-select" className="text-xs font-semibold text-ink-700 shrink-0">
@@ -308,11 +319,6 @@ export const PreApplyMatchWidget: FC<Props> = ({
                     Mức độ phù hợp với vị trí
                   </span>
                   <MatchRating match={previewResult} />
-                  {previewResult.status === "DEGRADED" && (
-                    <small className="block text-xs font-medium text-amber-800 mt-1">
-                      Chưa đủ căn cứ chấm điểm · Cần xem thủ công
-                    </small>
-                  )}
                 </div>
                 <div className="flex-1 min-w-0 space-y-1">
                   <small className="block text-xs font-semibold text-ink-500 tabular-nums-kpi">

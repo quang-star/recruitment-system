@@ -1,7 +1,5 @@
 package com.smartrecruitment.auth.user.application;
 
-import com.smartrecruitment.auth.user.application.port.AuthUserRepository;
-import com.smartrecruitment.auth.user.application.port.RoleRepository;
 import com.smartrecruitment.auth.user.domain.AuthUser;
 import org.springframework.stereotype.Service;
 

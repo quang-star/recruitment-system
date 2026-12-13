@@ -62,8 +62,8 @@ it("distinguishes a failed match request from a pending result and can retry", a
   fail = false;
   fireEvent.click(screen.getByRole("button", { name: "Thử lại điểm" }));
   const table = await screen.findByRole("table");
-  expect(await within(table).findByRole("img", { name: "Mức độ phù hợp: 4/5 sao · Phù hợp cao" })).toBeInTheDocument();
   expect(within(table).getByText("Chưa đủ căn cứ chấm điểm · Cần xem thủ công")).toBeInTheDocument();
+  expect(within(table).queryByRole("img")).not.toBeInTheDocument();
 });
 
 it("does not request AI scores for manual industries or revoked CV access", async () => {
@@ -139,7 +139,9 @@ it("switches to kanban board view, displays stages, and supports quick card stag
   expect(within(kanban).getByText("Danh sách rút gọn")).toBeInTheDocument();
   expect(within(kanban).getByText("Đã từ chối")).toBeInTheDocument();
   expect(within(kanban).getAllByRole("heading")).toHaveLength(4);
-  expect(within(kanban).getByText("Ứng viên từ dữ liệu cũ").closest("[data-stage]")).toHaveAttribute("data-stage", "SHORTLISTED");
+  const hiredCard = within(kanban).getByText("Ứng viên từ dữ liệu cũ").closest("[data-stage]")!;
+  expect(hiredCard).toHaveAttribute("data-stage", "SHORTLISTED");
+  expect(within(hiredCard as HTMLElement).getByText("Đã tuyển dụng")).toBeInTheDocument();
 
   fireEvent.click(within(kanban).getByText("Ứng viên đã qua vòng CV"));
   expect(screen.queryByRole("button", { name: "Đang phỏng vấn" })).not.toBeInTheDocument();

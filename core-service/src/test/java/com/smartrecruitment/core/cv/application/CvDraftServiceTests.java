@@ -1,6 +1,5 @@
 package com.smartrecruitment.core.cv.application;
 
-import com.smartrecruitment.core.cv.application.port.CvDraftRepository;
 import com.smartrecruitment.core.cv.domain.CvDraft;
 import com.smartrecruitment.core.cv.domain.CvDraftEntry;
 import com.smartrecruitment.core.cv.domain.CvDraftPayload;

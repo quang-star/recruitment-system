@@ -2,7 +2,7 @@ package com.smartrecruitment.core.cv.infrastructure.persistence;
 
 import com.smartrecruitment.core.shared.domain.ExternalAiConsent;
 
-import com.smartrecruitment.core.cv.application.port.CandidateCvRepository;
+import com.smartrecruitment.core.cv.application.CandidateCvRepository;
 import com.smartrecruitment.core.cv.domain.CandidateCv;
 import com.smartrecruitment.core.cv.domain.CvProcessingStatus;
 import com.smartrecruitment.core.cv.domain.CvStatus;

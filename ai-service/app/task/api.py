@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.shared.api import ApiContractError
 from app.shared.database import get_session
-from app.shared.security import require_access_token
+from app.shared.security import AuthenticatedPrincipal, require_access_token
 from app.task.application import GetProcessingTaskService, ProcessingTaskNotFoundError
 from app.task.domain import ProcessingTask, TaskState, TaskType
 from app.task.persistence import SqlAlchemyProcessingTaskRepository
@@ -42,9 +42,18 @@ class ProcessingTaskResponse(BaseModel):
 
 
 @router.get("/{task_id}", response_model=ProcessingTaskResponse)
-def get_task(task_id: BusinessId, session: Session = Depends(get_session)) -> ProcessingTaskResponse:
+def get_task(
+    task_id: BusinessId,
+    principal: AuthenticatedPrincipal = Depends(require_access_token),
+    session: Session = Depends(get_session),
+) -> ProcessingTaskResponse:
     service = GetProcessingTaskService(SqlAlchemyProcessingTaskRepository(session))
     try:
-        return ProcessingTaskResponse.from_domain(service.execute(task_id))
+        task = service.execute(task_id)
     except ProcessingTaskNotFoundError as exception:
         raise ApiContractError(404, "AI_TASK_NOT_FOUND", str(exception)) from exception
+    if "SYSTEM_ADMIN" not in principal.roles and (
+        task.owner_user_id is None or task.owner_user_id != principal.subject
+    ):
+        raise ApiContractError(404, "AI_TASK_NOT_FOUND", "Processing task was not found")
+    return ProcessingTaskResponse.from_domain(task)

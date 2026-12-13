@@ -3,7 +3,7 @@ package com.smartrecruitment.core.application.infrastructure.persistence;
 import com.smartrecruitment.core.application.application.ApplicationConflictException;
 import com.smartrecruitment.core.application.application.ApplicationSearch;
 import com.smartrecruitment.core.application.application.ApplicationSubmission;
-import com.smartrecruitment.core.application.application.port.ApplicationRepository;
+import com.smartrecruitment.core.application.application.ApplicationRepository;
 import com.smartrecruitment.core.application.domain.Application;
 import com.smartrecruitment.core.application.domain.ApplicationCvSnapshot;
 import com.smartrecruitment.core.application.domain.ApplicationSource;
@@ -350,7 +350,8 @@ public class JooqApplicationRepository implements ApplicationRepository {
         return Optional.of(new ApplicationSubmission(toDomain(replay.get()), false));
     }
 
-    private Optional<Application> findForReviewer(Long recruiterUserId, Long applicationId) {
+    @Override
+    public Optional<Application> findForReviewer(Long recruiterUserId, Long applicationId) {
         return applicationQuery().join(COMPANY_MEMBERS).on(COMPANY_MEMBERS.COMPANY_ID.eq(APPLICATIONS.COMPANY_ID))
                 .where(COMPANY_MEMBERS.USER_ID.eq(recruiterUserId))
                 .and(COMPANY_MEMBERS.STATUS.eq("ACTIVE"))

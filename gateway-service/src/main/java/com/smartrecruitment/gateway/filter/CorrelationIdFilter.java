@@ -20,7 +20,10 @@ public class CorrelationIdFilter implements GlobalFilter, Ordered {
         ServerHttpRequest request = exchange.getRequest().mutate()
                 .headers(headers -> headers.set(HEADER_NAME, correlationId))
                 .build();
-        exchange.getResponse().getHeaders().set(HEADER_NAME, correlationId);
+        exchange.getResponse().beforeCommit(() -> {
+            exchange.getResponse().getHeaders().set(HEADER_NAME, correlationId);
+            return Mono.empty();
+        });
         return chain.filter(exchange.mutate().request(request).build());
     }
 

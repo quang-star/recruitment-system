@@ -4,6 +4,7 @@ import html
 from app.shared.identities import parse_id
 import re
 from typing import Any
+import unicodedata
 from uuid import UUID, uuid5
 
 from app.taxonomy.normalizer import extract_known_skills, taxonomy_version
@@ -14,13 +15,32 @@ from app.extraction.evidence import attach_source_evidence, skill_locations
 PARSER_VERSION = "rules-v0.4.2"
 _EVIDENCE_NAMESPACE = UUID("6d3d1b4f-1d29-4eaa-8a8f-bcc2a66f7ce4")
 _PREFERRED_MARKERS = ("nice to have", "preferred", "ưu tiên", "lợi thế", "điểm cộng")
+_REQUIRED_MARKERS = (
+    "required",
+    "requirements",
+    "must have",
+    "bắt buộc",
+    "yêu cầu chính",
+    "yêu cầu công việc",
+    "yêu cầu ứng viên",
+    "qualifications",
+)
+_YEARS_RE = re.compile(r"(\d+)\s*(?:\+\s*)?(?:năm|years?)\b", re.I)
+_COMPANY_HISTORY_RE = re.compile(
+    r"\b(?:founded|established|in business|history|thành lập|phát triển|hình thành)\b",
+    re.I,
+)
+_EXP_CONTEXT_RE = re.compile(r"\b(?:experience|kinh nghiệm|exp)\b", re.I)
 _HTML_TAG_RE = re.compile(r"</?(?:p|div|br|ul|ol|li|h[1-6]|strong|b|em|i|span|a)\b[^>]*>", re.I)
 _BLOCK_BREAK_RE = re.compile(r"</?(?:p|div|ul|ol|li|h[1-6]|br\s*/?)[^>]*>", re.I)
 
 
 def _normalize_jd_text(raw: str) -> str:
     """Convert rich-text JD HTML to line-separated plain text while preserving list boundaries."""
-    if not raw or not _HTML_TAG_RE.search(raw):
+    if not raw:
+        return raw
+    raw = unicodedata.normalize("NFC", raw)
+    if not _HTML_TAG_RE.search(raw):
         return raw
     with_breaks = _BLOCK_BREAK_RE.sub("\n", raw)
     stripped = re.sub(r"<[^>]+>", "", with_breaks)
@@ -85,7 +105,7 @@ def parse_jd(job_version_id: str, source_hash: str, title: str,
         "requirements": {
             "requiredSkills": required_skills,
             "preferredSkills": preferred_skills,
-            "minimumRelevantExperienceMonths": _minimum_months(combined, ""),
+            "minimumRelevantExperienceMonths": _minimum_experience_months(requirements_text, description),
             "education": education,
             "languages": languages,
         },
@@ -102,39 +122,100 @@ def parse_jd(job_version_id: str, source_hash: str, title: str,
     return enricher("jd", combined, payload) if enricher is not None else payload
 
 
+_PREFERRED_MARKER_RE = re.compile(
+    "|".join(re.escape(marker) for marker in _PREFERRED_MARKERS),
+    re.I,
+)
+
+
+def _split_inline_preferred(line: str) -> list[tuple[str, bool | None]]:
+    """Classify a JD line into (segment, override_preferred_mode) slices.
+
+    Headings (or lines starting with a section marker) return ``None`` as override
+    when they only declare a section mode, or flip the section mode via
+    ``_line_mode_change``. Inline mentions such as ``Java, ưu tiên biết Spring Boot``
+    or single-line ``Required: Java. Preferred: Docker.`` split the trailing
+    preferred clause without mutating subsequent bullets.
+    """
+    stripped = line.strip()
+    lowered = stripped.casefold()
+    # Check whether the line starts with or acts as a section header.
+    leading = re.sub(r"^[-•*\d.)\s]+", "", lowered)
+    starts_with_preferred = any(leading.startswith(marker) for marker in _PREFERRED_MARKERS)
+    starts_with_required = any(leading.startswith(marker) for marker in _REQUIRED_MARKERS)
+    is_short_heading = len(stripped.split()) <= 6 or stripped.endswith(":")
+    has_preferred = any(marker in lowered for marker in _PREFERRED_MARKERS)
+    has_required = any(marker in lowered for marker in _REQUIRED_MARKERS)
+
+    if starts_with_preferred or (has_preferred and is_short_heading and not has_required):
+        return [(line, True)]
+    if has_preferred and not starts_with_preferred and not stripped.endswith(":"):
+        match = _PREFERRED_MARKER_RE.search(line)
+        if match is not None and match.start() > 0:
+            before = line[:match.start()]
+            after = line[match.start():]
+            before_mode = False if (starts_with_required or has_required) else None
+            return [(before, before_mode), (after, True)]
+    if starts_with_required or (has_required and is_short_heading):
+        return [(line, False)]
+
+    if has_preferred and not has_required:
+        return [(line, True)]
+
+    if has_required:
+        return [(line, False)]
+    return [(line, None)]
+
+
 def _skills(job_version_id: str, title: str, description: str,
             requirements_text: str) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
     required: list[dict[str, object]] = []
     preferred: list[dict[str, object]] = []
     seen: set[str] = set()
-    preferred_mode = False
-    lines = [title, description, *requirements_text.splitlines()]
-    for line_number, line in enumerate(lines, start=1):
-        lowered = line.casefold().strip()
-        if not lowered:
-            continue
-        if any(marker in lowered for marker in _PREFERRED_MARKERS):
-            preferred_mode = True
-        if any(marker in lowered for marker in ("required", "must have", "bắt buộc", "yêu cầu chính")):
-            preferred_mode = False
-        for skill in extract_known_skills(line):
-            if skill.stable_id in seen:
+    sections = (
+        [title, *description.splitlines()],
+        requirements_text.splitlines(),
+    )
+    line_number = 0
+    for section_lines in sections:
+        preferred_mode = False
+        for line in section_lines:
+            line_number += 1
+            lowered = line.casefold().strip()
+            if not lowered:
                 continue
-            seen.add(skill.stable_id)
-            item: dict[str, object] = {
-                "raw": skill.raw,
-                "canonicalSkillId": skill.stable_id,
-                "normalizationStatus": "KNOWN",
-                "criticality": "NORMAL" if preferred_mode else "CRITICAL",
-                "minimumMonths": _minimum_months(requirements_text, skill.raw),
-                "evidenceIds": [str(uuid5(
-                    _EVIDENCE_NAMESPACE,
-                    f"{job_version_id}:skill:{skill.stable_id}:line:{line_number}",
-                ))],
-                "confidence": 0.94,
-                "confirmedByRecruiter": False,
-            }
-            (preferred if preferred_mode else required).append(item)
+            slices = _split_inline_preferred(line)
+            if len(slices) == 1 and slices[0][1] is not None:
+                # Only update persistent mode when the line acts as a heading/prefix
+                # or has no inline split (e.g. a full preferred/required header line).
+                leading = re.sub(r"^[-•*\d.)\s]+", "", lowered)
+                is_heading_or_prefix = (
+                    len(line.strip().split()) <= 6
+                    or line.strip().endswith(":")
+                    or any(leading.startswith(m) for m in _PREFERRED_MARKERS + _REQUIRED_MARKERS)
+                )
+                if is_heading_or_prefix or slices[0][1] is False:
+                    preferred_mode = slices[0][1]
+            for segment, override_pref in slices:
+                is_preferred = preferred_mode if override_pref is None else override_pref
+                for skill in extract_known_skills(segment):
+                    if skill.stable_id in seen:
+                        continue
+                    seen.add(skill.stable_id)
+                    item: dict[str, object] = {
+                        "raw": skill.raw,
+                        "canonicalSkillId": skill.stable_id,
+                        "normalizationStatus": "KNOWN",
+                        "criticality": "NORMAL" if is_preferred else "CRITICAL",
+                        "minimumMonths": _minimum_months(requirements_text, skill.raw),
+                        "evidenceIds": [str(uuid5(
+                            _EVIDENCE_NAMESPACE,
+                            f"{job_version_id}:skill:{skill.stable_id}:line:{line_number}",
+                        ))],
+                        "confidence": 0.94,
+                        "confirmedByRecruiter": False,
+                    }
+                    (preferred if is_preferred else required).append(item)
     return required, preferred
 
 
@@ -142,13 +223,40 @@ def _sentences(value: str) -> list[str]:
     return [part.strip(" -•\t") for part in re.split(r"[\n!?;]+|(?<!\d)\.|\.(?!\d)", value) if part.strip(" -•\t")]
 
 
+def _minimum_experience_months(requirements_text: str, description: str) -> int | None:
+    req_lines = [line.strip() for line in requirements_text.splitlines() if line.strip()]
+    for line in req_lines:
+        if _COMPANY_HISTORY_RE.search(line) and not _EXP_CONTEXT_RE.search(line):
+            continue
+        if _EXP_CONTEXT_RE.search(line):
+            match = _YEARS_RE.search(line)
+            if match:
+                return int(match.group(1)) * 12
+    for line in req_lines:
+        if _COMPANY_HISTORY_RE.search(line):
+            continue
+        match = _YEARS_RE.search(line)
+        if match:
+            return int(match.group(1)) * 12
+    for line in description.splitlines():
+        cleaned = line.strip()
+        if not cleaned or _COMPANY_HISTORY_RE.search(cleaned) or not _EXP_CONTEXT_RE.search(cleaned):
+            continue
+        match = _YEARS_RE.search(cleaned)
+        if match:
+            return int(match.group(1)) * 12
+    return None
+
+
 def _minimum_months(value: str, alias: str) -> int | None:
+    lowered_value = value.casefold()
     if alias:
-        match = re.search(rf"(\d+)\s*(?:\+\s*)?(?:năm|years?)\b[^\n,;.]{{0,80}}{re.escape(alias)}", value.casefold())
+        escaped_alias = re.escape(alias.casefold())
+        match = re.search(rf"(\d+)\s*(?:\+\s*)?(?:năm|years?)\b[^\n,;.]{{0,80}}{escaped_alias}", lowered_value)
         if not match:
-            match = re.search(rf"{re.escape(alias)}[^\n,;.]{{0,80}}(\d+)\s*(?:năm|years?)\b", value.casefold())
+            match = re.search(rf"{escaped_alias}[^\n,;.]{{0,80}}(\d+)\s*(?:năm|years?)\b", lowered_value)
     else:
-        match = re.search(r"(\d+)\s*(?:\+\s*)?(?:năm|years?)\b", value.casefold())
+        match = _YEARS_RE.search(lowered_value)
     return int(match.group(1)) * 12 if match else None
 
 

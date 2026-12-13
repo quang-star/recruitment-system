@@ -14,6 +14,10 @@ from app.task.application import ProcessingTaskRepository
 from app.task.domain import ProcessingTask, TaskState, TaskType
 
 
+class StaleProcessingGenerationError(RuntimeError):
+    pass
+
+
 class ProcessingTaskRecord(Base):
     __tablename__ = "processing_tasks"
     __table_args__ = (UniqueConstraint("task_type", "resource_id", name="uk_processing_task_resource"),)
@@ -102,8 +106,9 @@ class SqlAlchemyProcessingTaskRepository(ProcessingTaskRepository):
         self._session.flush()
         return _to_domain(existing)
 
-    def complete(self, task_id: int, result_payload: dict[str, object]) -> ProcessingTask:
-        record = self._record(task_id)
+    def complete(self, task_id: int, result_payload: dict[str, object],
+                 *, expected_generation: int | None = None) -> ProcessingTask:
+        record = self._record(task_id, expected_generation=expected_generation)
         record.state = TaskState.COMPLETED.value
         record.safe_error_code = None
         record.result_payload = result_payload
@@ -111,28 +116,31 @@ class SqlAlchemyProcessingTaskRepository(ProcessingTaskRepository):
         self._session.flush()
         return _to_domain(record)
 
-    def fail(self, task_id: int, safe_error_code: str) -> ProcessingTask:
-        record = self._record(task_id)
+    def fail(self, task_id: int, safe_error_code: str,
+             *, expected_generation: int | None = None) -> ProcessingTask:
+        record = self._record(task_id, expected_generation=expected_generation)
         record.state = TaskState.FAILED.value
         record.safe_error_code = safe_error_code
         record.updated_at = _stored_time(self._session, _update_time(record))
         self._session.flush()
         return _to_domain(record)
 
-    def retry(self, task_id: int) -> ProcessingTask:
-        record = self._record(task_id)
+    def retry(self, task_id: int, *, expected_generation: int | None = None) -> ProcessingTask:
+        record = self._record(task_id, expected_generation=expected_generation)
         record.state = TaskState.RETRYING.value
         record.safe_error_code = None
         record.updated_at = _stored_time(self._session, _update_time(record))
         self._session.flush()
         return _to_domain(record)
 
-    def _record(self, task_id: int) -> ProcessingTaskRecord:
+    def _record(self, task_id: int, *, expected_generation: int | None = None) -> ProcessingTaskRecord:
         record = self._session.scalar(
             select(ProcessingTaskRecord).where(ProcessingTaskRecord.id == task_id)
         )
         if record is None:
             raise LookupError("processing task was not found")
+        if expected_generation is not None and record.processing_generation != expected_generation:
+            raise StaleProcessingGenerationError("processing task generation has advanced")
         return record
 
 

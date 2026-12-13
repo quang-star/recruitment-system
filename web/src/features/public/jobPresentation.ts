@@ -27,7 +27,15 @@ export function normalizeSearch(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 }
 
-export function formatSalary(job: PublicJob) {
+export type SalaryDisplayInput = {
+  salaryMin?: number | null;
+  salaryMax?: number | null;
+  salaryCurrency?: string | null;
+  salaryPeriod?: string | null;
+  salaryNegotiable?: boolean | null;
+};
+
+export function formatSalary(job: SalaryDisplayInput) {
   if (job.salaryNegotiable) return "Lương thỏa thuận";
   const currency = job.salaryCurrency || "VND";
   const format = (amount: number) => currency === "VND"
@@ -39,13 +47,32 @@ export function formatSalary(job: PublicJob) {
   return "Lương thỏa thuận";
 }
 
-export function formatSalaryWithPeriod(job: PublicJob): string {
+export function formatSalaryWithPeriod(job: SalaryDisplayInput): string {
   const base = formatSalary(job);
   if (job.salaryNegotiable || (job.salaryMin == null && job.salaryMax == null) || !job.salaryPeriod) {
     return base;
   }
   const periodLabel = job.salaryPeriod === "YEAR" ? "năm" : job.salaryPeriod === "HOUR" ? "giờ" : "tháng";
   return `${base} / ${periodLabel}`;
+}
+
+export function formatSalaryOrNull(job: SalaryDisplayInput): string | null {
+  if (!job.salaryNegotiable && job.salaryMin == null && job.salaryMax == null) {
+    return null;
+  }
+  return formatSalaryWithPeriod(job);
+}
+
+export function formatCompactSalary(job: SalaryDisplayInput): string {
+  if (job.salaryNegotiable && !job.salaryMin && !job.salaryMax) return "Thỏa thuận";
+  const currency = job.salaryCurrency || "VND";
+  const unit = currency === "VND" ? "tr" : ` ${currency}`;
+  const fmt = (value: number) =>
+    currency === "VND" && value >= 1_000_000 ? `${Math.round(value / 1_000_000)}` : `${value}`;
+  if (job.salaryMin && job.salaryMax) return `${fmt(job.salaryMin)}–${fmt(job.salaryMax)}${unit}`;
+  if (job.salaryMin) return `Từ ${fmt(job.salaryMin)}${unit}`;
+  if (job.salaryMax) return `Đến ${fmt(job.salaryMax)}${unit}`;
+  return job.salaryNegotiable ? "Thỏa thuận" : "Theo năng lực";
 }
 
 export function deadlineRemainingLabel(deadlineIso?: string | null): string | null {

@@ -1,6 +1,5 @@
 package com.smartrecruitment.core.candidate.application;
 
-import com.smartrecruitment.core.candidate.application.port.CandidateProfileRepository;
 import com.smartrecruitment.core.candidate.domain.CandidateProfile;
 import com.smartrecruitment.core.candidate.domain.ProfileVisibility;
 import org.springframework.stereotype.Service;

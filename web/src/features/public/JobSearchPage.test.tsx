@@ -110,3 +110,33 @@ it("supports explicit search submit, keyword clear button, quick keywords, and c
   await waitFor(() => expect(new URLSearchParams(window.location.search).get("q")).toBe("Java"));
   expect(onSelectJob).not.toHaveBeenCalled();
 });
+
+it("clears stale categoryName on category change and reset, and debounces typing with replaceState", async () => {
+  window.history.replaceState(null, "", "/?view=search&industry=99&categoryName=Legacy");
+  const replaceSpy = vi.spyOn(window.history, "replaceState");
+  const pushSpy = vi.spyOn(window.history, "pushState");
+  try {
+    render(<JobSearchPage discovery={discovery} onSelectJob={vi.fn()} />);
+    await screen.findByRole("link", { name: /Java Engineer/ });
+
+    fireEvent.click(screen.getByRole("button", { name: "Lọc theo nhóm nghề" }));
+    fireEvent.click(screen.getByRole("button", { name: /Phát triển web/ }));
+    expect(new URLSearchParams(window.location.search).has("categoryName")).toBe(false);
+    expect(new URLSearchParams(window.location.search).get("industry")).toBe("1");
+
+    replaceSpy.mockClear();
+    pushSpy.mockClear();
+    fireEvent.change(screen.getByLabelText("Tìm kiếm việc làm"), { target: { value: "Kotlin" } });
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get("q")).toBe("Kotlin"));
+    expect(replaceSpy).toHaveBeenCalled();
+    expect(pushSpy).not.toHaveBeenCalled();
+
+    window.history.replaceState(null, "", "/?view=search&industry=1&categoryName=Legacy");
+    fireEvent.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
+    expect(new URLSearchParams(window.location.search).has("categoryName")).toBe(false);
+  } finally {
+    replaceSpy.mockRestore();
+    pushSpy.mockRestore();
+    window.history.replaceState(null, "", "/");
+  }
+});

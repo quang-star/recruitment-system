@@ -1,9 +1,12 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { apiRequest } from "./client";
+import { ApiClientError, apiRequest } from "./client";
 import { usePagedResource } from "./pagination";
 
-vi.mock("./client", () => ({ apiRequest: vi.fn() }));
+vi.mock("./client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./client")>()),
+  apiRequest: vi.fn()
+}));
 beforeEach(() => vi.mocked(apiRequest).mockReset());
 
 it("requests bounded pages, resets filters to page zero and ignores a late response", async () => {
@@ -45,4 +48,39 @@ it("shows an error instead of stale results and supports retry", async () => {
   act(() => result.current.refresh());
   await waitFor(() => expect(result.current.items).toEqual(["restored"]));
   expect(result.current.error).toBeNull();
+});
+
+it("does not refetch or flash loading when accessToken rotates", async () => {
+  vi.mocked(apiRequest).mockResolvedValue({ items: ["kept"], page: 0, total: 1, size: 12 });
+  const { result, rerender } = renderHook(
+    ({ token }) => usePagedResource<string>("/jobs", {}, token),
+    { initialProps: { token: "token-1" } }
+  );
+  await waitFor(() => expect(result.current.items).toEqual(["kept"]));
+  expect(apiRequest).toHaveBeenCalledTimes(1);
+
+  rerender({ token: "token-2" });
+  expect(result.current.loading).toBe(false);
+  expect(result.current.items).toEqual(["kept"]);
+  expect(apiRequest).toHaveBeenCalledTimes(1);
+
+  act(() => result.current.refresh());
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(apiRequest).mock.calls[1][1]).toMatchObject({ accessToken: "token-2" });
+});
+
+it("builds URLs without empty ?& separator, preserves ApiClientError message, and avoids loading trap", async () => {
+  vi.mocked(apiRequest).mockRejectedValueOnce(
+    new ApiClientError(403, {
+      code: "FORBIDDEN",
+      message: "Bạn không có quyền truy cập danh sách này",
+      details: {},
+      correlationId: "corr-1",
+      timestamp: "2026-01-01T00:00:00Z"
+    })
+  );
+  const { result } = renderHook(() => usePagedResource<string>("/jobs", {}));
+  await waitFor(() => expect(result.current.error).toBe("Bạn không có quyền truy cập danh sách này"));
+  expect(vi.mocked(apiRequest).mock.calls[0][0]).toBe("/jobs?page=0&size=12");
+  expect(result.current.loading).toBe(false);
 });
