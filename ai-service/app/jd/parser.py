@@ -4,6 +4,7 @@ import html
 from app.shared.identities import parse_id
 import re
 from typing import Any
+import unicodedata
 from uuid import UUID, uuid5
 
 from app.taxonomy.normalizer import extract_known_skills, taxonomy_version
@@ -36,7 +37,10 @@ _BLOCK_BREAK_RE = re.compile(r"</?(?:p|div|ul|ol|li|h[1-6]|br\s*/?)[^>]*>", re.I
 
 def _normalize_jd_text(raw: str) -> str:
     """Convert rich-text JD HTML to line-separated plain text while preserving list boundaries."""
-    if not raw or not _HTML_TAG_RE.search(raw):
+    if not raw:
+        return raw
+    raw = unicodedata.normalize("NFC", raw)
+    if not _HTML_TAG_RE.search(raw):
         return raw
     with_breaks = _BLOCK_BREAK_RE.sub("\n", raw)
     stripped = re.sub(r"<[^>]+>", "", with_breaks)
@@ -118,13 +122,20 @@ def parse_jd(job_version_id: str, source_hash: str, title: str,
     return enricher("jd", combined, payload) if enricher is not None else payload
 
 
+_PREFERRED_MARKER_RE = re.compile(
+    "|".join(re.escape(marker) for marker in _PREFERRED_MARKERS),
+    re.I,
+)
+
+
 def _split_inline_preferred(line: str) -> list[tuple[str, bool | None]]:
     """Classify a JD line into (segment, override_preferred_mode) slices.
 
     Headings (or lines starting with a section marker) return ``None`` as override
     when they only declare a section mode, or flip the section mode via
     ``_line_mode_change``. Inline mentions such as ``Java, ưu tiên biết Spring Boot``
-    only mark the trailing clause as preferred without mutating subsequent bullets.
+    or single-line ``Required: Java. Preferred: Docker.`` split the trailing
+    preferred clause without mutating subsequent bullets.
     """
     stripped = line.strip()
     lowered = stripped.casefold()
@@ -136,22 +147,19 @@ def _split_inline_preferred(line: str) -> list[tuple[str, bool | None]]:
     has_preferred = any(marker in lowered for marker in _PREFERRED_MARKERS)
     has_required = any(marker in lowered for marker in _REQUIRED_MARKERS)
 
-    if starts_with_preferred or (has_preferred and is_short_heading):
+    if starts_with_preferred or (has_preferred and is_short_heading and not has_required):
         return [(line, True)]
+    if has_preferred and not starts_with_preferred and not stripped.endswith(":"):
+        match = _PREFERRED_MARKER_RE.search(line)
+        if match is not None and match.start() > 0:
+            before = line[:match.start()]
+            after = line[match.start():]
+            before_mode = False if (starts_with_required or has_required) else None
+            return [(before, before_mode), (after, True)]
     if starts_with_required or (has_required and is_short_heading):
         return [(line, False)]
 
     if has_preferred and not has_required:
-        earliest_idx: int | None = None
-        for marker in _PREFERRED_MARKERS:
-            idx = lowered.find(marker)
-            if idx != -1 and (earliest_idx is None or idx < earliest_idx):
-                earliest_idx = idx
-        if earliest_idx is not None and earliest_idx > 0:
-            before = line[:earliest_idx]
-            after = line[earliest_idx:]
-            # Inline preference: keep section mode for `before`, mark `after` preferred.
-            return [(before, None), (after, True)]
         return [(line, True)]
 
     if has_required:

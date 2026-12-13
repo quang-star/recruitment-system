@@ -157,3 +157,39 @@ def test_preferred_qualifications_heading_and_inline_preference_and_capitalized_
     assert req_by_raw["Java"]["minimumMonths"] == 36
     assert req_by_raw["Python"]["minimumMonths"] == 24
     assert all(s["criticality"] == "NORMAL" for s in pref_by_raw.values())
+
+
+def test_single_line_required_and_preferred_and_nfd_headings_stay_separate() -> None:
+    import unicodedata
+
+    payload = parse_jd(
+        str(legacy_id('779494ac-c858-4570-a884-6e88423b8e2b')),
+        "0" * 64,
+        "Backend Engineer",
+        "Build APIs.",
+        "Required: Java, PostgreSQL. English B2. Bachelor degree. At least 2 years experience. Preferred: Docker.",
+    )
+    assert {s["raw"] for s in payload["requirements"]["requiredSkills"]} == {"Java", "PostgreSQL"}
+    assert {s["raw"] for s in payload["requirements"]["preferredSkills"]} == {"Docker"}
+    assert payload["requirements"]["preferredSkills"][0]["criticality"] == "NORMAL"
+
+    short_inline = parse_jd(
+        str(legacy_id('779494ac-c858-4570-a884-6e88423b8e2b')),
+        "0" * 64,
+        "Backend Engineer",
+        "Build APIs.",
+        "Required: Java, preferred: Docker",
+    )
+    assert {s["raw"] for s in short_inline["requirements"]["requiredSkills"]} == {"Java"}
+    assert {s["raw"] for s in short_inline["requirements"]["preferredSkills"]} == {"Docker"}
+
+    nfd_reqs = unicodedata.normalize("NFD", "Bắt buộc: Java\nƯu tiên: Docker")
+    nfd_payload = parse_jd(
+        str(legacy_id('779494ac-c858-4570-a884-6e88423b8e2b')),
+        "0" * 64,
+        "Backend Engineer",
+        "Xây dựng hệ thống.",
+        nfd_reqs,
+    )
+    assert {s["raw"] for s in nfd_payload["requirements"]["requiredSkills"]} == {"Java"}
+    assert {s["raw"] for s in nfd_payload["requirements"]["preferredSkills"]} == {"Docker"}

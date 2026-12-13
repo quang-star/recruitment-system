@@ -1,7 +1,8 @@
 """Synthetic regression cases for section boundaries and role claims."""
+import unicodedata
 import pytest
 
-from app.cv.parser import _experience_text, _experiences, _language, _total_experience_months
+from app.cv.parser import _experience_text, _experiences, _language, _total_experience_months, parse_pdf
 
 
 @pytest.mark.parametrize("heading", [
@@ -66,3 +67,36 @@ def test_engineering_roles_are_preserved_without_substring_canonicalization(titl
     jobs = _experiences("engineering-fixture", f"{title}\n01/2020 - 12/2021", "EMBEDDED_TEXT")
     assert jobs[0]["titleRaw"] == title
     assert jobs[0]["titleCanonical"] is None
+
+
+def test_nfd_vietnamese_headings_and_diacritics_are_normalized(monkeypatch):
+    nfd_text = unicodedata.normalize(
+        "NFD",
+        "Kỹ năng\nJava, PostgreSQL\n"
+        "KINH NGHIỆM LÀM VIỆC\n"
+        "Backend Lead | Alpha Corp | 2021-01 - 2024-06\n"
+        "Phát triển hệ thống Java.\n"
+        "Học vấn\nCử nhân Công nghệ thông tin (2016 - 2020)",
+    )
+    section = _experience_text(nfd_text)
+    jobs = _experiences("nfd-fixture", section, "EMBEDDED_TEXT")
+    assert len(jobs) == 1
+    assert jobs[0]["titleRaw"] == "Backend Lead | Alpha Corp"
+    assert _language(nfd_text) == "vi"
+
+    class _FakePage:
+        def __init__(self, content: str):
+            self._content = content
+
+        def extract_text(self) -> str:
+            return self._content
+
+    class _FakeReader:
+        def __init__(self, _stream):
+            self.pages = [_FakePage(nfd_text)]
+
+    monkeypatch.setattr("app.cv.parser.PdfReader", _FakeReader)
+    parsed = parse_pdf("999", "0" * 64, b"%PDF-1.4\n", ocr_enabled=False)
+    assert len(parsed["experiences"]) == 1
+    raw_skills = {item["raw"].casefold() for item in parsed["skills"]}
+    assert raw_skills == {"java", "postgresql"}
