@@ -2,7 +2,7 @@ import { FC, useEffect, useRef, useState } from "react";
 import { PublicJob } from "../public/types";
 import { AuthSession } from "../../shared/auth/session";
 import { apiRequest, ApiClientError } from "../../shared/api/client";
-import { AlertCircleIcon, CheckCircleIcon, CvIcon } from "../../shared/components/Icon";
+import { CheckCircleIcon, CvIcon } from "../../shared/components/Icon";
 import { ApplicationMatch, MatchBreakdown } from "./MatchBreakdown";
 import { MatchRating } from "./MatchRating";
 import { CvPreviewModal } from "../../shared/components/CvPreviewModal";
@@ -185,7 +185,7 @@ export const PreApplyMatchWidget: FC<Props> = ({
   return (
     <section
       aria-labelledby="pre-match-title"
-      className="rounded-lg border border-brand-200 bg-brand-50/45 p-5 sm:p-6 space-y-4"
+      className="rounded-lg border border-border-subtle bg-white p-5 sm:p-6 shadow-card space-y-4"
     >
       <div className="flex items-start gap-2.5">
         <CvIcon size={18} className="text-brand-700 shrink-0 mt-0.5" aria-hidden="true" />
@@ -193,9 +193,11 @@ export const PreApplyMatchWidget: FC<Props> = ({
           <h3 id="pre-match-title" className="text-base sm:text-lg font-bold text-ink-900 m-0">
             Đánh giá độ phù hợp với CV trước khi nộp
           </h3>
-          <p className="text-xs sm:text-sm text-ink-600 m-0 mt-0.5">
-            Đối chiếu kỹ năng, kinh nghiệm từ CV với yêu cầu vị trí này
-          </p>
+          {session && (
+            <p className="text-xs sm:text-sm text-ink-600 m-0 mt-0.5">
+              Đối chiếu kỹ năng và kinh nghiệm trong CV với yêu cầu công việc.
+            </p>
+          )}
         </div>
       </div>
 
@@ -222,9 +224,9 @@ export const PreApplyMatchWidget: FC<Props> = ({
       )}
 
       {!session && (
-        <div className="space-y-3 rounded-lg border border-border-subtle bg-white p-4">
+        <div className="space-y-3">
           <p className="text-sm text-ink-600 m-0 leading-relaxed">
-            Đăng nhập và dùng CV của bạn để AI kiểm tra ngay mức độ phù hợp, chỉ ra kỹ năng đã có và kỹ năng còn thiếu trước khi ứng tuyển.
+            Xem kỹ năng nào đã khớp và yêu cầu nào cần làm rõ trong CV.
           </p>
           <button
             type="button"
@@ -237,7 +239,7 @@ export const PreApplyMatchWidget: FC<Props> = ({
       )}
 
       {session && !isCandidate && (
-        <div className="rounded-lg border border-border-subtle bg-white p-4">
+        <div className="border-t border-border-subtle pt-4">
           <p className="text-sm text-ink-600 m-0 leading-relaxed">
             Tính năng đối chiếu CV trước khi nộp dành cho tài khoản Ứng viên. Hãy đăng nhập hoặc chuyển sang không gian Ứng viên để sử dụng.
           </p>
@@ -245,7 +247,7 @@ export const PreApplyMatchWidget: FC<Props> = ({
       )}
 
       {session && isCandidate && !loadingCvs && !cvError && cvs.length === 0 && (
-        <div className="space-y-3 rounded-lg border border-border-subtle bg-white p-4">
+        <div className="space-y-3 border-t border-border-subtle pt-4">
           <p className="text-sm text-ink-600 m-0 leading-relaxed">
             Bạn chưa có CV nào ở trạng thái <strong>Đã xác nhận</strong>. Hãy tải lên và xác nhận CV để AI có thể đánh giá mức độ phù hợp với vị trí này.
           </p>
@@ -262,8 +264,8 @@ export const PreApplyMatchWidget: FC<Props> = ({
       )}
 
       {session && isCandidate && cvs.length > 0 && (
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 rounded-lg border border-border-subtle bg-white p-3">
+        <div className="space-y-4 border-t border-border-subtle pt-4">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
             <label htmlFor="pre-match-cv-select" className="text-xs font-semibold text-ink-700 shrink-0">
               Chọn CV đối chiếu:
             </label>
@@ -312,10 +314,10 @@ export const PreApplyMatchWidget: FC<Props> = ({
           </div>
 
           {previewResult && (
-            <div className="rounded-lg border border-border-subtle bg-white p-5 shadow-card space-y-4" role="region" aria-label="Kết quả đối chiếu">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border-subtle">
-                <div className="rounded-lg border border-brand-200 bg-brand-50/70 px-4 py-3 shrink-0">
-                  <span className="block text-xs font-semibold text-brand-800 mb-1">
+            <div className="border-t border-border-subtle pt-4 space-y-4" role="region" aria-label="Kết quả đối chiếu">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-border-subtle">
+                <div className="shrink-0 space-y-1">
+                  <span className="block text-xs font-semibold text-brand-800">
                     Mức độ phù hợp với vị trí
                   </span>
                   <MatchRating match={previewResult} />
@@ -334,14 +336,15 @@ export const PreApplyMatchWidget: FC<Props> = ({
                 Mức độ phù hợp trên thang 1–5 sao chỉ hỗ trợ đối chiếu CV với vị trí, không phải xác suất trúng tuyển.
               </p>
 
-              <div className="flex items-start gap-2.5 rounded-lg border border-border-subtle bg-slate-50 p-3.5 text-sm text-ink-700">
-                <AlertCircleIcon size={17} className="text-brand-700 shrink-0 mt-0.5" aria-hidden="true" />
-                <p className="m-0 leading-relaxed">
-                  {previewResult.status === "INSUFFICIENT_DATA"
-                    ? "Kiểm tra thông tin CV và yêu cầu công việc trước khi đối chiếu lại."
+              <p className="text-sm text-ink-700 m-0 leading-relaxed">
+                {previewResult.status === "INSUFFICIENT_DATA"
+                  ? "Kiểm tra thông tin CV và yêu cầu công việc trước khi đối chiếu lại."
+                  : previewResult.summary.totalRequiredSkills > 0 &&
+                    previewResult.summary.matchedRequiredSkills === previewResult.summary.totalRequiredSkills &&
+                    !previewResult.summary.missingSkills.length && !previewResult.summary.uncertainSkills?.length
+                    ? "CV đã thể hiện đủ kỹ năng cốt lõi. Trong thư ứng tuyển, hãy nêu một dự án bạn từng dùng các kỹ năng này."
                     : previewResult.summary.advice}
-                </p>
-              </div>
+              </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {previewResult.summary.supportedSkills.length > 0 && (
@@ -427,7 +430,7 @@ export const PreApplyMatchWidget: FC<Props> = ({
                   onClick={() => setShowFullBreakdown(!showFullBreakdown)}
                   className="text-xs font-semibold text-brand-700 hover:text-brand-800 cursor-pointer bg-transparent border-0 p-0"
                 >
-                  {showFullBreakdown ? "Thu gọn chi tiết đối chiếu ▲" : "Xem chi tiết đối chiếu đầy đủ ▼"}
+                  {showFullBreakdown ? "Thu gọn chi tiết đối chiếu" : "Xem chi tiết đối chiếu đầy đủ"}
                 </button>
               </div>
 

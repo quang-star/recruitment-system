@@ -1,5 +1,5 @@
-import { FormEvent, useEffect, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { FormEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ApiClientError, apiDownload, apiRequest } from "../../shared/api/client";
 import { AuthSession } from "../../shared/auth/session";
 import { ProfileIcon, TrashIcon, UploadIcon } from "../../shared/components/Icon";
@@ -12,7 +12,25 @@ import { PublicHomePage } from "../public/PublicHomePage";
 import { CandidateCvPanel } from "./CandidateCvPanel";
 import { CandidateDashboard } from "./CandidateDashboard";
 import { CandidateJobsPanel } from "./CandidateJobsPanel";
+import { CandidateRecommendationsPanel } from "./CandidateRecommendationsPanel";
+import type { CvBuilderRouteState } from "./cv-builder/CvBuilderPage";
 import { CandidateView } from "./navigation";
+
+function CvBuilderLoadError() {
+  return (
+    <main className="mx-auto max-w-lg px-4 py-12">
+      <ErrorBanner
+        tone="error"
+        message="Không tải được trình tạo CV. Kiểm tra kết nối hoặc tải lại trang để mở phiên bản mới."
+        action={<Button type="button" variant="secondary" onClick={() => window.location.reload()}>Tải lại trang</Button>}
+      />
+    </main>
+  );
+}
+
+const CvBuilderPage = lazy(() =>
+  import("./cv-builder/CvBuilderPage").catch(() => ({ default: CvBuilderLoadError }))
+);
 
 export type CandidateProfile = {
   candidateProfileId?: string;
@@ -54,6 +72,7 @@ const ALLOWED_VIEWS: readonly CandidateView[] = [
   "dashboard",
   "profile",
   "cv",
+  "recommendations",
   "jobs",
   "applications",
   "notifications",
@@ -119,6 +138,8 @@ function viewRoute(view: CandidateView): string {
       return routes.candidate.profile;
     case "cv":
       return routes.candidate.cv;
+    case "recommendations":
+      return routes.candidate.recommendations;
     case "applications":
       return routes.candidate.applications;
     case "notifications":
@@ -132,6 +153,7 @@ function viewRoute(view: CandidateView): string {
 
 function CandidateProfilePageInner({ session, onLogout }: CandidateProfilePageProps) {
   const location = useLocation();
+  const routerNavigate = useNavigate();
   const navigate = useSafeNavigate();
   const [profile, setProfile] = useState<CandidateProfile | null>(null);
   const [form, setForm] = useState<ProfileFormState>(emptyForm);
@@ -149,18 +171,23 @@ function CandidateProfilePageInner({ session, onLogout }: CandidateProfilePagePr
 
   const searchParams = new URLSearchParams(location.search);
   const legacyView = searchParams.get("candidate");
+  const normalizedPath = location.pathname.replace(/\/+$/, "") || "/";
+  const isCvBuilderRoute = normalizedPath === "/candidate/cv/builder";
+  const routeOverlayEditor =
+    (location.state as { overlayEditor?: { initialBytes: Uint8Array | null; initialTitle: string } } | null)
+      ?.overlayEditor ?? null;
 
   const activeView: CandidateView = (() => {
     if (legacyView && ALLOWED_VIEWS.includes(legacyView as CandidateView)) {
       return legacyView as CandidateView;
     }
-    const path = location.pathname.replace(/\/+$/, "") || "/";
-    if (path === "/candidate" || path === "/candidate/dashboard") return "dashboard";
-    if (path === "/candidate/profile") return "profile";
-    if (path === "/candidate/cv") return "cv";
-    if (path === "/candidate/applications") return "applications";
-    if (path === "/candidate/notifications") return "notifications";
-    if (path === "/candidate/security") return "security";
+    if (normalizedPath === "/candidate" || normalizedPath === "/candidate/dashboard") return "dashboard";
+    if (normalizedPath === "/candidate/profile") return "profile";
+    if (normalizedPath === "/candidate/cv") return "cv";
+    if (normalizedPath === "/candidate/recommendations") return "recommendations";
+    if (normalizedPath === "/candidate/applications") return "applications";
+    if (normalizedPath === "/candidate/notifications") return "notifications";
+    if (normalizedPath === "/candidate/security") return "security";
     return "jobs";
   })();
 
@@ -346,21 +373,62 @@ function CandidateProfilePageInner({ session, onLogout }: CandidateProfilePagePr
     }
   }
 
+  function handleProfileUpdatedFromChild(updated: CandidateProfile) {
+    setProfile(updated);
+    setForm({
+      displayName: updated.displayName ?? "",
+      headline: updated.headline ?? "",
+      locationText: updated.locationText ?? "",
+      visibility: updated.visibility ?? "APPLICATION_ONLY",
+      phoneNumber: updated.phoneNumber ?? "",
+      contactEmail: updated.contactEmail ?? "",
+      linkedinUrl: updated.linkedinUrl ?? "",
+      githubUrl: updated.githubUrl ?? "",
+      portfolioUrl: updated.portfolioUrl ?? "",
+      avatarUrl: updated.avatarUrl ?? "",
+      bio: updated.bio ?? "",
+    });
+    setFailedAvatarUrl(null);
+  }
+
+  function handleOpenBuilder(launch: CvBuilderRouteState) {
+    const target = launch.draft
+      ? `${routes.candidate.cvBuilder}?draft=${encodeURIComponent(launch.draft.draftId)}`
+      : routes.candidate.cvBuilder;
+    routerNavigate(target, { state: launch });
+  }
+
   const candidateDisplayName = profile?.displayName || form.displayName || "Ứng viên";
 
   const savedAvatar = uploadedAvatar ?? safeExternalUrl(profile?.avatarUrl);
   const safeAvatar = form.avatarUrl.startsWith("/api/v2/candidates/me/avatar/") ? uploadedAvatar : safeExternalUrl(form.avatarUrl);
   const avatarHasError = Boolean(safeAvatar && failedAvatarUrl === safeAvatar);
   const hasAvatar = Boolean(profile?.avatarUrl || form.avatarUrl.trim());
-  const safeLinkedIn = safeExternalUrl(form.linkedinUrl);
-  const safeGitHub = safeExternalUrl(form.githubUrl);
-  const safePortfolio = safeExternalUrl(form.portfolioUrl);
   const initials = candidateDisplayName
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("") || "UV";
+
+  if (isCvBuilderRoute) {
+    return (
+      <Suspense
+        fallback={
+          <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#e5eaf0]">
+            <p className="m-0 text-sm font-medium text-ink-600">Đang mở trình tạo CV…</p>
+          </div>
+        }
+      >
+        <CvBuilderPage
+          session={session}
+          profile={profile}
+          onProfileUpdated={handleProfileUpdatedFromChild}
+          onLogout={onLogout}
+        />
+      </Suspense>
+    );
+  }
 
   return (
     <PublicHomePage
@@ -387,31 +455,31 @@ function CandidateProfilePageInner({ session, onLogout }: CandidateProfilePagePr
       )}
 
       {activeView === "profile" && (
-        <div className="space-y-6">
+        <div className="mx-auto max-w-[80rem] space-y-6">
           <PageHeader
-            eyebrow="Không gian Ứng viên"
             title="Hồ sơ ứng viên"
-            subtitle="Cập nhật thông tin liên hệ, giới thiệu bản thân và kiểm soát mức độ hiển thị với nhà tuyển dụng."
+            subtitle="Chỉnh sửa thông tin liên hệ và quyền hiển thị hồ sơ."
+            actions={
+              <Button type="button" size="sm" onClick={() => navigate(routes.candidate.cvBuilder)}>
+                Tạo CV từ hồ sơ này
+              </Button>
+            }
           />
 
           {saveMessage && <ErrorBanner tone="success" message={saveMessage} />}
           {error && <ErrorBanner tone="error" message={error} />}
 
           {loading ? (
-            <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6">
-              <Skeleton className="h-96" />
-              <Skeleton className="h-72" />
-            </div>
+            <Skeleton className="h-96" />
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6 items-start">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Thông tin cơ bản &amp; liên hệ</CardTitle>
-                  <CardDescription>
-                    Thông tin này chỉ chia sẻ khi bạn chủ động nộp hồ sơ ứng tuyển cho một vị trí.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
+            <Card>
+              <CardHeader>
+                <CardTitle>Thông tin cơ bản &amp; liên hệ</CardTitle>
+                <CardDescription>
+                  Thông tin này chỉ chia sẻ khi bạn chủ động nộp hồ sơ ứng tuyển cho một vị trí.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
                   <form onSubmit={handleSubmitProfile} className="space-y-5">
                     <div
                       data-testid="candidate-avatar-dropzone"
@@ -674,114 +742,39 @@ function CandidateProfilePageInner({ session, onLogout }: CandidateProfilePagePr
 
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border-subtle">
                       <span className="text-xs text-ink-500">
-                        Phiên bản hồ sơ #{profile?.version ?? 0}
+                        Thông tin liên hệ chỉ hiển thị cho nhà tuyển dụng khi bạn nộp hồ sơ.
                       </span>
                       <Button type="submit" disabled={saving || uploadingAvatar}>
                         {saving ? "Đang lưu…" : "Cập nhật hồ sơ"}
                       </Button>
                     </div>
                   </form>
-                </CardContent>
-              </Card>
-
-              <Card className="lg:sticky lg:top-20">
-                <CardHeader>
-                  <CardTitle>Xem trước thẻ hồ sơ</CardTitle>
-                  <CardDescription>Hiển thị tóm tắt thông tin cá nhân</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex items-center gap-3.5">
-                    <button
-                      type="button"
-                      disabled={uploadingAvatar || saving}
-                      onClick={() => avatarInputRef.current?.click()}
-                      aria-label="Đổi ảnh đại diện từ thẻ xem trước"
-                      title="Nhấn để chọn ảnh đại diện"
-                      className="group relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-border-subtle bg-transparent p-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed"
-                    >
-                      {safeAvatar && !avatarHasError ? (
-                        <img
-                          src={safeAvatar}
-                          alt={candidateDisplayName}
-                          referrerPolicy="no-referrer"
-                          onError={() => setFailedAvatarUrl(safeAvatar)}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div className="h-full w-full bg-brand-100 text-brand-700 font-bold text-lg flex items-center justify-center">
-                          {initials || <ProfileIcon size={22} />}
-                        </div>
-                      )}
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-x-0 bottom-0 bg-slate-900/65 py-0.5 text-[10px] font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-                      >
-                        Đổi ảnh
-                      </span>
-                    </button>
-                    <div className="min-w-0">
-                      <p className="text-base font-bold text-ink-900 truncate m-0">{candidateDisplayName}</p>
-                      <p className="text-xs text-ink-600 truncate m-0 mt-0.5">
-                        {form.headline.trim() || "Chưa thêm chức danh mục tiêu"}
-                      </p>
-                      {form.locationText.trim() && (
-                        <p className="text-xs text-ink-500 m-0 mt-0.5">{form.locationText.trim()}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    <Badge tone={form.visibility === "PRIVATE" ? "neutral" : "info"}>
-                      {form.visibility === "PRIVATE" ? "Hồ sơ riêng tư" : "Chia sẻ khi ứng tuyển"}
-                    </Badge>
-                  </div>
-
-                  {form.bio.trim() && (
-                    <p className="text-xs text-ink-600 leading-relaxed m-0 line-clamp-4">{form.bio.trim()}</p>
-                  )}
-
-                  {(safeLinkedIn || safeGitHub || safePortfolio) && (
-                    <div className="pt-3 border-t border-border-subtle flex flex-wrap gap-2 text-xs">
-                      {safeLinkedIn && (
-                        <a
-                          href={safeLinkedIn}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-brand-700 hover:underline"
-                        >
-                          LinkedIn
-                        </a>
-                      )}
-                      {safeGitHub && (
-                        <a
-                          href={safeGitHub}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-brand-700 hover:underline"
-                        >
-                          GitHub
-                        </a>
-                      )}
-                      {safePortfolio && (
-                        <a
-                          href={safePortfolio}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-brand-700 hover:underline"
-                        >
-                          Portfolio
-                        </a>
-                      )}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </div>
+              </CardContent>
+            </Card>
           )}
         </div>
       )}
 
-      {activeView === "cv" && <CandidateCvPanel session={session} onLogout={onLogout} />}
+      {activeView === "cv" && (
+        <CandidateCvPanel
+          session={session}
+          profile={profile}
+          onProfileUpdated={handleProfileUpdatedFromChild}
+          onOpenBuilder={handleOpenBuilder}
+          initialOverlayEditor={routeOverlayEditor}
+          onLogout={onLogout}
+          onRecommendJobs={(cvId) => navigate(`${routes.candidate.recommendations}?cv=${encodeURIComponent(cvId)}`)}
+        />
+      )}
+      {activeView === "recommendations" && (
+        <CandidateRecommendationsPanel
+          session={session}
+          onOpenCvLibrary={() => navigateView("cv")}
+          onOpenJob={(jobId) => navigate(routes.jobDetail(jobId))}
+          onOpenCompany={(companyId) => navigate(routes.companyProfile(companyId))}
+          onLogout={onLogout}
+        />
+      )}
       {activeView === "applications" && <CandidateJobsPanel session={session} applicationsOnly />}
       {activeView === "notifications" && <NotificationCenter session={session} onLogout={onLogout} />}
       {activeView === "security" && <AccountSecurityPanel session={session} onLogout={onLogout} />}

@@ -113,6 +113,7 @@ export function LoginPage({
   const [accountType, setAccountType] = useState<"CANDIDATE" | "RECRUITER">(initialAccountType);
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [registrationMessage, setRegistrationMessage] = useState<string | null>(null);
@@ -195,11 +196,10 @@ export function LoginPage({
         onSuccess(session);
       }
     } catch (requestError) {
-      setError(
-        requestError instanceof ApiClientError
-          ? requestError.error.message
-          : "Không thể kết nối tới Gateway. Vui lòng thử lại."
-      );
+      const apiError = requestError instanceof ApiClientError ? requestError.error : null;
+      setError(apiError?.code === "INVALID_CREDENTIALS"
+        ? "Email hoặc mật khẩu chưa đúng. Hãy kiểm tra lại và thử lại."
+        : apiError?.message ?? "Không kết nối được với máy chủ. Vui lòng thử lại.");
     } finally {
       setSubmitting(false);
     }
@@ -311,17 +311,40 @@ export function LoginPage({
                 </button>
               )}
             </div>
-            <input
-              id="auth-password"
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              autoComplete={mode === "register" ? "new-password" : "current-password"}
-              minLength={8}
-              placeholder={mode === "register" ? "Tối thiểu 8 ký tự" : undefined}
-              required
-              className={inputClass}
-            />
+            <div className="relative mt-1.5">
+              <input
+                id="auth-password"
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete={mode === "register" ? "new-password" : "current-password"}
+                minLength={8}
+                placeholder={mode === "register" ? "Tối thiểu 8 ký tự" : undefined}
+                required
+                className="h-10 w-full rounded-md border border-border-strong bg-white pl-3.5 pr-10 text-sm text-ink-900 placeholder:text-ink-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                aria-pressed={showPassword}
+                className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded text-ink-400 hover:bg-slate-100 hover:text-ink-700 cursor-pointer border-0 bg-transparent"
+              >
+                {showPassword ? (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+                    <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+                    <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+                    <line x1="2" x2="22" y1="2" y2="22" />
+                  </svg>
+                ) : (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                )}
+              </button>
+            </div>
             {mode === "register" && (
               <p className="text-xs text-ink-500 mt-1 mb-0">Mật khẩu tài khoản mới tối thiểu 8 ký tự.</p>
             )}
@@ -329,17 +352,55 @@ export function LoginPage({
         )}
 
         {mode === "register" && (
-          <label className="block text-sm font-medium text-ink-800">
-            Loại tài khoản
+          <div className="space-y-1.5">
+            <label htmlFor="register-account-type" className="block text-sm font-medium text-ink-800">
+              Loại tài khoản
+            </label>
             <select
+              id="register-account-type"
               value={accountType}
               onChange={(event) => setAccountType(event.target.value as "CANDIDATE" | "RECRUITER")}
-              className={inputClass}
+              className="sr-only"
+              tabIndex={-1}
             >
               <option value="CANDIDATE">Ứng viên</option>
               <option value="RECRUITER">Nhà tuyển dụng</option>
             </select>
-          </label>
+            <div
+              role="radiogroup"
+              aria-label="Chọn loại tài khoản"
+              className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+            >
+              {(
+                [
+                  { value: "CANDIDATE", title: "Ứng viên", desc: "Tìm việc & quản lý CV" },
+                  { value: "RECRUITER", title: "Nhà tuyển dụng", desc: "Đăng tin & sàng lọc hồ sơ" }
+                ] as const
+              ).map((option) => {
+                const selected = accountType === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setAccountType(option.value)}
+                    className={cn(
+                      "rounded-lg border p-3 text-left transition-all cursor-pointer",
+                      selected
+                        ? "border-brand-600 bg-brand-50/70 ring-1 ring-brand-600"
+                        : "border-border-strong bg-white hover:border-slate-400"
+                    )}
+                  >
+                    <span className={cn("block text-sm font-semibold", selected ? "text-brand-800" : "text-ink-900")}>
+                      {option.title}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-ink-500">{option.desc}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         )}
 
         {registrationMessage && (

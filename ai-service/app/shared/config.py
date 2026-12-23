@@ -69,9 +69,11 @@ class Settings(BaseSettings):
     career_catalog_timeout_seconds: float = Field(default=3.0, ge=0.1, le=5)
     jd_core_access_base_url: str = Field(default="http://core-service:8082/api/v2/jobs/versions")
     jd_core_access_timeout_seconds: float = Field(default=3.0, ge=0.1, le=5)
+    matching_core_jobs_url: str = Field(default="http://core-service:8082/api/v2/public/jobs/matchable")
+    matching_core_jobs_timeout_seconds: float = Field(default=3.0, ge=0.1, le=10.0)
     reprocessing_core_eligibility_url: str = Field(default="http://core-service:8082/api/v2/dashboard/reprocessing/eligibility")
     reprocessing_core_timeout_seconds: float = Field(default=3.0, ge=0.1, le=5)
-    matching_mode: Literal["baseline", "shadow"] = "baseline"
+    matching_mode: Literal["baseline", "shadow", "hybrid"] = "baseline"
     semantic_cache_directory: str | None = None
     semantic_max_input_chars: int = Field(default=20000, ge=100, le=60000)
 

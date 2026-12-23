@@ -120,10 +120,7 @@ export function AdminAuditPanel({ accessToken }: { accessToken: string }) {
   return (
     <Card as="section" padding="md" className="space-y-5" aria-label="Tra cứu nhật ký">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle pb-4">
-        <div>
-          <h2 className="text-lg font-bold text-ink-900 m-0">Tra cứu nhật ký</h2>
-          <p className="text-xs text-ink-600 m-0 mt-0.5">Chọn danh mục nghề hoặc kỹ năng để tìm lịch sử tương ứng.</p>
-        </div>
+        <h2 className="m-0 text-lg font-semibold text-ink-900">Tra cứu nhật ký</h2>
 
         <div className="flex flex-wrap items-end gap-2.5">
           <label className="block text-xs font-semibold text-ink-700">
@@ -151,37 +148,11 @@ export function AdminAuditPanel({ accessToken }: { accessToken: string }) {
       </div>
 
       <form
-        className="space-y-3 rounded-lg border border-border-subtle bg-slate-50/70 p-4"
+        className="space-y-3 py-1"
         onSubmit={filter}
         aria-label="Bộ lọc nhật ký"
       >
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <label className="block text-xs font-semibold text-ink-700">
-            ID người thực hiện
-            <input
-              className={fieldClass}
-              placeholder="Ví dụ: 7"
-              maxLength={19}
-              inputMode="numeric"
-              pattern={businessIdPattern}
-              value={draft.actor}
-              onChange={(event) => field("actor", event.target.value)}
-            />
-          </label>
-
-          <label className="block text-xs font-semibold text-ink-700">
-            ID danh mục / kỹ năng
-            <input
-              className={fieldClass}
-              placeholder="Ví dụ: 60"
-              maxLength={19}
-              inputMode="numeric"
-              pattern={businessIdPattern}
-              value={draft.resourceId}
-              onChange={(event) => field("resourceId", event.target.value)}
-            />
-          </label>
-
           <label className="block text-xs font-semibold text-ink-700">
             Hành động nhật ký
             <select
@@ -197,18 +168,6 @@ export function AdminAuditPanel({ accessToken }: { accessToken: string }) {
                 </option>
               ))}
             </select>
-          </label>
-
-          <label className="block text-xs font-semibold text-ink-700">
-            Mã tương quan nhật ký
-            <input
-              className={fieldClass}
-              placeholder="UUID, ví dụ: c75866ba-..."
-              maxLength={36}
-              pattern={uuidPattern}
-              value={draft.correlationId}
-              onChange={(event) => field("correlationId", event.target.value)}
-            />
           </label>
 
           <label className="block text-xs font-semibold text-ink-700">
@@ -231,6 +190,54 @@ export function AdminAuditPanel({ accessToken }: { accessToken: string }) {
             />
           </label>
         </div>
+
+        <details
+          open={Boolean(draft.actor || draft.resourceId || draft.correlationId)}
+          className="rounded-md border border-border-subtle bg-white px-3.5 py-2.5"
+        >
+          <summary className="cursor-pointer text-xs font-semibold text-ink-700 hover:text-ink-900 select-none">
+            Bộ lọc nâng cao (ID / mã tương quan)
+          </summary>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            <label className="block text-xs font-semibold text-ink-700">
+              ID người thực hiện
+              <input
+                className={fieldClass}
+                placeholder="Ví dụ: 7"
+                maxLength={19}
+                inputMode="numeric"
+                pattern={businessIdPattern}
+                value={draft.actor}
+                onChange={(event) => field("actor", event.target.value)}
+              />
+            </label>
+
+            <label className="block text-xs font-semibold text-ink-700">
+              ID danh mục / kỹ năng
+              <input
+                className={fieldClass}
+                placeholder="Ví dụ: 60"
+                maxLength={19}
+                inputMode="numeric"
+                pattern={businessIdPattern}
+                value={draft.resourceId}
+                onChange={(event) => field("resourceId", event.target.value)}
+              />
+            </label>
+
+            <label className="block text-xs font-semibold text-ink-700">
+              Mã tương quan nhật ký
+              <input
+                className={fieldClass}
+                placeholder="UUID, ví dụ: c75866ba-..."
+                maxLength={36}
+                pattern={uuidPattern}
+                value={draft.correlationId}
+                onChange={(event) => field("correlationId", event.target.value)}
+              />
+            </label>
+          </div>
+        </details>
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <Button type="submit" variant="primary" size="sm">
@@ -266,10 +273,10 @@ export function AdminAuditPanel({ accessToken }: { accessToken: string }) {
               <table className="w-full border-collapse text-left text-sm">
                 <caption className="sr-only">Các thay đổi được ghi nhận</caption>
                 <thead className="bg-slate-50/90 border-b border-border-subtle">
-                  <tr className="text-xs font-semibold uppercase tracking-wider text-ink-500">
+                  <tr className="text-xs font-semibold text-ink-600">
                     <th className="w-28 px-4 py-2.5 whitespace-nowrap">Hành động</th>
                     <th className="px-3 py-2.5">Danh mục / kỹ năng</th>
-                    <th className="w-36 px-3 py-2.5 whitespace-nowrap">Người thực hiện</th>
+                    <th className="min-w-[210px] px-3 py-2.5 whitespace-nowrap">Người thực hiện</th>
                     <th className="px-3 py-2.5">Lý do</th>
                     <th className="w-36 px-3 py-2.5 whitespace-nowrap">Thời điểm</th>
                     <th className="w-28 px-4 py-2.5 text-right whitespace-nowrap">Thao tác</th>
@@ -293,19 +300,19 @@ export function AdminAuditPanel({ accessToken }: { accessToken: string }) {
                         )}
                       >
                         <td className="px-4 py-3 align-middle">
-                          <Badge tone="brand">{actions[item.action] ?? item.action}</Badge>
+                          <span className="text-sm font-medium text-ink-900">{actions[item.action] ?? item.action}</span>
                         </td>
                         <td className="px-3 py-3 align-middle text-sm font-medium text-ink-900 break-words">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span>{name(after)}</span>
-                            {afterStatus && <Badge tone="neutral">{afterStatus}</Badge>}
+                            {afterStatus && <span className="text-xs font-normal text-ink-600">· {afterStatus}</span>}
                           </div>
                           <span className="mt-0.5 block font-mono text-xs text-ink-500">#{item.resourceId}</span>
                         </td>
                         <td className="px-3 py-3 align-middle text-xs text-ink-700">
                           {actorUser ? (
                             <>
-                              <span className="block font-medium text-ink-900 break-all">{actorUser.email}</span>
+                              <span className="block font-medium text-ink-900 whitespace-nowrap">{actorUser.email}</span>
                               <span className="block text-ink-500">
                                 #{actor}{actorRole ? ` · ${actorRole}` : ""} · {item.version !== null ? `Phiên bản ${item.version}` : legacyMissing}
                               </span>
@@ -371,7 +378,7 @@ export function AdminAuditPanel({ accessToken }: { accessToken: string }) {
         onClose={() => setSelectedId(null)}
         size="lg"
         title={selectedEntry ? `${actions[selectedEntry.action] ?? selectedEntry.action} · ${name(state(selectedEntry.after ?? selectedEntry.afterState))}` : undefined}
-        description={selectedEntry ? `ID danh mục / kỹ năng: #${selectedEntry.resourceId} · ${service === "CORE" ? "Danh mục nghề (Core)" : "Kỹ năng (AI)"}` : undefined}
+        description={selectedEntry ? `${service === "CORE" ? "Danh mục nghề" : "Kỹ năng"} · ${selectedEntry.resourceId}` : undefined}
       >
         {selectedEntry && (
           <div className="pt-4">
@@ -416,7 +423,7 @@ function AuditRecord({
   const actor = service === "CORE" ? item.actorUserId : item.actorId;
   const actorRole = actorUser ? formatAdminUserRole(actorUser.roles) : null;
   return (
-    <div className="rounded-lg border border-border-subtle bg-slate-50/70 p-4 space-y-3 break-words">
+    <div className="space-y-4 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-2.5">
         <Badge tone="brand">{actions[item.action] ?? item.action}</Badge>
         <p className="text-xs text-ink-500 m-0">

@@ -163,11 +163,7 @@ export function NotificationDetailModal({
         <div className="pt-4 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={typeInfo.tone}>
-                <span>
-                  {typeInfo.icon} {typeInfo.label}
-                </span>
-              </Badge>
+              <Badge tone={typeInfo.tone}>{typeInfo.label}</Badge>
               <Badge tone={notification.readAt ? "neutral" : "brand"}>
                 {notification.readAt ? "Đã đọc" : "Chưa đọc"}
               </Badge>
@@ -180,7 +176,7 @@ export function NotificationDetailModal({
             </div>
           </div>
 
-          <div className="rounded-lg border border-border-subtle bg-slate-50/70 p-4">
+          <div className="border-b border-border-subtle pb-4">
             <p className="text-sm text-ink-800 m-0 leading-relaxed whitespace-pre-line">
               {notification.message}
             </p>
@@ -189,7 +185,7 @@ export function NotificationDetailModal({
           {applicationTarget ? (
             <section className="space-y-4" aria-label="Thông tin hồ sơ liên quan">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-ink-500 m-0">
+                <h3 className="text-sm font-semibold text-ink-800 m-0">
                   Hồ sơ ứng tuyển liên quan
                 </h3>
                 <span className="text-xs text-ink-400">Mã hồ sơ #{applicationTarget.applicationId}</span>
@@ -268,7 +264,7 @@ export function NotificationDetailModal({
 
                   {history.length > 0 && (
                     <div className="rounded-lg border border-border-subtle bg-white p-4">
-                      <p className="text-xs font-bold uppercase tracking-wider text-ink-500 m-0 mb-2.5">
+                      <p className="text-sm font-semibold text-ink-800 m-0 mb-2.5">
                         Lịch sử trạng thái
                       </p>
                       <ol className="status-timeline space-y-2 border-l-2 border-brand-200 pl-4 m-0 list-none">

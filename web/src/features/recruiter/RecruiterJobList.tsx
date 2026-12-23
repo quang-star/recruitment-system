@@ -1,14 +1,13 @@
 import {
-  BarChartIcon,
   JobsIcon,
   PencilIcon,
   SearchIcon,
   UsersIcon
 } from "../../shared/components/Icon";
 import { PageControls } from "../../shared/components/PageControls";
-import { Badge, Button, Card, EmptyState, ErrorBanner, Skeleton, cn } from "../../shared/ui";
+import { ActionMenu, type ActionMenuItem, Badge, Button, Card, EmptyState, ErrorBanner, Skeleton, cn } from "../../shared/ui";
 import { formatJobLocation, workModeLabel } from "../public/jobPresentation";
-import { CategoryFilterValue, JobCategoryFilter } from "./JobCategoryFilter";
+import { CategoryFilterValue, emptyCategoryFilter, JobCategoryFilter } from "./JobCategoryFilter";
 import {
   extractJobSkills,
   formatJobSalary,
@@ -37,6 +36,7 @@ type Props = {
   jobs: Job[];
   paging: JobListPaging;
   companyCounts?: CompanyJobCounts | null;
+  applicationCounts?: Record<string, number>;
   canRecruit: boolean;
   canPublish: boolean;
   jobSearch: string;
@@ -74,10 +74,26 @@ function KpiTile({ label, value, tone }: { label: string; value: number; tone?: 
   );
 }
 
+function draftNextTab(job: Job): WorkspaceTab {
+  if (job.matchingSupported === false) return "editor";
+  if (job.jdProcessingStatus === "PARSED") return "review";
+  if (job.jdProcessingStatus === "CONFIRMED") return "preview";
+  return "editor";
+}
+
+function draftProcessingBadge(status: Job["jdProcessingStatus"]): { label: string; tone: "success" | "warning" | "danger" | "neutral" } | null {
+  if (!status || status === "NOT_REQUIRED") return null;
+  if (status === "CONFIRMED") return { label: "Đã xác nhận AI", tone: "success" };
+  if (status === "PARSED") return { label: "Chờ xác nhận AI", tone: "warning" };
+  if (status === "FAILED") return { label: "Lỗi phân tích AI", tone: "danger" };
+  return { label: "Đang phân tích AI", tone: "neutral" };
+}
+
 export function RecruiterJobList({
   jobs,
   paging,
   companyCounts,
+  applicationCounts = {},
   canRecruit,
   canPublish,
   jobSearch,
@@ -94,6 +110,14 @@ export function RecruiterJobList({
   onSelectJob,
   onChangeState
 }: Props) {
+  const filtered = statusFilter !== "ALL" || Boolean(jobSearch.trim()) || Object.values(categoryFilter).some(Boolean);
+
+  function clearFilters() {
+    onJobSearchChange("");
+    onCategoryFilterChange(emptyCategoryFilter);
+    onStatusFilterChange("ALL");
+  }
+
   return (
     <div className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-4">
@@ -101,9 +125,6 @@ export function RecruiterJobList({
           <h2 className="text-xl sm:text-2xl font-bold text-ink-900 m-0">
             Tin tuyển dụng
           </h2>
-          <p className="text-sm text-ink-600 m-0 mt-1">
-            Theo dõi trạng thái các vị trí tuyển dụng, tiến trình ứng viên và phân tích hồ sơ
-          </p>
         </div>
         {canRecruit && (
           <Button variant="primary" size="md" onClick={onNewJob}>
@@ -204,13 +225,15 @@ export function RecruiterJobList({
             <div className="p-4"><Skeleton className="h-12 w-full" /></div>
           </div>
         </div>
-      ) : jobs.length === 0 ? (
+      ) : paging.error ? null : jobs.length === 0 ? (
         <EmptyState
           icon={<JobsIcon size={24} />}
-          title="Chưa có tin tuyển dụng nào phù hợp"
-          description="Tạo tin tuyển dụng mới để bắt đầu tiếp nhận và quản lý hồ sơ ứng viên."
+          title={filtered ? "Không có tin phù hợp với bộ lọc" : "Chưa có tin tuyển dụng"}
+          description={filtered ? undefined : canRecruit ? "Tạo tin để bắt đầu nhận hồ sơ ứng viên." : undefined}
           action={
-            canRecruit ? (
+            filtered ? (
+              <Button variant="secondary" onClick={clearFilters}>Xóa bộ lọc</Button>
+            ) : canRecruit ? (
               <Button variant="primary" size="md" onClick={onNewJob}>
                 + Tạo tin tuyển dụng đầu tiên
               </Button>
@@ -227,6 +250,10 @@ export function RecruiterJobList({
             const locationLabel = formatJobLocation(job);
             const workModeText = workModeLabel(job.workMode);
             const categoryText = job.category?.industryName;
+            const processingBadge = isDraft && job.matchingSupported !== false
+              ? draftProcessingBadge(job.jdProcessingStatus)
+              : null;
+            const appCount = !isDraft ? applicationCounts[job.jobId] : undefined;
 
             return (
               <article
@@ -238,7 +265,7 @@ export function RecruiterJobList({
                     <button
                       type="button"
                       className="job-card-title-link bg-transparent border-0 p-0 text-left text-[15px] font-semibold text-ink-900 leading-snug cursor-pointer truncate max-w-full"
-                      onClick={() => onSelectJob(job, "pipeline")}
+                      onClick={() => onSelectJob(job, isDraft ? "editor" : "pipeline")}
                     >
                       {job.title}
                     </button>
@@ -254,6 +281,9 @@ export function RecruiterJobList({
                     </Badge>
                     {job.matchingSupported === false && (
                       <Badge tone="info">Sàng lọc thủ công</Badge>
+                    )}
+                    {processingBadge && (
+                      <Badge tone={processingBadge.tone}>{processingBadge.label}</Badge>
                     )}
                   </div>
 
@@ -281,49 +311,67 @@ export function RecruiterJobList({
                         <span className="text-ink-600">{skills.slice(0, 3).join(", ")}</span>
                       </>
                     )}
+                    {appCount !== undefined && (
+                      <>
+                        <span aria-hidden="true" className="text-ink-300">·</span>
+                        <span className="font-semibold text-brand-700 tabular-nums-kpi">{appCount} hồ sơ</span>
+                      </>
+                    )}
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  {canRecruit && isDraft && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      title="Đăng tin tuyển dụng này"
-                      disabled={!canPublish}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onChangeState(job, "publish");
-                      }}
-                    >
-                      Đăng tin
-                    </Button>
+                  {isDraft ? (
+                    <>
+                      <Button variant="subtle" size="sm" onClick={() => onSelectJob(job, draftNextTab(job))}>
+                        <PencilIcon size={14} aria-hidden="true" />
+                        <span>Tiếp tục hoàn thiện</span>
+                      </Button>
+                      {canRecruit && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          title="Đăng tin tuyển dụng này"
+                          disabled={!canPublish}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onChangeState(job, "publish");
+                          }}
+                        >
+                          Đăng tin
+                        </Button>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <Button variant="subtle" size="sm" onClick={() => onSelectJob(job, "pipeline")}>
+                        <UsersIcon size={14} aria-hidden="true" />
+                        <span>Hồ sơ ứng tuyển{appCount !== undefined ? ` (${appCount})` : ""}</span>
+                      </Button>
+                      <ActionMenu
+                        label={`Thao tác khác cho ${job.title}`}
+                        items={([
+                          {
+                            label: "Thống kê",
+                            onClick: () => onSelectJob(job, "analytics"),
+                          },
+                          {
+                            label: "Chi tiết tin",
+                            onClick: () => onSelectJob(job, "editor"),
+                          },
+                          ...(canRecruit && isPublished
+                            ? [
+                                {
+                                  label: "Đóng tin",
+                                  danger: true,
+                                  onClick: () => onChangeState(job, "close"),
+                                },
+                              ]
+                            : []),
+                        ] satisfies ActionMenuItem[])}
+                      />
+                    </>
                   )}
-                  {canRecruit && isPublished && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      title="Đóng tin tuyển dụng"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onChangeState(job, "close");
-                      }}
-                    >
-                      Đóng tin
-                    </Button>
-                  )}
-                  <Button variant="subtle" size="sm" onClick={() => onSelectJob(job, "pipeline")}>
-                    <UsersIcon size={14} aria-hidden="true" />
-                    <span>Ứng viên &amp; Pipeline</span>
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => onSelectJob(job, "analytics")}>
-                    <BarChartIcon size={14} aria-hidden="true" />
-                    <span>Thống kê</span>
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => onSelectJob(job, "editor")}>
-                    <PencilIcon size={14} aria-hidden="true" />
-                    <span>Chi tiết tin</span>
-                  </Button>
                 </div>
               </article>
             );

@@ -8,9 +8,9 @@ from app.evaluation.semantic import (MODEL_ID, MODEL_REVISION, blend, cv_text,
 
 
 def test_hybrid_is_bounded_and_missing_text_does_not_reduce_baseline():
-    assert blend(80, 50) == 74
+    assert blend(80, 50) == 75.5
     assert blend(80, None) == 80
-    assert blend(0, 100) == 20
+    assert blend(0, 100) == 15
     with pytest.raises(ValueError):
         blend(50, float("nan"))
 
@@ -43,15 +43,19 @@ def test_embedding_uses_all_token_windows_and_handles_empty_document():
         max_seq_length = 4
         tokenizer = Tokenizer()
         seen = []
+        calls = 0
 
         def encode(self, chunks, **kwargs):
+            self.calls += 1
             self.seen.extend(chunks)
             return np.array([[1., 0.] if "java" in chunk else [0., 1.] for chunk in chunks])
 
     model = Model()
-    vectors, counts = embed_documents(model, ["java backend python data cloud", ""])
-    assert model.seen == ["java backend", "python data", "cloud"]
-    assert counts == [3, 0]
+    vectors, counts = embed_documents(model, ["java backend python data cloud", "", "java"])
+    assert model.calls == 1
+    assert model.seen == ["java backend", "python data", "cloud", "java"]
+    assert counts == [3, 0, 1]
+    assert vectors[2].tolist() == [1., 0.]
     assert vectors[1] is None
     assert np.linalg.norm(vectors[0]) == pytest.approx(1.)
     assert vectors[0][1] > vectors[0][0]

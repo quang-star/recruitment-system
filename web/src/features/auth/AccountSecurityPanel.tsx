@@ -350,7 +350,7 @@ export function AccountSecurityPanel({ session, onLogout }: Props) {
                   <Button
                     type="button"
                     size="sm"
-                    variant="danger"
+                    variant="dangerOutline"
                     disabled={revokingId === item.sessionId}
                     onClick={() => void revoke(item.sessionId, Boolean(item.current))}
                   >

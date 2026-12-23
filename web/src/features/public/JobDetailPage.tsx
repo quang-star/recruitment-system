@@ -70,48 +70,51 @@ function CompanyInfoSidebarCard({ meta, job, openJobsCount, onViewCompany }: Com
 
   return (
     <Card padding="none" className="overflow-hidden">
-      <CompanyCover src={meta.coverImage} name={meta.shortName} className="h-24 w-full" />
-      <div className="px-5 pb-5 -mt-7 relative space-y-4">
-        <div className="space-y-2.5">
-          <div className="inline-flex rounded-lg border-2 border-white bg-white shadow-card">
-            <CompanyLogo
-              src={job.companyLogo || meta.logo}
-              name={meta.shortName || meta.name}
-              className="h-14 w-14 rounded-md"
-              textClassName="text-sm font-bold"
-            />
-          </div>
-          <h2 className="text-base font-bold text-brand-700 m-0 leading-snug break-words">
-            {meta.shortName || meta.name}
-          </h2>
-        </div>
-
-        <dl className="space-y-2.5 text-sm m-0">
-          {rows.map((row) => (
-            <div key={row.label} className="flex items-baseline justify-between gap-3">
-              <dt className="text-ink-500 shrink-0">{row.label}</dt>
-              <dd className="font-medium text-ink-900 text-right m-0 truncate">{row.value}</dd>
+      <CompanyCover src={meta.coverImage} name={meta.shortName} eager className="h-20 w-full" />
+      <div className="p-5 space-y-4 bg-white">
+        <div className="flex flex-col gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="inline-flex rounded-lg border border-border-subtle bg-white shrink-0">
+              <CompanyLogo
+                src={job.companyLogo || meta.logo}
+                name={meta.shortName || meta.name}
+                className="h-14 w-14 rounded-md"
+                textClassName="text-sm font-bold"
+              />
             </div>
-          ))}
-        </dl>
-
-        {openJobsCount != null && openJobsCount > 0 && (
-          <div className="flex items-center gap-1.5 text-sm font-medium text-brand-700">
-            <JobsIcon size={15} className="shrink-0" aria-hidden="true" />
-            <span>{openJobsCount} việc làm đang tuyển</span>
+            <div className="min-w-0">
+              <h2 className="text-base font-bold text-brand-700 m-0 leading-snug break-words">
+                {meta.shortName || meta.name}
+              </h2>
+              {openJobsCount != null && openJobsCount > 0 && (
+                <div className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-brand-700">
+                  <JobsIcon size={14} className="shrink-0" aria-hidden="true" />
+                  <span>{openJobsCount} việc làm đang tuyển</span>
+                </div>
+              )}
+            </div>
           </div>
-        )}
 
-        <div className="pt-3 border-t border-border-subtle">
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={() => onViewCompany(meta.id)}
-            className="w-full inline-flex items-center justify-center gap-1.5 py-1 text-sm font-semibold text-brand-700 hover:text-brand-800 bg-transparent border-0 cursor-pointer"
+            className="w-full justify-center"
           >
             <span>Xem hồ sơ công ty</span>
             <ExternalLinkIcon size={14} aria-hidden="true" />
-          </button>
+          </Button>
         </div>
+
+        <dl className="grid grid-cols-2 gap-3 pt-3 border-t border-border-subtle text-sm m-0">
+          {rows.map((row) => (
+            <div key={row.label} className="min-w-0">
+              <dt className="text-xs text-ink-500">{row.label}</dt>
+              <dd className="font-medium text-ink-900 m-0 mt-0.5 truncate">{row.value}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
     </Card>
   );
@@ -138,8 +141,8 @@ function RelatedJobItem({ job, onSelectJob }: { job: PublicJob; onSelectJob: (jo
           {job.title}
         </h3>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-          <span className="inline-flex items-center gap-1 font-semibold text-rose-700">
-            <BanknoteIcon size={13} className="shrink-0" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+            <BanknoteIcon size={13} className="text-emerald-600 shrink-0" aria-hidden="true" />
             <span>{formatSalary(job)}</span>
           </span>
           <span className="inline-flex items-center gap-1 text-ink-500">
@@ -186,7 +189,9 @@ export function JobDetailPage({
   const fullLocation = formatJobLocation(job, "full");
   const locationSummary = `${fullLocation} · ${workModeLabel(job.workMode)}`;
 
-  useEffect(() => { titleRef.current?.focus(); }, [job.jobId]);
+  useEffect(() => {
+    if (!document.querySelector('[role="dialog"][aria-modal="true"]')) titleRef.current?.focus();
+  }, [job.jobId]);
 
   useEffect(() => {
     if (!isCandidate || !session?.accessToken) {
@@ -241,14 +246,21 @@ export function JobDetailPage({
   const openJobsCount = relatedTotal ?? meta.openJobsCount;
 
   return (
-    <div className="job-page mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        <div className="lg:col-span-2 space-y-5">
-          <Card as="article" padding="lg" aria-labelledby="job-page-title" className="space-y-4">
-            <div className="space-y-2.5">
-              <p className="lg:hidden text-xs font-semibold text-brand-700 m-0">
+    <div className="job-page mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-4 sm:py-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_348px] gap-6 items-start">
+      <div className="min-w-0 space-y-5">
+        <Card as="article" padding="lg" aria-labelledby="job-page-title" className="space-y-4">
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-2.5">
+              <CompanyLogo
+                src={job.companyLogo || meta.logo}
+                name={meta.shortName || meta.name}
+                className="h-7 w-7 rounded-md border border-border-subtle shrink-0"
+                textClassName="text-[11px] font-bold"
+              />
+              <p className="text-xs font-semibold text-brand-700 m-0">
                 {job.companyName || meta.shortName}
               </p>
+            </div>
               <h1
                 id="job-page-title"
                 ref={titleRef}
@@ -257,8 +269,8 @@ export function JobDetailPage({
               >
                 {job.title}
               </h1>
-              <div className="flex items-center gap-2 text-lg sm:text-xl font-bold text-rose-700">
-                <BanknoteIcon size={20} className="shrink-0" aria-hidden="true" />
+              <div className="flex items-center gap-2 text-lg sm:text-xl font-bold text-emerald-700">
+                <BanknoteIcon size={20} className="text-emerald-600 shrink-0" aria-hidden="true" />
                 <span>{formatSalaryWithPeriod(job)}</span>
               </div>
             </div>
@@ -362,6 +374,16 @@ export function JobDetailPage({
             </div>
           </Card>
 
+          <PreApplyMatchWidget
+            job={job}
+            session={session}
+            onApplyJob={onApply}
+            onRequireLogin={onRequireLogin}
+            onOpenCvLibrary={onOpenCvLibrary}
+            existingApplication={existingApplication}
+            onViewApplication={onViewApplication}
+          />
+
           <Card as="article" padding="lg" aria-label="Nội dung tuyển dụng" className="space-y-6">
             <section className="space-y-2">
               <h2 className="text-lg font-bold text-ink-900 m-0">Mô tả công việc</h2>
@@ -380,51 +402,40 @@ export function JobDetailPage({
               </section>
             )}
           </Card>
-
-          <PreApplyMatchWidget
-            job={job}
-            session={session}
-            onApplyJob={onApply}
-            onRequireLogin={onRequireLogin}
-            onOpenCvLibrary={onOpenCvLibrary}
-            existingApplication={existingApplication}
-            onViewApplication={onViewApplication}
-          />
-        </div>
-
-        <aside aria-label="Thông tin công ty và việc làm liên quan" className="lg:col-span-1 space-y-5 lg:sticky lg:top-20">
-          <CompanyInfoSidebarCard
-            meta={meta}
-            job={job}
-            openJobsCount={openJobsCount}
-            onViewCompany={onViewCompany}
-          />
-
-          <section aria-labelledby="job-page-related-title" className="space-y-3">
-            <h2 id="job-page-related-title" className="text-base font-bold text-ink-900 m-0">
-              Việc làm khác tại công ty
-            </h2>
-            {relatedLoading && <p className="text-xs text-ink-500 m-0">Đang tải vị trí liên quan…</p>}
-            {relatedError && (
-              <ErrorBanner
-                tone="error"
-                message="Chưa tải được vị trí khác."
-                action={<Button type="button" size="sm" variant="secondary" onClick={() => setAttempt((n) => n + 1)}>Thử lại</Button>}
-              />
-            )}
-            {!relatedLoading && !relatedError && others.length === 0 && (
-              <p className="text-xs text-ink-500 m-0">Chưa có vị trí mở tuyển khác tại công ty này.</p>
-            )}
-            {!relatedLoading && !relatedError && others.length > 0 && (
-              <div className="space-y-3">
-                {others.map((other) => (
-                  <RelatedJobItem key={other.jobId} job={other} onSelectJob={onSelectJob} />
-                ))}
-              </div>
-            )}
-          </section>
-        </aside>
       </div>
+
+      <aside aria-label="Thông tin công ty và việc làm liên quan" className="space-y-5 lg:sticky lg:top-20">
+        <CompanyInfoSidebarCard
+          meta={meta}
+          job={job}
+          openJobsCount={openJobsCount}
+          onViewCompany={onViewCompany}
+        />
+
+        <section aria-labelledby="job-page-related-title" className="space-y-3">
+          <h2 id="job-page-related-title" className="text-base font-bold text-ink-900 m-0">
+            Việc làm khác tại công ty
+          </h2>
+          {relatedLoading && <p className="text-xs text-ink-500 m-0">Đang tải vị trí liên quan…</p>}
+          {relatedError && (
+            <ErrorBanner
+              tone="error"
+              message="Chưa tải được vị trí khác."
+              action={<Button type="button" size="sm" variant="secondary" onClick={() => setAttempt((n) => n + 1)}>Thử lại</Button>}
+            />
+          )}
+          {!relatedLoading && !relatedError && others.length === 0 && (
+            <p className="text-xs text-ink-500 m-0">Chưa có vị trí mở tuyển khác tại công ty này.</p>
+          )}
+          {!relatedLoading && !relatedError && others.length > 0 && (
+            <div className="grid grid-cols-1 gap-3">
+              {others.map((other) => (
+                <RelatedJobItem key={other.jobId} job={other} onSelectJob={onSelectJob} />
+              ))}
+            </div>
+          )}
+        </section>
+      </aside>
     </div>
   );
 }

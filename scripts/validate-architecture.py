@@ -48,13 +48,13 @@ def is_text_source(path: Path) -> bool:
 
 def require_artifacts() -> None:
     required_paths = (
-        "contracts/schemas/error-response-v1.schema.json",
-        "contracts/schemas/event-envelope-v1.schema.json",
-        "contracts/schemas/parsed-cv-v1.schema.json",
-        "contracts/schemas/parsed-jd-v1.schema.json",
-        "contracts/schemas/cv-response-v1.schema.json",
-        "contracts/schemas/skill-taxonomy-v1.schema.json",
-        "contracts/taxonomy/it-skills-v1.seed.json",
+        "contracts/schemas/error-response-v2.schema.json",
+        "contracts/schemas/event-envelope-v2.schema.json",
+        "contracts/schemas/parsed-cv-v2.schema.json",
+        "contracts/schemas/parsed-jd-v2.schema.json",
+        "contracts/schemas/cv-response-v2.schema.json",
+        "contracts/schemas/skill-taxonomy-v2.schema.json",
+        "contracts/taxonomy/it-skills-v2.seed.json",
         "gateway-service/pom.xml",
         "gateway-service/src/main/resources/application.yml",
         "auth-service/pom.xml",

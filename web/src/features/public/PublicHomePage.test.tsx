@@ -9,7 +9,7 @@ vi.mock("../../shared/api/client", async (original) => ({
   ...await original<typeof import("../../shared/api/client")>(), apiRequest: vi.fn()
 }));
 vi.mock("../auth/LoginPage", () => ({ LoginPage: ({ initialEmail = "" }: { initialEmail?: string }) =>
-  <div>Biểu mẫu đăng nhập <span data-testid="login-email">{initialEmail}</span></div> }));
+  <div><h2 id="login-title">Đăng nhập</h2>Biểu mẫu đăng nhập <span data-testid="login-email">{initialEmail}</span></div> }));
 
 const jobs: PublicJob[] = [
   { jobId: "java", companyId: "company-a", companyName: "Alpha", title: "Java Developer", description: "Phát triển ứng dụng", requirementsText: "Java", benefitsText: null, locationText: "Hà Nội", workMode: "HYBRID", employmentType: "FULL_TIME", seniorityLevel: "Junior", openings: 1, salaryMin: 20000000, salaryMax: 30000000, salaryCurrency: "VND", salaryNegotiable: false },
@@ -61,6 +61,14 @@ async function openPortal() {
 }
 
 describe("Public job discovery", () => {
+  it("waits for the company directory before showing an empty result", async () => {
+    window.history.replaceState(null, "", "/companies");
+    render(<PublicHomePage onLoginSuccess={vi.fn()} />);
+    expect(screen.getByText("Đang tải danh sách công ty…")).toBeInTheDocument();
+    expect(screen.queryByText("Chưa tìm thấy công ty phù hợp")).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Alpha" })).toBeVisible();
+  });
+
   it("uses API locations and category identities instead of fixed marketing categories", async () => {
     await openPortal();
     expect(within(screen.getByLabelText("Địa điểm làm việc")).getByRole("option", { name: "Cần Thơ" })).toBeInTheDocument();
@@ -80,7 +88,7 @@ describe("Public job discovery", () => {
     await openPortal();
     expect(await screen.findByText("Chưa tải được địa điểm và nhóm nghề đang tuyển.")).toBeInTheDocument();
     expect(screen.getByLabelText("Địa điểm làm việc").children).toHaveLength(1);
-    expect(screen.queryByRole("heading", { name: "Khám phá theo chuyên môn" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Việc làm theo chuyên môn" })).not.toBeInTheDocument();
   });
   it("restores the exact selected job from a shared search URL", async () => {
     window.history.replaceState(null, "", "/?view=search&job=react");
@@ -129,7 +137,7 @@ describe("Public job discovery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Xem hồ sơ công ty" }));
     expect(await screen.findByRole("heading", { name: "Alpha", level: 1 })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Công ty" }));
-    expect(await screen.findByRole("heading", { name: "Tìm hiểu nhà tuyển dụng" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Danh sách công ty" })).toBeInTheDocument();
   });
 
   it("does not display unrelated details for zero results and clears every filter", async () => {
@@ -281,6 +289,8 @@ describe("Public job discovery", () => {
       />
     );
     await screen.findByText("2 vị trí đang tuyển");
+    expect(screen.queryByRole("button", { name: /Gợi ý việc làm theo CV/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Quản lý CV của tôi/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Đăng tin tuyển dụng" }));
     expect(await screen.findByText(/Tính năng đăng tin và quản lý ứng viên dành cho tài khoản Nhà tuyển dụng/)).toBeInTheDocument();
     expect(navigateSpy).not.toHaveBeenCalled();
@@ -311,6 +321,8 @@ describe("Public job discovery", () => {
       />
     );
     await screen.findByText("2 vị trí đang tuyển");
+    expect(screen.queryByRole("button", { name: /Gợi ý việc làm theo CV/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Quản lý CV của tôi/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Đăng tin tuyển dụng" }));
     expect(openRecruiterSpy).toHaveBeenCalledOnce();
     expect(navigateSpy).not.toHaveBeenCalled();

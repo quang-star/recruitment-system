@@ -80,6 +80,24 @@ export const PublicNavbar: FC<Props> = ({
             >
               Công ty
             </button>
+            {candidate && (
+              <button
+                type="button"
+                aria-current={candidate.activeView === "recommendations" ? "page" : undefined}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  candidate.onNavigate("recommendations");
+                }}
+                className={cn(
+                  "rounded-md px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap",
+                  candidate.activeView === "recommendations"
+                    ? "bg-brand-50 text-brand-700 font-semibold"
+                    : "text-ink-600 hover:bg-slate-100 hover:text-ink-900"
+                )}
+              >
+                Gợi ý theo CV
+              </button>
+            )}
           </nav>
         </div>
 
@@ -170,6 +188,18 @@ export const PublicNavbar: FC<Props> = ({
           >
             Công ty
           </button>
+          {candidate && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                candidate.onNavigate("recommendations");
+              }}
+              className="block w-full rounded-md px-3.5 py-2.5 text-left text-sm font-semibold text-ink-800 hover:bg-slate-50 cursor-pointer"
+            >
+              Gợi ý theo CV
+            </button>
+          )}
           {!candidate && (
             <button
               type="button"

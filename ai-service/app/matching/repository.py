@@ -85,7 +85,8 @@ class MatchingResultRepository:
              input_taxonomy_version: str | None = None, input_taxonomy_versions: dict | None = None,
              reprocess_effect_key: str | None = None, expected_result_id: int | None = None,
              penalty: float | None = None, penalty_version: str | None = None,
-             confidence: float | None = None) -> MatchingResult:
+             confidence: float | None = None,
+             algorithm_version: str = ALGORITHM_VERSION) -> MatchingResult:
         existing_head = self._session.scalar(
             select(MatchingHeadRecord)
             .where(MatchingHeadRecord.application_id == application_id)
@@ -108,7 +109,7 @@ class MatchingResultRepository:
                                         or _input_unavailable(status, quality_flags)) \
                     and existing.cv_version_id == cv_version_id \
                     and existing.job_version_id == job_version_id \
-                    and existing.algorithm_version == ALGORITHM_VERSION \
+                    and existing.algorithm_version == algorithm_version \
                     and existing.cv_revision_id == cv_revision_id \
                     and existing.jd_revision_id == jd_revision_id \
                     and existing.taxonomy_version == active_taxonomy_version:
@@ -119,7 +120,7 @@ class MatchingResultRepository:
             application_id=application_id,
             cv_version_id=cv_version_id, job_version_id=job_version_id,
             status=status, final_score=final_score, quality_flags=quality_flags,
-            components=components, claims=claims, algorithm_version=ALGORITHM_VERSION,
+            components=components, claims=claims, algorithm_version=algorithm_version,
             taxonomy_version=active_taxonomy_version,
             created_at=now,
             cv_revision_id=cv_revision_id, jd_revision_id=jd_revision_id, as_of_month=as_of_month,

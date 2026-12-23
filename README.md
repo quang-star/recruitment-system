@@ -139,50 +139,7 @@ docker compose -f compose.yaml -f compose.dev.yaml ps
 
 ### 3. Dùng thử
 
-Có thể đăng ký trên Web và xác thực email qua Mailpit. Để tạo sẵn tài khoản, công ty, JD, CV và hồ sơ ứng tuyển mẫu, chạy khi stack đã sẵn sàng:
-
-```bash
-python scripts/seed-demo.py
-```
-
-Trên Linux dùng `python3` nếu đó là tên interpreter Python 3.12. Script dùng Gateway API và tài liệu tổng hợp; có thể chạy lại với dữ liệu demo hiện có.
-
-Để tạo portal mẫu gồm **8 công ty và 11 JD**, dùng fixture `scripts/seed-portal-data.json` và seed API v2 mới:
-
-```bash
-python scripts/seed-portal.py --dry-run
-python scripts/seed-portal.py
-```
-
-Script hỏi mật khẩu tài khoản recruiter demo; có thể dùng `--password-env <tên-biến>` cho môi trường tự động. Chỉ nhận địa chỉ Gateway/Mailpit loopback, không đọc file `.env`, không kết nối SQL hay gọi Docker. Các công ty có slug `demo-portal-*` và nhãn Demo. ID do backend/database cấp, giữ dạng chuỗi số; chạy lại sẽ tiếp tục các bản ghi đã tạo mà không ghi đè dữ liệu hiện có. `--draft-only` chỉ tạo bản nháp, không chờ AI worker. `run_seed_sql.py` được giữ làm lệnh tương thích và gọi cùng seed API mới; file SQL UUID cũ đã được thay bằng fixture JSON.
-
-Với công ty demo mới, chạy `python scripts/seed-portal.py --draft-only` để tạo công ty và JD nháp, sau đó dùng tài khoản Admin duyệt tại `/admin/companies`. Chạy lại seed không có `--draft-only` để chờ phân tích, xác nhận JD và đăng tin. Nếu chưa duyệt công ty, yêu cầu đăng tin bị từ chối và dữ liệu đã tạo vẫn được giữ. Dữ liệu tổng hợp luôn tắt đồng ý gửi ra AI bên ngoài; seed không tự duyệt công ty hoặc gán nhãn đã xác minh. Nếu kiểm tra độ phù hợp trước khi nộp báo `JD_NOT_FOUND`, cần hoàn tất luồng phân tích/xác nhận JD; chèn thẳng tin ở trạng thái `PUBLISHED` không tạo dữ liệu phân tích.
-
-Bộ mở rộng `scripts/seed-portal-expanded.json` thêm **12 công ty và 24 tin CNTT demo**,
-tham khảo hồ sơ công khai trên ITviec, TopCV và Saramin (4 công ty mỗi nguồn).
-Mỗi công ty có logo và ảnh bìa WebP lưu tại `web/public/companies/seed-expanded/`.
-Nguồn ảnh, trang tham khảo, ngày đối chiếu và SHA-256 nằm trong
-`scripts/seed-portal-expanded.sources.json`. Mô tả JD và điều kiện tuyển dụng được
-viết mới cho demo; không xác nhận là tin tuyển dụng chính thức hay sao chép toàn văn.
-Các tin ẩn lương dùng lương thỏa thuận; trường website của hồ sơ demo liên kết
-đến trang tuyển dụng tham khảo. Logo/ảnh giữ quyền sở hữu của chủ thể nguồn.
-
-```bash
-python scripts/seed-portal.py --data scripts/seed-portal-expanded.json --dry-run
-python scripts/seed-portal.py --data scripts/seed-portal-expanded.json
-```
-
-Seed mở rộng dùng cùng Gateway API v2 và quy trình phân tích/xác nhận JD;
-chạy lại tiếp tục dữ liệu hiện có, không ghi đè công ty hay tạo trùng tin.
-Công ty mới tạo qua API ở trạng thái `PENDING`. Admin duyệt hoạt động qua
-`/admin/companies` (API `POST /api/v2/dashboard/companies/{companyId}/approve`),
-kèm phiên bản hiện tại và lý do; lịch sử lưu người duyệt và thời gian.
-Chỉ công ty `ACTIVE` và tin đang mở mới xuất hiện công khai hoặc nhận đơn mới.
-Tin đã đăng của công ty chưa ACTIVE được giữ nhưng tạm ẩn cho đến khi duyệt.
-Duyệt hoạt động không đổi trạng thái xác minh thành `VERIFIED`.
-Với bộ seed mở rộng, thêm `--draft-only` ở lượt đầu, duyệt các công ty rồi chạy lại cùng bộ dữ liệu để đăng tin.
-
-Để nạp **bộ dữ liệu showcase thực tế trọn gói** (`scripts/seed-showcase-data.json`: cây danh mục CNTT & 6 ngành ngoài CNTT, 42 kỹ năng CNTT bổ sung, **21 doanh nghiệp** gồm 20 `ACTIVE` + 1 `PENDING`, **53 tin tuyển dụng** chuẩn HTML có tỉnh/thành & lương VND, **8 ứng viên**, **9 CV PDF**, **2 bản nháp CV Builder tiếng Việt** và **22 đơn ứng tuyển** trải đều các trạng thái tuyển dụng — hiển thị theo 4 cột sàng lọc Kanban kèm nhãn giai đoạn sau shortlist — có điểm đối sánh AI), chạy:
+Có thể đăng ký trên Web và xác thực email qua Mailpit. Để nạp **bộ dữ liệu showcase thực tế trọn gói** (`scripts/seed-showcase-data.json`: cây danh mục CNTT & 6 ngành ngoài CNTT, 42 kỹ năng CNTT bổ sung, **21 doanh nghiệp** gồm 20 `ACTIVE` + 1 `PENDING`, **53 tin tuyển dụng** chuẩn HTML có tỉnh/thành & lương VND, **8 ứng viên**, **9 CV PDF**, **2 bản nháp CV Builder tiếng Việt** và **22 đơn ứng tuyển** trải đều các trạng thái tuyển dụng — hiển thị theo 4 cột sàng lọc Kanban kèm nhãn giai đoạn sau shortlist — có điểm đối sánh AI), chạy khi stack đã sẵn sàng:
 
 ```bash
 python scripts/seed-showcase.py --dry-run
@@ -190,22 +147,21 @@ python scripts/seed-showcase.py --dry-run
 python scripts/seed-showcase.py --auto-postgres --gateway-url http://127.0.0.1:8080
 ```
 
-Trên máy chủ **Ubuntu chạy Coolify** (khi `SMTP_HOST` đã trỏ ra SMTP thật nên không gửi mail xác minh cho `@smart.local`, và cổng nội bộ `127.0.0.1:5173` của Nginx chuyển `/api/` tới Gateway):
+Trên Linux dùng `python3` nếu đó là tên interpreter Python 3.12. Trên máy chủ **Ubuntu chạy Coolify** (khi `SMTP_HOST` đã trỏ ra SMTP thật nên không gửi mail xác minh cho `@smart.local`, và cổng nội bộ `127.0.0.1:5173` của Nginx chuyển `/api/` tới Gateway):
 
 ```bash
 python3 scripts/seed-showcase.py --auto-postgres --gateway-url http://127.0.0.1:5173
 ```
 
-Có thể truyền thêm `--grant-admin-email <email-của-bạn>` để cấp quyền `SYSTEM_ADMIN` cho tài khoản thật bạn đã đăng nhập trên Coolify, hoặc đặt mật khẩu riêng qua `SHOWCASE_ADMIN_PASSWORD`, `SHOWCASE_RECRUITER_PASSWORD`, `SHOWCASE_CANDIDATE_PASSWORD`. Chạy lại script an toàn (idempotent), không tạo trùng công ty, tin tuyển dụng, CV hay đơn ứng tuyển. Toàn bộ hồ sơ ứng viên/CV trong fixture là dữ liệu hư cấu không chứa thông tin cá nhân thật và không gắn chữ `Demo` trên tên/nội dung hiển thị.
+Có thể truyền thêm `--grant-admin-email <email-của-bạn>` để cấp quyền `SYSTEM_ADMIN` cho tài khoản thật bạn đã đăng nhập trên Coolify, hoặc đặt mật khẩu riêng qua `SHOWCASE_ADMIN_PASSWORD`, `SHOWCASE_RECRUITER_PASSWORD`, `SHOWCASE_CANDIDATE_PASSWORD`. Chạy lại script an toàn (idempotent), không tạo trùng công ty, tin tuyển dụng, CV hay đơn ứng tuyển. Dữ liệu do script seed tạo vẫn là dữ liệu tổng hợp không chứa thông tin cá nhân thật và không gắn chữ `Demo` trên tên/nội dung hiển thị. Nếu kiểm tra độ phù hợp trước khi nộp báo `JD_NOT_FOUND`, cần hoàn tất luồng phân tích/xác nhận JD; chèn thẳng tin ở trạng thái `PUBLISHED` không tạo dữ liệu phân tích.
 
 | Bộ script | Vai trò | Email mặc định | Mật khẩu mặc định |
 | --- | --- | --- | --- |
 | `seed-showcase.py` | Quản trị | `quantri@smart.local` | `SmartAdmin!2026` |
 | `seed-showcase.py` | Nhà tuyển dụng | `tuyendung@smart.local` | `SmartRecruiter!2026` |
 | `seed-showcase.py` | Ứng viên chính (liên kết được Google Sign-In) | `nguyenquangit1612@gmail.com` | `SmartCandidate!2026` |
-| `seed-demo.py` / `seed-portal.py` | Ứng viên / Recruiter | `candidate.demo@smart.local` / `recruiter.demo@smart.local` | `DemoCandidate!2026` / `DemoRecruiter!2026` |
 
-Trên server công khai hãy đổi mật khẩu qua biến môi trường trước khi chạy `seed-showcase.py`. Các script `seed-demo.py` và `seed-portal.py` không tự tạo tài khoản quản trị.
+Trên server công khai hãy đổi mật khẩu qua biến môi trường trước khi chạy `seed-showcase.py`.
 
 ## Chuẩn bị Coolify trên Ubuntu
 
@@ -271,6 +227,14 @@ Biến process/container `AUTH_GOOGLE_CLIENT_ID` ghi đè giá trị này; đặ
 Web lấy Client ID từ Gateway nên không cần cấu hình riêng hoặc đưa Client Secret vào frontend.
 Sau khi cập nhật code, build/restart các service bị ảnh hưởng theo quy trình local của bạn;
 chỉ sửa file `.env` trên host không tự cập nhật môi trường container đang chạy.
+
+Trên **Android** (Capacitor + Credential Manager), app vẫn truyền Web Client ID làm
+`serverClientId`, nhưng Google Play Services yêu cầu tạo thêm một OAuth 2.0 Client ID loại
+**Android** trong **cùng** Google Cloud project với package name `com.smartrecruitment.app`
+và dấu vân tay `SHA-1` của keystore ký APK (chạy `.\gradlew.bat signingReport` trong
+`web/android` cho bản debug, hoặc lấy `SHA-1` của release keystore cho bản release). Truyền
+Android Client ID đó qua biến `AUTH_GOOGLE_ANDROID_CLIENT_IDS` (phân tách bằng dấu phẩy nếu
+dùng nhiều keystore debug/release) cho `auth-service` để backend xác thực claim `azp`.
 
 Auth xác minh chữ ký Google, issuer, audience, thời hạn, email đã xác minh và nonce dùng một lần
 có hạn 5 phút. Auth lưu Google `sub`, không lưu ID token Google. Sau đó Auth cấp JWT/refresh token
@@ -410,14 +374,20 @@ hoặc metadata fixture retry qua `E2E_RETRY_*`. Kiểm tra kết quả skip; th
 `web/` có cấu hình Capacitor cho Android và Electron cho Windows. Cả hai đóng gói
 giao diện React; Gateway, Auth, Core và AI vẫn chạy trên server. Trước khi tạo bản
 dùng thực tế, triển khai Gateway qua HTTPS và đặt `VITE_GATEWAY_URL` thành origin
-của Gateway khi build Web. Gateway phải cho phép origin của app theo cấu hình CORS;
-đường dẫn `localhost` trên điện thoại trỏ về chính điện thoại. Chưa có Gateway
-công khai thì file cài chỉ dùng để xem giao diện, không đăng nhập hoặc tải dữ liệu.
+của Gateway (hoặc domain HTTPS chính khi chạy sau Coolify/Nginx proxy `/api/`, không có
+dấu `/` ở cuối, ví dụ `https://app.example.com`) khi build Web. Gateway phải cho phép
+origin của app theo cấu hình CORS; đường dẫn `localhost` trên điện thoại trỏ về chính
+điện thoại. Capacitor Android gửi header `Origin: https://localhost`, nên trên server cần
+cấu hình `WEB_ORIGIN=https://app.example.com,https://localhost` và đồng thời đặt rõ ba biến
+`AUTH_EMAIL_VERIFICATION_BASE_URL`, `AUTH_EMAIL_PASSWORD_RESET_BASE_URL`,
+`CORE_EMAIL_COMPANY_INVITATION_BASE_URL` theo domain HTTPS chính (`https://app.example.com/...`)
+để link trong email không bị ghép từ nhiều origin. Chưa có Gateway công khai thì file cài
+chỉ dùng để xem giao diện, không đăng nhập hoặc tải dữ liệu.
 
 Trong `web/` trên Windows, sau khi đã cài dependencies:
 
 ```powershell
-$env:VITE_GATEWAY_URL = 'https://gateway.example.com' # thay bằng Gateway thật
+$env:VITE_GATEWAY_URL = 'https://gateway.example.com' # thay bằng Gateway thật (không có '/' cuối)
 npm run build
 npm run android:sync
 cd android
@@ -434,8 +404,10 @@ npm run desktop:package
 ```
 
 File EXE nằm trong `web/release/`. Bản local chưa ký mã. Kiểm thử Google sign-in,
-PDF và liên kết xác minh email trên thiết bị trước khi phát hành; Google sign-in
-hiện dùng popup dành cho Web. Recruiter/Admin vẫn cần màn hình từ 1024 px.
+PDF và liên kết xác minh email trên thiết bị trước khi phát hành. Google sign-in trên
+Android dùng hộp thoại native Credential Manager (`GetSignInWithGoogleOption`), trên Windows
+Desktop dùng luồng PKCE mở trình duyệt hệ thống, và trên Web dùng popup Google Identity
+Services. Recruiter/Admin vẫn cần màn hình từ 1024 px.
 
 ## Tài liệu
 

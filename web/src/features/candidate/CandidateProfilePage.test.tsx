@@ -9,6 +9,7 @@ import { setPendingJobId } from "../../shared/pendingApplication";
 vi.mock("../../shared/api/client", async (original) => ({ ...await original<typeof import("../../shared/api/client")>(), apiRequest: vi.fn(), apiDownload: vi.fn() }));
 vi.mock("./CandidateCvPanel", () => ({ CandidateCvPanel: () => <h2>Thư viện CV cá nhân</h2> }));
 vi.mock("./CandidateDashboard", () => ({ CandidateDashboard: () => <h2>Tổng quan cá nhân</h2> }));
+vi.mock("./CandidateRecommendationsPanel", () => ({ CandidateRecommendationsPanel: () => <h2>Gợi ý việc làm từ CV đã xác nhận</h2> }));
 vi.mock("../auth/AccountSecurityPanel", () => ({ AccountSecurityPanel: () => <h2>Bảo mật tài khoản cá nhân</h2> }));
 vi.mock("../notification/NotificationCenter", () => ({ NotificationCenter: () => <h2>Thông báo của tôi</h2> }));
 
@@ -35,7 +36,7 @@ it("defaults signed-in candidates to the same job-first homepage and puts person
   expect(screen.getByRole("button", { name: /^Thông báo$/ })).toBeInTheDocument();
   fireEvent.click(trigger);
   const menu = screen.getByRole("navigation", { name: "Tài khoản cá nhân" });
-  for (const name of ["Tổng quan", "Hồ sơ", "CV của tôi", "Việc làm đã ứng tuyển", "Bảo mật"]) {
+  for (const name of ["Tổng quan", "Hồ sơ", "CV của tôi", "Gợi ý việc làm từ CV", "Việc làm đã ứng tuyển", "Bảo mật"]) {
     expect(within(menu).getByRole("button", { name })).toBeInTheDocument();
   }
   expect(within(menu).queryByRole("button", { name: "Thông báo" })).not.toBeInTheDocument();
@@ -74,8 +75,9 @@ it("restores account deep links without re-opening a stale login dialog", async 
 
 it("navigates from the homepage to CV management and keeps account data when returning", async () => {
   render(<CandidateProfilePage session={session} onLogout={vi.fn()} />);
-  await screen.findByRole("button", { name: "Tài khoản Nguyễn An" });
-  fireEvent.click(screen.getByRole("button", { name: /Quản lý CV của tôi/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Tài khoản Nguyễn An" }));
+  const menu = screen.getByRole("navigation", { name: "Tài khoản cá nhân" });
+  fireEvent.click(within(menu).getByRole("button", { name: "CV của tôi" }));
   expect(screen.getByRole("heading", { name: "Thư viện CV cá nhân" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Trang chủ cổng tuyển dụng" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Tài khoản Nguyễn An" })).toBeInTheDocument());
@@ -377,4 +379,29 @@ it("displays unread notification count badge on candidate navbar bell", async ()
   render(<CandidateProfilePage session={session} onLogout={vi.fn()} />);
   const bell = await screen.findByRole("button", { name: "Thông báo (4 chưa đọc)" });
   expect(bell).toHaveTextContent("4");
+});
+
+it("renders /candidate/recommendations and navigates from signed-in navbar", async () => {
+  window.history.replaceState({}, "", "/candidate/recommendations");
+  render(<CandidateProfilePage session={session} onLogout={vi.fn()} />);
+  expect(await screen.findByRole("heading", { name: "Gợi ý việc làm từ CV đã xác nhận" })).toBeInTheDocument();
+
+  window.history.replaceState({}, "", "/");
+  render(<CandidateProfilePage session={session} onLogout={vi.fn()} />);
+  const headerNav = await screen.findAllByRole("navigation", { name: "Điều hướng chính" });
+  fireEvent.click(within(headerNav[0]).getByRole("button", { name: "Gợi ý theo CV" }));
+  expect(window.location.pathname).toBe("/candidate/recommendations");
+});
+
+it("navigates from profile card to full-screen CV builder route and pre-fills profile", async () => {
+  window.history.replaceState({}, "", "/candidate/profile");
+  render(<CandidateProfilePage session={session} onLogout={vi.fn()} />);
+
+  const buildBtn = await screen.findByRole("button", { name: "Tạo CV từ hồ sơ này" });
+  fireEvent.click(buildBtn);
+
+  expect(window.location.pathname).toBe("/candidate/cv/builder");
+  expect(await screen.findByRole("region", { name: "Trình tạo CV theo mẫu" }, { timeout: 10000 })).toBeInTheDocument();
+  expect(screen.getByLabelText("Họ và tên")).toHaveValue("Nguyễn An");
+  expect(screen.queryByRole("navigation", { name: "Điều hướng chính" })).not.toBeInTheDocument();
 });

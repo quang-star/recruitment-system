@@ -38,6 +38,26 @@ type Props = {
   onLogout: () => void;
 };
 
+const roleLabelMap: Record<CompanyMember["role"], string> = {
+  OWNER: "Chủ sở hữu",
+  COMPANY_ADMIN: "Quản trị công ty",
+  RECRUITER: "Nhà tuyển dụng",
+  VIEWER: "Chỉ xem"
+};
+
+const memberStatusLabelMap: Record<CompanyMember["status"], string> = {
+  ACTIVE: "Đang hoạt động",
+  SUSPENDED: "Tạm khóa",
+  LEFT: "Đã rời nhóm"
+};
+
+const invitationStatusLabelMap: Record<ReturnType<typeof invitationStatus>, string> = {
+  PENDING: "Đang chờ",
+  ACCEPTED: "Đã chấp nhận",
+  REVOKED: "Đã thu hồi",
+  EXPIRED: "Hết hạn"
+};
+
 export function CompanyAccessPanel({ session, companyId, members, canManage, onMemberUpdated, onLogout }: Props) {
   const [invitations, setInvitations] = useState<CompanyInvitation[]>([]);
   const [inviteEmail, setInviteEmail] = useState("");
@@ -135,29 +155,34 @@ export function CompanyAccessPanel({ session, companyId, members, canManage, onM
   return (
     <Card padding="lg" className="space-y-6">
       <div className="flex items-center justify-between gap-3 border-b border-border-subtle pb-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-brand-700 m-0">Phân quyền thành viên</p>
-          <h3 className="text-lg font-bold text-ink-900 m-0 mt-0.5">Thành viên công ty</h3>
-        </div>
+        <h3 className="m-0 text-lg font-semibold text-ink-900">Thành viên công ty</h3>
         <Badge tone="neutral">{members.length} thành viên</Badge>
       </div>
 
       {members.length === 0 ? (
         <p className="text-sm text-ink-500 m-0">Đang tải hoặc chưa có thành viên.</p>
       ) : (
-        <div className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-slate-50/50">
-          {members.map((member) => (
+        <div className="divide-y divide-border-subtle">
+          {members.map((member) => {
+            const acceptedInvite = invitations.find((inv) => inv.acceptedByUserId === member.userId);
+            const displayIdentity =
+              member.userId === session.userId
+                ? session.email
+                  ? `Bạn (${session.email})`
+                  : "Bạn"
+                : acceptedInvite?.email
+                  ? acceptedInvite.email
+                  : member.userId.length <= 8
+                    ? `Thành viên #${member.userId}`
+                    : `Thành viên ${member.userId.slice(0, 8)}…`;
+            return (
             <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3" key={member.memberId}>
               <div>
                 <p className="text-sm font-semibold text-ink-900 m-0">
-                  {member.userId === session.userId
-                    ? "Bạn"
-                    : member.userId.length <= 8
-                      ? `#${member.userId}`
-                      : `${member.userId.slice(0, 8)}…`}
+                  {displayIdentity}
                 </p>
                 <p className="text-xs text-ink-500 m-0 mt-0.5">
-                  Tham gia {new Date(member.joinedAt).toLocaleDateString("vi-VN")} · v{member.version}
+                  Tham gia {new Date(member.joinedAt).toLocaleDateString("vi-VN")}
                 </p>
               </div>
               {canManage && member.role !== "OWNER" && member.status !== "LEFT" ? (
@@ -171,9 +196,9 @@ export function CompanyAccessPanel({ session, companyId, members, canManage, onM
                       disabled={busyId === member.memberId}
                       onChange={(event) => void updateMember(member, event.target.value as CompanyMember["role"], member.status)}
                     >
-                      <option value="COMPANY_ADMIN">COMPANY_ADMIN</option>
-                      <option value="RECRUITER">RECRUITER</option>
-                      <option value="VIEWER">VIEWER</option>
+                      <option value="COMPANY_ADMIN">Quản trị công ty</option>
+                      <option value="RECRUITER">Nhà tuyển dụng</option>
+                      <option value="VIEWER">Chỉ xem</option>
                     </select>
                   </label>
                   <label className="text-xs font-medium text-ink-600">
@@ -192,19 +217,20 @@ export function CompanyAccessPanel({ session, companyId, members, canManage, onM
                         }
                       }}
                     >
-                      <option value="ACTIVE">ACTIVE</option>
-                      <option value="SUSPENDED">SUSPENDED</option>
-                      <option value="LEFT">LEFT</option>
+                      <option value="ACTIVE">Đang hoạt động</option>
+                      <option value="SUSPENDED">Tạm khóa</option>
+                      <option value="LEFT">Rời nhóm</option>
                     </select>
                   </label>
                 </div>
               ) : (
                 <Badge tone={member.status === "ACTIVE" ? "brand" : "neutral"}>
-                  {member.role} · {member.status}
+                  {roleLabelMap[member.role] ?? member.role} · {memberStatusLabelMap[member.status] ?? member.status}
                 </Badge>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -262,14 +288,14 @@ export function CompanyAccessPanel({ session, companyId, members, canManage, onM
                     <div>
                       <p className="text-sm font-semibold text-ink-900 m-0">{invitation.email}</p>
                       <p className="text-xs text-ink-500 m-0 mt-0.5">
-                        {invitation.role} · hết hạn {new Date(invitation.expiresAt).toLocaleString("vi-VN")}
+                        {roleLabelMap[invitation.role] ?? invitation.role} · hết hạn {new Date(invitation.expiresAt).toLocaleString("vi-VN")}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Badge tone={statusTone}>{status}</Badge>
+                      <Badge tone={statusTone}>{invitationStatusLabelMap[status] ?? status}</Badge>
                       {status === "PENDING" && (
                         <Button
-                          variant="danger"
+                          variant="dangerOutline"
                           size="sm"
                           disabled={busyId === invitation.invitationId}
                           onClick={() => setPendingRevokeInvitation(invitation)}
@@ -294,7 +320,7 @@ export function CompanyAccessPanel({ session, companyId, members, canManage, onM
         title="Xác nhận rời đội ngũ"
         description={
           pendingLeftMember
-            ? `Bạn chắc chắn muốn chuyển thành viên #${pendingLeftMember.userId} sang trạng thái LEFT? Thao tác này thu hồi quyền truy cập công ty và không thể hoàn tác.`
+            ? `Bạn chắc chắn muốn chuyển thành viên #${pendingLeftMember.userId} sang trạng thái đã rời nhóm? Thao tác này thu hồi quyền truy cập công ty và không thể hoàn tác.`
             : ""
         }
         confirmLabel="Xác nhận rời đội ngũ"

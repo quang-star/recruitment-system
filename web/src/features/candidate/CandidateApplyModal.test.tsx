@@ -54,7 +54,7 @@ it("auto-opens the quick CV upload tab when the candidate has zero confirmed CVs
   );
 
   expect(screen.getByRole("tab", { name: /Tải CV mới lên/ })).toHaveAttribute("aria-selected", "true");
-  expect(screen.getByText(/Bạn chưa có CV nào đã xác nhận trong thư viện/)).toBeInTheDocument();
+  expect(screen.getByText(/Bạn chưa có CV đã xác nhận/)).toBeInTheDocument();
 
   // Reject non-PDF upload without calling the backend.
   const badFile = new File(["plain text"], "notes.txt", { type: "text/plain" });
@@ -65,7 +65,7 @@ it("auto-opens the quick CV upload tab when the candidate has zero confirmed CVs
 
   // Also ensure switching to the empty select tab displays both action buttons cleanly.
   await user.click(screen.getByRole("tab", { name: /Chọn CV có sẵn \(0\)/ }));
-  expect(screen.getByRole("button", { name: "Tải CV mới lên ngay" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Tải CV mới lên" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Mở CV của tôi" })).toBeInTheDocument();
 });
 

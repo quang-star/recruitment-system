@@ -438,3 +438,54 @@ def test_matching_preview_rejects_tombstoned_cv_or_jd(test_setup):
         json={"cvVersionId": str(cv_version_id), "jobVersionId": str(job_version_id)},
     )
     assert resp.status_code == 410
+
+
+def test_matching_preview_hybrid_mode_blends_85_15_and_falls_back_when_unavailable(test_setup, monkeypatch):
+    from unittest.mock import Mock
+    from app.matching.api import MatchingRuntimeConfig, get_matching_runtime_config
+    from app.matching.semantic import HYBRID_VERSION
+
+    client, _actor_id, cv_version_id, job_version_id, *_ = test_setup
+    baseline_resp = client.post(
+        "/api/v2/matching-requests/preview",
+        json={"cvVersionId": str(cv_version_id), "jobVersionId": str(job_version_id)},
+    )
+    assert baseline_resp.status_code == 200
+    baseline_data = baseline_resp.json()
+    assert baseline_data["algorithmVersion"] == "baseline-v7"
+    baseline_score = baseline_data["finalScore"]
+
+    client.app.dependency_overrides[get_matching_runtime_config] = lambda: MatchingRuntimeConfig(
+        matching_mode="hybrid",
+        semantic_cache_directory="unused-cache",
+    )
+    provider = Mock()
+    provider.embed.return_value = [[1.0, 0.0], [1.0, 0.0]]
+    monkeypatch.setattr("app.matching.semantic.local_provider", lambda _cache: provider)
+
+    hybrid_resp = client.post(
+        "/api/v2/matching-requests/preview",
+        json={"cvVersionId": str(cv_version_id), "jobVersionId": str(job_version_id)},
+    )
+    assert hybrid_resp.status_code == 200
+    hybrid_data = hybrid_resp.json()
+    assert hybrid_data["algorithmVersion"] == HYBRID_VERSION
+    assert hybrid_data["finalScore"] == round(0.85 * baseline_score + 0.15 * 100.0, 2)
+    semantic_components = [c for c in hybrid_data["explanation"]["components"] if c["name"] == "SEMANTIC_SIMILARITY"]
+    assert len(semantic_components) == 1
+    assert semantic_components[0]["details"]["baselineWeight"] == 85
+    assert semantic_components[0]["details"]["semanticWeight"] == 15
+
+    client.app.dependency_overrides[get_matching_runtime_config] = lambda: MatchingRuntimeConfig(
+        matching_mode="hybrid",
+        semantic_cache_directory=None,
+    )
+    fallback_resp = client.post(
+        "/api/v2/matching-requests/preview",
+        json={"cvVersionId": str(cv_version_id), "jobVersionId": str(job_version_id)},
+    )
+    assert fallback_resp.status_code == 200
+    fallback_data = fallback_resp.json()
+    assert fallback_data["algorithmVersion"] == "baseline-v7"
+    assert fallback_data["finalScore"] == baseline_score
+    assert all(c["name"] != "SEMANTIC_SIMILARITY" for c in fallback_data["explanation"]["components"])

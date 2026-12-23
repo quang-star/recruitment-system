@@ -37,15 +37,17 @@ def target_config(session: Session, settings: Settings, body: ImpactRequest, *, 
     published = session.get(TaxonomyVersionRecord, version)
     if published is None or published.payload is None:
         raise ApiContractError(409, "REPROCESS_TARGET_UNAVAILABLE", "An immutable taxonomy snapshot is required")
+    uses_semantic = settings.matching_mode in ("shadow", "hybrid")
     return {
         "configurationVersion": "reprocessing-local-v1", "taxonomyVersion": version,
         "taxonomyHash": published.source_hash, "cvSchemaVersion": "parsed-cv/2.0", "jdSchemaVersion": "parsed-jd/2.0",
         "cvProcessorVersion": CV_PROCESSOR, "jdProcessorVersion": JD_PROCESSOR,
-        "algorithmVersion": ALGORITHM_VERSION, "matchingMode": settings.matching_mode,
-        "shadowAlgorithmVersion": HYBRID_VERSION if settings.matching_mode == "shadow" else None,
-        "modelId": MODEL_ID if settings.matching_mode == "shadow" else None,
-        "modelRevision": MODEL_REVISION if settings.matching_mode == "shadow" else None,
-        "semanticWeight": SEMANTIC_WEIGHT if settings.matching_mode == "shadow" else None,
+        "algorithmVersion": HYBRID_VERSION if settings.matching_mode == "hybrid" else ALGORITHM_VERSION,
+        "matchingMode": settings.matching_mode,
+        "shadowAlgorithmVersion": HYBRID_VERSION if uses_semantic else None,
+        "modelId": MODEL_ID if uses_semantic else None,
+        "modelRevision": MODEL_REVISION if uses_semantic else None,
+        "semanticWeight": SEMANTIC_WEIGHT if uses_semantic else None,
         "semanticMaxInputChars": settings.semantic_max_input_chars,
         "asOfMonth": body.asOfMonth or datetime.now(UTC).strftime("%Y-%m"),
         "externalAi": False, "ocrEnabled": settings.ocr_enabled,
@@ -161,7 +163,7 @@ def _matching_items(session: Session, target: dict, ids: list[int] | None) -> li
             reasons.append("INPUT_REVISION_CHANGED")
         if state["asOfMonth"] != target["asOfMonth"]:
             reasons.append("STALE_AS_OF_MONTH")
-        if target["matchingMode"] == "shadow" and any(
+        if target["matchingMode"] in ("shadow", "hybrid") and any(
             state[field] != target[field] for field in ("modelId", "modelRevision", "shadowAlgorithmVersion", "semanticWeight")
         ):
             reasons.append("STALE_MODEL_CONFIGURATION")

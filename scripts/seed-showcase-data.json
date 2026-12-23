@@ -472,6 +472,73 @@
     "organicPendingSkillsFromCvs": [
       "LangChain",
       "OpenTelemetry"
+    ],
+    "skillRelations": [
+      {
+        "source": "Spring Boot",
+        "type": "BROADER",
+        "target": "Java"
+      },
+      {
+        "source": "Next.js",
+        "type": "BROADER",
+        "target": "React"
+      },
+      {
+        "source": "FastAPI",
+        "type": "BROADER",
+        "target": "Python"
+      },
+      {
+        "source": "Kubernetes",
+        "type": "RELATED",
+        "target": "Docker"
+      },
+      {
+        "source": "PostgreSQL",
+        "type": "RELATED",
+        "target": "MySQL"
+      },
+      {
+        "source": "Apache Kafka",
+        "type": "RELATED",
+        "target": "Redis"
+      }
+    ],
+    "categoryReviewActions": [
+      {
+        "kind": "POSITION",
+        "industry": "Công nghệ thông tin",
+        "specialization": "Phát triển phần mềm",
+        "name": "Blockchain Smart Contract Engineer",
+        "action": "DEFER",
+        "reason": "Tạm hoãn chuẩn hóa do nhu cầu tuyển dụng vị trí này chưa ổn định."
+      },
+      {
+        "kind": "POSITION",
+        "industry": "Công nghệ thông tin",
+        "specialization": "Phát triển phần mềm",
+        "name": "Junior Java Backend Dev",
+        "action": "MERGE",
+        "mergeTargetName": "Backend Developer",
+        "reason": "Gộp vị trí trùng nghĩa về chuẩn Backend Developer."
+      },
+      {
+        "kind": "POSITION",
+        "industry": "Công nghệ thông tin",
+        "specialization": "Phát triển phần mềm",
+        "name": "Crypto Web3 Promoter",
+        "action": "REJECT",
+        "reason": "Không thuộc vị trí kỹ thuật CNTT chuẩn của cổng tuyển dụng."
+      },
+      {
+        "kind": "POSITION",
+        "industry": "Công nghệ thông tin",
+        "specialization": "Dữ liệu & AI",
+        "name": "AI Platform Engineer",
+        "action": "APPROVE",
+        "reason": "Phê duyệt bổ sung vị trí chuẩn cho nhóm Dữ liệu & AI."
+      }
     ]
   },
   "companies": [
@@ -584,6 +651,56 @@
             "industry": "Nhân sự - Hành chính",
             "specialization": "Tuyển dụng & Đối tác Nhân sự",
             "position": "IT Talent Acquisition Specialist"
+          }
+        },
+        {
+          "title": "Principal Platform Architect (Kubernetes & Multi-Cloud)",
+          "description": "<p>Thiết kế kiến trúc nền tảng Cloud Native đa vùng phục vụ hơn 300 dịch vụ Microservices cho khối doanh nghiệp và ngân hàng số.</p><ul><li>Định chuẩn hạ tầng Kubernetes, Service Mesh và hệ thống quan sát tập trung với Prometheus, Grafana và OpenTelemetry.</li><li>Xây dựng chuẩn mực bảo mật Zero-Trust, quản trị chi phí hạ tầng và kế hoạch phục hồi thảm họa (DR).</li></ul>",
+          "requirementsText": "<ul><li>Tối thiểu 6 năm kinh nghiệm thiết kế hạ tầng Cloud và nền tảng phân tán.</li><li>Yêu cầu bắt buộc: Kubernetes, Docker, Terraform, Amazon Web Services, Linux, Microservices.</li><li>Ưu tiên: Google Cloud Platform, Ansible, CI/CD, GitLab CI. Tiếng Anh giao tiếp chuyên môn tốt.</li></ul>",
+          "benefitsText": "<ul><li>Gói thu nhập cạnh tranh, thưởng cổ phần hiệu suất và bảo hiểm FPT Care cao cấp.</li><li>Chính sách làm việc Hybrid linh hoạt tại Hà Nội hoặc TP. Hồ Chí Minh.</li></ul>",
+          "locationText": "Tòa nhà FPT Tower, Cầu Giấy, Hà Nội",
+          "province": "Hà Nội",
+          "countryCode": "VN",
+          "workMode": "HYBRID",
+          "employmentType": "FULL_TIME",
+          "seniorityLevel": "LEAD",
+          "openings": 1,
+          "salaryMin": 65000000,
+          "salaryMax": 95000000,
+          "salaryCurrency": "VND",
+          "salaryPeriod": "MONTH",
+          "salaryNegotiable": false,
+          "externalAiConsent": false,
+          "targetJobStatus": "DRAFT",
+          "categoryRef": {
+            "industry": "Công nghệ thông tin",
+            "specialization": "Hạ tầng & mạng",
+            "position": "Cloud / SRE Engineer"
+          }
+        },
+        {
+          "title": "Senior Database Reliability Engineer (PostgreSQL / Oracle)",
+          "description": "<p>Chịu trách nhiệm tối ưu hiệu năng, sao lưu và vận hành cụm cơ sở dữ liệu giao dịch lõi PostgreSQL và Oracle cho hệ thống thanh toán.</p><ul><li>Giám sát độ trễ truy vấn, thiết kế chiến lược phân mảnh dữ liệu và nhân bản độ sẵn sàng cao.</li><li>Tự động hóa quy trình nâng cấp schema và kiểm thử khả năng chịu lỗi định kỳ.</li></ul>",
+          "requirementsText": "<ul><li>Tối thiểu 4 năm kinh nghiệm quản trị và tối ưu cơ sở dữ liệu sản xuất quy mô lớn.</li><li>Yêu cầu bắt buộc: PostgreSQL, Oracle, SQL, Linux, Docker.</li><li>Ưu tiên: Redis, Ansible, CI/CD.</li></ul>",
+          "benefitsText": "<ul><li>Thu nhập 14 tháng lương/năm, phụ cấp trực vận hành và chế độ đào tạo chứng chỉ quốc tế.</li></ul>",
+          "locationText": "Khu Công nghệ cao Hòa Lạc, Thạch Thất, Hà Nội",
+          "province": "Hà Nội",
+          "countryCode": "VN",
+          "workMode": "ONSITE",
+          "employmentType": "FULL_TIME",
+          "seniorityLevel": "SENIOR",
+          "openings": 1,
+          "salaryMin": 40000000,
+          "salaryMax": 62000000,
+          "salaryCurrency": "VND",
+          "salaryPeriod": "MONTH",
+          "salaryNegotiable": false,
+          "externalAiConsent": false,
+          "targetJobStatus": "CLOSED",
+          "categoryRef": {
+            "industry": "Công nghệ thông tin",
+            "specialization": "Phát triển phần mềm",
+            "position": "Backend Developer"
           }
         }
       ]
@@ -2103,6 +2220,190 @@
             "proposePosition": true
           }
         }
+      ],
+      "targetStatus": "PENDING"
+    },
+    {
+      "approve": false,
+      "targetStatus": "PENDING",
+      "company": {
+        "legalName": "Công ty Cổ phần Công nghệ Tài chính FinPulse Việt Nam",
+        "displayName": "FinPulse Vietnam",
+        "slug": "finpulse-vietnam",
+        "description": "FinPulse Vietnam phát triển nền tảng kết nối dữ liệu thanh toán mở (Open Banking API), phân tích rủi ro tín dụng theo thời gian thực và hạ tầng MLOps cho các tổ chức tài chính tại Đông Nam Á.",
+        "websiteUrl": "https://finpulse.vn",
+        "countryCode": "VN",
+        "registrationNumber": "VN-ENT-022",
+        "sizeRange": "50-200",
+        "logoUrl": "/companies/company-placeholder.svg",
+        "coverImageUrl": "/companies/photos/workplace.webp"
+      },
+      "jobs": [
+        {
+          "title": "Site Reliability & Platform Engineer",
+          "description": "<p>Vận hành hạ tầng Kubernetes đa cụm phục vụ các API Open Banking với yêu cầu độ trễ thấp và khả năng giám sát toàn diện.</p>",
+          "requirementsText": "<ul><li>Tối thiểu 3 năm kinh nghiệm SRE / DevOps.</li><li>Yêu cầu bắt buộc: Kubernetes, Docker, Terraform, Linux, Python.</li></ul>",
+          "benefitsText": "<ul><li>Bảo hiểm sức khỏe cao cấp, thiết bị làm việc MacBook Pro và phụ cấp ăn trưa.</li></ul>",
+          "locationText": "Quận 1, TP. Hồ Chí Minh",
+          "province": "TP. Hồ Chí Minh",
+          "countryCode": "VN",
+          "workMode": "HYBRID",
+          "employmentType": "FULL_TIME",
+          "seniorityLevel": "MID",
+          "openings": 2,
+          "salaryMin": 35000000,
+          "salaryMax": 55000000,
+          "salaryCurrency": "VND",
+          "salaryPeriod": "MONTH",
+          "salaryNegotiable": false,
+          "externalAiConsent": false,
+          "categoryRef": {
+            "industry": "Công nghệ thông tin",
+            "specialization": "Hạ tầng & mạng",
+            "position": "Platform Reliability Engineer (SRE)",
+            "proposePosition": true
+          }
+        },
+        {
+          "title": "Smart Contract & Distributed Ledger Engineer",
+          "description": "<p>Nghiên cứu và thử nghiệm sổ cái phân tán phục vụ đối soát chứng từ tài chính liên ngân hàng.</p>",
+          "requirementsText": "<ul><li>Tối thiểu 2 năm kinh nghiệm phát triển hệ thống phân tán với Golang hoặc Rust.</li><li>Yêu cầu bắt buộc: Golang, Docker, PostgreSQL, REST API.</li></ul>",
+          "benefitsText": "<ul><li>Thưởng sáng kiến công nghệ và ngân sách nghiên cứu hàng quý.</li></ul>",
+          "locationText": "Quận 1, TP. Hồ Chí Minh",
+          "province": "TP. Hồ Chí Minh",
+          "countryCode": "VN",
+          "workMode": "HYBRID",
+          "employmentType": "FULL_TIME",
+          "seniorityLevel": "MID",
+          "openings": 1,
+          "salaryMin": 32000000,
+          "salaryMax": 50000000,
+          "salaryCurrency": "VND",
+          "salaryPeriod": "MONTH",
+          "salaryNegotiable": false,
+          "externalAiConsent": false,
+          "categoryRef": {
+            "industry": "Công nghệ thông tin",
+            "specialization": "Phát triển phần mềm",
+            "position": "Blockchain Smart Contract Engineer",
+            "proposePosition": true
+          }
+        },
+        {
+          "title": "AI Platform Engineer (MLOps)",
+          "description": "<p>Xây dựng pipeline huấn luyện, kiểm thử và triển khai mô hình chấm điểm tín dụng tự động.</p>",
+          "requirementsText": "<ul><li>Tối thiểu 3 năm kinh nghiệm Python và hệ thống dữ liệu.</li><li>Yêu cầu bắt buộc: Python, Machine Learning, Docker, Kubernetes, FastAPI.</li></ul>",
+          "benefitsText": "<ul><li>Lương tháng 13, thưởng hiệu suất và gói bảo hiểm gia đình.</li></ul>",
+          "locationText": "Quận 1, TP. Hồ Chí Minh",
+          "province": "TP. Hồ Chí Minh",
+          "countryCode": "VN",
+          "workMode": "HYBRID",
+          "employmentType": "FULL_TIME",
+          "seniorityLevel": "SENIOR",
+          "openings": 1,
+          "salaryMin": 42000000,
+          "salaryMax": 65000000,
+          "salaryCurrency": "VND",
+          "salaryPeriod": "MONTH",
+          "salaryNegotiable": false,
+          "externalAiConsent": false,
+          "categoryRef": {
+            "industry": "Công nghệ thông tin",
+            "specialization": "Dữ liệu & AI",
+            "position": "AI Platform Engineer",
+            "proposePosition": true
+          }
+        }
+      ]
+    },
+    {
+      "approve": true,
+      "targetStatus": "SUSPENDED",
+      "suspendReason": "Tạm ngưng hoạt động để chờ doanh nghiệp cập nhật giấy phép kinh doanh và địa chỉ trụ sở mới.",
+      "company": {
+        "legalName": "Công ty TNHH Công nghệ CloudNova Labs Việt Nam",
+        "displayName": "CloudNova Labs",
+        "slug": "cloudnova-labs",
+        "description": "CloudNova Labs cung cấp dịch vụ tư vấn chuyển đổi hạ tầng đám mây và phát triển phần mềm doanh nghiệp vừa và nhỏ.",
+        "websiteUrl": "https://cloudnova.vn",
+        "countryCode": "VN",
+        "registrationNumber": "VN-ENT-023",
+        "sizeRange": "11-50",
+        "logoUrl": "/companies/company-placeholder.svg",
+        "coverImageUrl": "/companies/photos/workplace.webp"
+      },
+      "jobs": [
+        {
+          "title": "Java Backend Engineer (Spring Boot)",
+          "description": "<p>Phát triển API quản lý kho vận và đồng bộ đơn hàng cho khách hàng bán lẻ.</p>",
+          "requirementsText": "<ul><li>Tối thiểu 1 năm kinh nghiệm Java và Spring Boot.</li><li>Yêu cầu bắt buộc: Java, Spring Boot, PostgreSQL, Git.</li></ul>",
+          "benefitsText": "<ul><li>Hỗ trợ ăn trưa, gửi xe và bảo hiểm đầy đủ theo quy định.</li></ul>",
+          "locationText": "Quận Hải Châu, Đà Nẵng",
+          "province": "Đà Nẵng",
+          "countryCode": "VN",
+          "workMode": "ONSITE",
+          "employmentType": "FULL_TIME",
+          "seniorityLevel": "JUNIOR",
+          "openings": 2,
+          "salaryMin": 15000000,
+          "salaryMax": 24000000,
+          "salaryCurrency": "VND",
+          "salaryPeriod": "MONTH",
+          "salaryNegotiable": false,
+          "externalAiConsent": false,
+          "targetJobStatus": "DRAFT",
+          "categoryRef": {
+            "industry": "Công nghệ thông tin",
+            "specialization": "Phát triển phần mềm",
+            "position": "Junior Java Backend Dev",
+            "proposePosition": true
+          }
+        }
+      ]
+    },
+    {
+      "approve": false,
+      "targetStatus": "CLOSED",
+      "rejectReason": "Hồ sơ đăng ký thiếu mã số doanh nghiệp hợp lệ và thông tin người đại diện chưa được xác thực.",
+      "company": {
+        "legalName": "Công ty TNHH Truyền thông Số Apex Holdings",
+        "displayName": "Apex Digital Holdings",
+        "slug": "apex-digital-holdings",
+        "description": "Đơn vị cung cấp dịch vụ vận hành cộng đồng trực tuyến và chiến dịch truyền thông số.",
+        "websiteUrl": "https://apex-holdings.vn",
+        "countryCode": "VN",
+        "registrationNumber": "VN-ENT-024",
+        "sizeRange": "1-10",
+        "logoUrl": "/companies/company-placeholder.svg",
+        "coverImageUrl": "/companies/photos/workplace.webp"
+      },
+      "jobs": [
+        {
+          "title": "Community Growth Lead",
+          "description": "<p>Phụ trách xây dựng nội dung và điều phối cộng đồng người dùng trực tuyến.</p>",
+          "requirementsText": "<ul><li>Kinh nghiệm điều phối cộng đồng từ 1 năm trở lên, giao tiếp tốt.</li></ul>",
+          "benefitsText": "<ul><li>Thưởng theo hiệu quả chiến dịch.</li></ul>",
+          "locationText": "Quận Bình Thạnh, TP. Hồ Chí Minh",
+          "province": "TP. Hồ Chí Minh",
+          "countryCode": "VN",
+          "workMode": "REMOTE",
+          "employmentType": "FULL_TIME",
+          "seniorityLevel": "MID",
+          "openings": 1,
+          "salaryMin": 16000000,
+          "salaryMax": 25000000,
+          "salaryCurrency": "VND",
+          "salaryPeriod": "MONTH",
+          "salaryNegotiable": false,
+          "externalAiConsent": false,
+          "targetJobStatus": "DRAFT",
+          "categoryRef": {
+            "industry": "Công nghệ thông tin",
+            "specialization": "Phát triển phần mềm",
+            "position": "Crypto Web3 Promoter",
+            "proposePosition": true
+          }
+        }
       ]
     }
   ],
@@ -2125,7 +2426,7 @@
       "cvs": [
         {
           "key": "cv-java-senior",
-          "title": "Nguyen Kim Quang - Senior Backend Java Engineer CV",
+          "title": "Nguyễn Kim Quang — Kỹ sư Backend Java & Spring Boot",
           "filename": "nguyen-kim-quang-backend-java.pdf",
           "pdfContent": {
             "fullName": "NGUYEN KIM QUANG",
@@ -2154,11 +2455,13 @@
             "certificates": [
               "AWS Certified Solutions Architect - Associate (2024)"
             ]
-          }
+          },
+          "realCvFile": "CV162.pdf",
+          "confirm": true
         },
         {
           "key": "cv-golang-cloud",
-          "title": "Nguyen Kim Quang - Senior Golang & Cloud Backend CV",
+          "title": "Nguyễn Kim Quang — Kỹ sư Golang & Cloud Native",
           "filename": "nguyen-kim-quang-golang-cloud.pdf",
           "pdfContent": {
             "fullName": "NGUYEN KIM QUANG",
@@ -2186,6 +2489,39 @@
             ],
             "certificates": [
               "Certified Kubernetes Application Developer (CKAD) (2024)"
+            ]
+          },
+          "realCvFile": "CV136.pdf",
+          "confirm": true
+        },
+        {
+          "key": "cv-java-pending-review",
+          "title": "Nguyễn Kim Quang — Backend Java & Microservices (Chờ xác nhận)",
+          "filename": "nguyen-kim-quang-backend-review.pdf",
+          "realCvFile": "CV044.pdf",
+          "confirm": false,
+          "pdfContent": {
+            "fullName": "NGUYEN KIM QUANG",
+            "headline": "SENIOR BACKEND DEVELOPER (JAVA / SPRING BOOT)",
+            "contactLine": "Cau Giay, Ha Noi | github.com/quang-star",
+            "summary": "Backend engineer specializing in Java 21, Spring Boot, Kafka, PostgreSQL, Redis, Docker, and Kubernetes for distributed financial services.",
+            "experience": [
+              "Senior Backend Engineer - Digital Banking | 03/2023 - Present",
+              "Built resilient payment and ledger services with Spring Boot, Apache Kafka, PostgreSQL, and Redis."
+            ],
+            "skills": "Java, Spring Boot, PostgreSQL, Redis, Apache Kafka, Docker, Kubernetes, Microservices, REST API, Git",
+            "projects": [
+              "Real-time Payment Reconciliation Engine using Transactional Outbox"
+            ],
+            "education": [
+              "B.Sc. in Computer Science - Hanoi University of Science and Technology (2016 - 2020)"
+            ],
+            "languages": [
+              "English: IELTS 7.0",
+              "Vietnamese: Native"
+            ],
+            "certificates": [
+              "AWS Certified Solutions Architect - Associate"
             ]
           }
         }
@@ -2397,6 +2733,231 @@
             "hobbies": [],
             "sectionTitles": {}
           }
+        },
+        {
+          "title": "CV Kỹ sư Backend Chuẩn ATS (Classic)",
+          "templateId": "classic",
+          "accentColor": "#00b14f",
+          "sectionOrder": [
+            "introduction",
+            "skills",
+            "experiences",
+            "education",
+            "projects",
+            "certificates",
+            "languages",
+            "awards",
+            "activities",
+            "hobbies"
+          ],
+          "expectedVersion": null,
+          "payload": {
+            "fullName": "Nguyễn Kim Quang",
+            "headline": "Java Backend & Distributed Systems Engineer",
+            "email": "nguyenquangit1612@gmail.com",
+            "phone": "+84900000101",
+            "location": "Quận Cầu Giấy, Hà Nội",
+            "links": "https://github.com/quang-star\nhttps://linkedin.com/in/nguyen-kim-quang",
+            "introduction": "Kỹ sư phần mềm Backend với hơn 5 năm kinh nghiệm thiết kế và vận hành các hệ thống thanh toán số, kiến trúc hướng sự kiện (Event-Driven) và Microservices chịu tải cao bằng Java, Spring Boot, Apache Kafka và PostgreSQL.",
+            "skills": "Java, Spring Boot, Spring Security, Hibernate, PostgreSQL, Oracle, Redis, Apache Kafka, Microservices, Docker, Kubernetes, AWS, GitLab CI, CI/CD, JUnit, Scrum",
+            "experiences": [
+              {
+                "id": "exp-jq-1",
+                "title": "Senior Backend Software Engineer",
+                "subtitle": "FinTech Platform",
+                "startMonth": "2023-03",
+                "endMonth": "",
+                "current": true,
+                "description": "Thiết kế và phát triển các dịch vụ Microservices bằng Java 21 và Spring Boot xử lý giao dịch thanh toán thời gian thực với PostgreSQL, Redis và Apache Kafka.\nTriển khai bảo mật OAuth2 / Spring Security và tự động hóa triển khai trên Docker, Kubernetes và AWS."
+              },
+              {
+                "id": "exp-jq-2",
+                "title": "Backend Developer",
+                "subtitle": "Enterprise Solutions",
+                "startMonth": "2020-06",
+                "endMonth": "2023-02",
+                "current": false,
+                "description": "Xây dựng REST API doanh nghiệp với Java, Spring Boot, Hibernate và Oracle Database.\nThiết lập quy trình CI/CD trên GitLab CI và nâng cao độ phủ kiểm thử tự động với JUnit."
+              }
+            ],
+            "education": [
+              {
+                "id": "edu-jq-1",
+                "title": "Cử nhân Khoa học Máy tính",
+                "subtitle": "Đại học Bách khoa Hà Nội (HUST)",
+                "startMonth": "2016-09",
+                "endMonth": "2020-06",
+                "current": false,
+                "description": "Tốt nghiệp loại Giỏi, chuyên ngành Kỹ thuật phần mềm và Hệ thống phân tán."
+              }
+            ],
+            "projects": [
+              {
+                "id": "proj-jq-1",
+                "title": "Hệ thống Đối soát Thanh toán Thời gian thực",
+                "subtitle": "Java 21 · Spring Boot · Kafka · PostgreSQL",
+                "startMonth": "2023-06",
+                "endMonth": "2024-05",
+                "current": false,
+                "description": "Xây dựng cơ chế Transactional Outbox và Inbox Idempotency đảm bảo xử lý chính xác 100% giao dịch ngay cả khi có lỗi mạng."
+              }
+            ],
+            "certificates": [
+              {
+                "id": "cert-jq-1",
+                "title": "AWS Certified Solutions Architect - Associate",
+                "subtitle": "Amazon Web Services",
+                "startMonth": "2024-02",
+                "endMonth": "",
+                "current": false,
+                "description": "Chứng chỉ kiến trúc giải pháp đám mây AWS."
+              }
+            ],
+            "languages": [
+              {
+                "id": "lang-jq-1",
+                "title": "Tiếng Anh",
+                "subtitle": "IELTS 7.0",
+                "startMonth": "2023-01",
+                "endMonth": "",
+                "current": false,
+                "description": "Giao tiếp và đọc viết tài liệu kỹ thuật thành thạo."
+              }
+            ],
+            "photoDataUrl": "",
+            "language": "vi",
+            "fontSize": "medium",
+            "lineSpacing": "normal",
+            "hiddenSections": [
+              "awards",
+              "activities",
+              "hobbies"
+            ],
+            "fontFamily": "serif",
+            "dateOfBirth": "1998-05-14",
+            "gender": "Nam",
+            "awards": [],
+            "activities": [],
+            "hobbies": [],
+            "sectionTitles": {}
+          }
+        },
+        {
+          "title": "CV Kiến trúc sư Phần mềm Tối giản (Minimal)",
+          "templateId": "minimal",
+          "accentColor": "#334155",
+          "sectionOrder": [
+            "introduction",
+            "skills",
+            "experiences",
+            "education",
+            "projects",
+            "certificates",
+            "languages",
+            "awards",
+            "activities",
+            "hobbies"
+          ],
+          "expectedVersion": null,
+          "payload": {
+            "fullName": "Nguyễn Kim Quang",
+            "headline": "Platform & Microservices Software Engineer",
+            "email": "nguyenquangit1612@gmail.com",
+            "phone": "+84900000101",
+            "location": "Quận Cầu Giấy, Hà Nội",
+            "links": "https://github.com/quang-star\nhttps://linkedin.com/in/nguyen-kim-quang",
+            "introduction": "Kỹ sư phần mềm Backend với hơn 5 năm kinh nghiệm thiết kế và vận hành các hệ thống thanh toán số, kiến trúc hướng sự kiện (Event-Driven) và Microservices chịu tải cao bằng Java, Spring Boot, Apache Kafka và PostgreSQL.",
+            "skills": "Java, Spring Boot, Spring Security, Hibernate, PostgreSQL, Oracle, Redis, Apache Kafka, Microservices, Docker, Kubernetes, AWS, GitLab CI, CI/CD, JUnit, Scrum",
+            "experiences": [
+              {
+                "id": "exp-jq-1",
+                "title": "Senior Backend Software Engineer",
+                "subtitle": "FinTech Platform",
+                "startMonth": "2023-03",
+                "endMonth": "",
+                "current": true,
+                "description": "Thiết kế và phát triển các dịch vụ Microservices bằng Java 21 và Spring Boot xử lý giao dịch thanh toán thời gian thực với PostgreSQL, Redis và Apache Kafka.\nTriển khai bảo mật OAuth2 / Spring Security và tự động hóa triển khai trên Docker, Kubernetes và AWS."
+              },
+              {
+                "id": "exp-jq-2",
+                "title": "Backend Developer",
+                "subtitle": "Enterprise Solutions",
+                "startMonth": "2020-06",
+                "endMonth": "2023-02",
+                "current": false,
+                "description": "Xây dựng REST API doanh nghiệp với Java, Spring Boot, Hibernate và Oracle Database.\nThiết lập quy trình CI/CD trên GitLab CI và nâng cao độ phủ kiểm thử tự động với JUnit."
+              }
+            ],
+            "education": [
+              {
+                "id": "edu-jq-1",
+                "title": "Cử nhân Khoa học Máy tính",
+                "subtitle": "Đại học Bách khoa Hà Nội (HUST)",
+                "startMonth": "2016-09",
+                "endMonth": "2020-06",
+                "current": false,
+                "description": "Tốt nghiệp loại Giỏi, chuyên ngành Kỹ thuật phần mềm và Hệ thống phân tán."
+              }
+            ],
+            "projects": [
+              {
+                "id": "proj-jq-1",
+                "title": "Hệ thống Đối soát Thanh toán Thời gian thực",
+                "subtitle": "Java 21 · Spring Boot · Kafka · PostgreSQL",
+                "startMonth": "2023-06",
+                "endMonth": "2024-05",
+                "current": false,
+                "description": "Xây dựng cơ chế Transactional Outbox và Inbox Idempotency đảm bảo xử lý chính xác 100% giao dịch ngay cả khi có lỗi mạng."
+              }
+            ],
+            "certificates": [
+              {
+                "id": "cert-jq-1",
+                "title": "AWS Certified Solutions Architect - Associate",
+                "subtitle": "Amazon Web Services",
+                "startMonth": "2024-02",
+                "endMonth": "",
+                "current": false,
+                "description": "Chứng chỉ kiến trúc giải pháp đám mây AWS."
+              }
+            ],
+            "languages": [
+              {
+                "id": "lang-jq-1",
+                "title": "Tiếng Anh",
+                "subtitle": "IELTS 7.0",
+                "startMonth": "2023-01",
+                "endMonth": "",
+                "current": false,
+                "description": "Giao tiếp và đọc viết tài liệu kỹ thuật thành thạo."
+              }
+            ],
+            "photoDataUrl": "",
+            "language": "vi",
+            "fontSize": "medium",
+            "lineSpacing": "normal",
+            "hiddenSections": [
+              "activities",
+              "hobbies"
+            ],
+            "fontFamily": "sans",
+            "dateOfBirth": "1998-05-14",
+            "gender": "Nam",
+            "awards": [
+              {
+                "id": "awd-jq-1",
+                "title": "Giải Nhất Hackathon Tài chính Số 2024",
+                "subtitle": "Hệ thống đối soát giao dịch thời gian thực",
+                "startMonth": "2024-08",
+                "endMonth": "",
+                "current": false,
+                "description": "Đạt giải Nhất hạng mục Kiến trúc hệ thống chịu tải cao."
+              }
+            ],
+            "activities": [],
+            "hobbies": [],
+            "sectionTitles": {}
+          }
         }
       ],
       "applications": [
@@ -2431,8 +2992,21 @@
           "targetStage": "SUBMITTED",
           "coverLetter": "Kính gửi VNPT-Net, tôi xin ứng tuyển vị trí Fullstack Java/React với nền tảng vững chắc về Java, Spring Boot, PostgreSQL và REST API.",
           "stageReason": ""
+        },
+        {
+          "companySlug": "cmc-ts",
+          "jobIndex": 0,
+          "cvKey": "cv-java-senior",
+          "targetStage": "WITHDRAWN",
+          "coverLetter": "Kính gửi CMC Technology & Solution, tôi xin gửi hồ sơ ứng tuyển vị trí Kỹ sư Backend Java / Microservices.",
+          "withdrawReason": "Đã nhận được đề nghị phù hợp hơn với định hướng kiến trúc hệ thống phân tán."
         }
-      ]
+      ],
+      "avatar": {
+        "initials": "NQ",
+        "bg": "#0F766E",
+        "accent": "#5EEAD4"
+      }
     },
     {
       "key": "thao-vy-frontend",
@@ -2452,7 +3026,7 @@
       "cvs": [
         {
           "key": "cv-frontend-react",
-          "title": "Tran Thao Vy - Senior Frontend React TypeScript CV",
+          "title": "Trần Thảo Vy — Senior Frontend React & TypeScript",
           "filename": "tran-thao-vy-frontend-react.pdf",
           "pdfContent": {
             "fullName": "TRAN THAO VY",
@@ -2481,7 +3055,9 @@
             "certificates": [
               "Meta Front-End Developer Professional Certificate (2023)"
             ]
-          }
+          },
+          "realCvFile": "CV034.pdf",
+          "confirm": true
         }
       ],
       "drafts": [],
@@ -2510,7 +3086,12 @@
           "coverLetter": "Kính gửi FPT Software, tôi quan tâm đến môi trường làm việc năng động của công ty và xin gửi hồ sơ ứng tuyển.",
           "stageReason": "Hồ sơ chuyên sâu kỹ thuật Frontend React/TypeScript, chưa phù hợp với vị trí Chuyên viên Tuyển dụng IT (Talent Acquisition)."
         }
-      ]
+      ],
+      "avatar": {
+        "initials": "TV",
+        "bg": "#7C3AED",
+        "accent": "#DDD6FE"
+      }
     },
     {
       "key": "hoang-nam-ai",
@@ -2530,7 +3111,7 @@
       "cvs": [
         {
           "key": "cv-ai-python",
-          "title": "Le Hoang Nam - AI ML & Python Backend Engineer CV",
+          "title": "Lê Hoàng Nam — AI / Machine Learning & Python",
           "filename": "le-hoang-nam-ai-python.pdf",
           "pdfContent": {
             "fullName": "LE HOANG NAM",
@@ -2560,7 +3141,9 @@
             "certificates": [
               "DeepLearning.AI Generative AI with Large Language Models (2024)"
             ]
-          }
+          },
+          "realCvFile": "CV056.pdf",
+          "confirm": true
         }
       ],
       "drafts": [],
@@ -2589,7 +3172,12 @@
           "coverLetter": "Kính gửi Viettel Solutions, tôi xin gửi hồ sơ để tìm hiểu thêm cơ hội làm việc tại đơn vị.",
           "stageReason": "Ứng viên có thế mạnh kỹ thuật AI/ML, không có kinh nghiệm kinh doanh B2B cho vị trí Account Manager."
         }
-      ]
+      ],
+      "avatar": {
+        "initials": "HN",
+        "bg": "#0369A1",
+        "accent": "#BAE6FD"
+      }
     },
     {
       "key": "gia-huy-devops",
@@ -2609,7 +3197,7 @@
       "cvs": [
         {
           "key": "cv-cloud-devops",
-          "title": "Pham Gia Huy - Senior DevSecOps & Cloud SRE CV",
+          "title": "Phạm Gia Huy — Senior DevSecOps & Cloud SRE",
           "filename": "pham-gia-huy-devops-sre.pdf",
           "pdfContent": {
             "fullName": "PHAM GIA HUY",
@@ -2639,7 +3227,9 @@
               "Certified Kubernetes Security Specialist (CKS) (2024)",
               "HashiCorp Certified: Terraform Associate (2023)"
             ]
-          }
+          },
+          "realCvFile": "CV117.pdf",
+          "confirm": true
         }
       ],
       "drafts": [],
@@ -2668,7 +3258,12 @@
           "coverLetter": "Kính gửi Capgemini Vietnam, tôi có kinh nghiệm triển khai Azure AKS và Terraform cho các hệ thống doanh nghiệp đa quốc gia.",
           "stageReason": "Đang rà soát kinh nghiệm làm việc trực tiếp với dự án Azure Enterprise."
         }
-      ]
+      ],
+      "avatar": {
+        "initials": "GH",
+        "bg": "#B45309",
+        "accent": "#FDE68A"
+      }
     },
     {
       "key": "minh-khoi-mobile",
@@ -2688,7 +3283,7 @@
       "cvs": [
         {
           "key": "cv-mobile-flutter",
-          "title": "Do Minh Khoi - Senior Mobile Flutter & Kotlin CV",
+          "title": "Đỗ Minh Khôi — Senior Mobile Flutter & Kotlin",
           "filename": "do-minh-khoi-mobile-flutter.pdf",
           "pdfContent": {
             "fullName": "DO MINH KHOI",
@@ -2717,7 +3312,9 @@
             "certificates": [
               "Google Associate Android Developer (2023)"
             ]
-          }
+          },
+          "realCvFile": "CV163.pdf",
+          "confirm": true
         }
       ],
       "drafts": [],
@@ -2746,7 +3343,12 @@
           "coverLetter": "Kính gửi NAVER Vietnam, tôi xin ứng tuyển vị trí Android Kotlin Engineer với kinh nghiệm thực tế về Jetpack Compose và Coroutines.",
           "stageReason": ""
         }
-      ]
+      ],
+      "avatar": {
+        "initials": "MK",
+        "bg": "#047857",
+        "accent": "#A7F3D0"
+      }
     },
     {
       "key": "quoc-bao-dotnet",
@@ -2766,7 +3368,7 @@
       "cvs": [
         {
           "key": "cv-dotnet-angular",
-          "title": "Huynh Quoc Bao - Fullstack .NET & Angular Engineer CV",
+          "title": "Huỳnh Quốc Bảo — Fullstack .NET & Angular",
           "filename": "huynh-quoc-bao-dotnet-angular.pdf",
           "pdfContent": {
             "fullName": "HUYNH QUOC BAO",
@@ -2795,7 +3397,9 @@
             "certificates": [
               "Microsoft Certified: Azure Developer Associate (2024)"
             ]
-          }
+          },
+          "realCvFile": "CV109.pdf",
+          "confirm": true
         }
       ],
       "drafts": [],
@@ -2816,7 +3420,12 @@
           "coverLetter": "Kính gửi VNPT-Net, tôi mong muốn ứng tuyển vị trí Cloud Architect với kinh nghiệm thiết kế kiến trúc hệ thống doanh nghiệp trên nền tảng Azure và Docker.",
           "stageReason": ""
         }
-      ]
+      ],
+      "avatar": {
+        "initials": "QB",
+        "bg": "#1D4ED8",
+        "accent": "#BFDBFE"
+      }
     },
     {
       "key": "ngoc-anh-qa",
@@ -2836,7 +3445,7 @@
       "cvs": [
         {
           "key": "cv-qa-automation",
-          "title": "Vo Ngoc Anh - Senior QA Automation Engineer CV",
+          "title": "Võ Ngọc Anh — Senior QA Automation Engineer",
           "filename": "vo-ngoc-anh-qa-automation.pdf",
           "pdfContent": {
             "fullName": "VO NGOC ANH",
@@ -2865,7 +3474,9 @@
             "certificates": [
               "ISTQB Certified Tester Foundation Level (CTFL) (2022)"
             ]
-          }
+          },
+          "realCvFile": "CV013.pdf",
+          "confirm": true
         }
       ],
       "drafts": [],
@@ -2886,7 +3497,12 @@
           "coverLetter": "Kính gửi Capgemini Vietnam, tôi xin ứng tuyển vị trí QA Automation với kinh nghiệm thực chiến Selenium, Cypress và Playwright.",
           "stageReason": "Đang xem xét kinh nghiệm Selenium Java và quy trình kiểm thử Agile."
         }
-      ]
+      ],
+      "avatar": {
+        "initials": "NA",
+        "bg": "#BE185D",
+        "accent": "#FBCFE8"
+      }
     },
     {
       "key": "khanh-linh-data",
@@ -2906,7 +3522,7 @@
       "cvs": [
         {
           "key": "cv-data-architect",
-          "title": "Dang Khanh Linh - Senior Data Engineer & Architect CV",
+          "title": "Đặng Khánh Linh — Senior Data Engineer & Architect",
           "filename": "dang-khanh-linh-data-engineer.pdf",
           "pdfContent": {
             "fullName": "DANG KHANH LINH",
@@ -2935,7 +3551,9 @@
             "certificates": [
               "Databricks Certified Data Engineer Associate (2024)"
             ]
-          }
+          },
+          "realCvFile": "CV010.pdf",
+          "confirm": true
         }
       ],
       "drafts": [],
@@ -2956,7 +3574,571 @@
           "coverLetter": "Kính gửi Techcombank Software, tôi xin ứng tuyển vị trí Solution Architect với kinh nghiệm thiết kế kiến trúc dữ liệu, hệ thống phân tán và hạ tầng cloud AWS.",
           "stageReason": ""
         }
+      ],
+      "avatar": {
+        "initials": "KL",
+        "bg": "#4338CA",
+        "accent": "#C7D2FE"
+      }
+    },
+    {
+      "key": "duc-anh-java",
+      "email": "ducanh.bui@smart.local",
+      "avatar": {
+        "initials": "ĐA",
+        "bg": "#1E3A8A",
+        "accent": "#93C5FD"
+      },
+      "profile": {
+        "displayName": "Bùi Đức Anh",
+        "headline": "Senior Java Microservices Architect",
+        "locationText": "Quận Nam Từ Liêm, Hà Nội",
+        "visibility": "APPLICATION_ONLY",
+        "phoneNumber": "+84900000109",
+        "contactEmail": "ducanh.bui@smart.local",
+        "linkedinUrl": "https://linkedin.com/in/bui-duc-anh",
+        "githubUrl": "https://github.com/ducanh-java",
+        "portfolioUrl": "https://ducanh.dev.vn",
+        "bio": "Kiến trúc sư Java với 6 năm kinh nghiệm xây dựng hệ thống ngân hàng lõi, tối ưu hiệu năng Spring Boot, Apache Kafka, PostgreSQL và triển khai trên Kubernetes."
+      },
+      "cvs": [
+        {
+          "key": "cv-java-architect",
+          "title": "Bùi Đức Anh — Senior Java Microservices Architect",
+          "filename": "bui-duc-anh-java-architect.pdf",
+          "realCvFile": "CV188.pdf",
+          "confirm": true,
+          "pdfContent": {
+            "fullName": "BUI DUC ANH",
+            "headline": "SENIOR JAVA MICROSERVICES ARCHITECT",
+            "contactLine": "Ha Noi, Viet Nam | github.com/ducanh-java",
+            "summary": "6+ years building core financial microservices with Java, Spring Boot, Hibernate, PostgreSQL, Apache Kafka, Docker, and Kubernetes.",
+            "experience": [
+              "Principal Java Engineer - Banking Tech | 02/2022 - Present",
+              "Designed event-driven ledger services handling 12,000 TPS using Java 21, Spring Boot, Kafka, and PostgreSQL."
+            ],
+            "skills": "Java, Spring Boot, Hibernate, PostgreSQL, Apache Kafka, Redis, Docker, Kubernetes, Microservices, REST API, CI/CD, Scrum",
+            "projects": [
+              "High-Throughput Core Settlement Gateway"
+            ],
+            "education": [
+              "B.Sc. Information Technology - VNU University of Engineering and Technology (2015 - 2019)"
+            ],
+            "languages": [
+              "English: IELTS 7.5",
+              "Vietnamese: Native"
+            ],
+            "certificates": [
+              "Oracle Certified Professional: Java SE Developer"
+            ]
+          }
+        }
+      ],
+      "drafts": [],
+      "applications": [
+        {
+          "companySlug": "fpt-software",
+          "jobIndex": 0,
+          "cvKey": "cv-java-architect",
+          "targetStage": "HIRED",
+          "coverLetter": "Kính gửi FPT Software, tôi có 6 năm kinh nghiệm Java, Spring Boot, Hibernate, Kafka và Kubernetes cho các dự án tài chính Nhật Bản.",
+          "stageReason": "Ứng viên xuất sắc vượt qua tất cả vòng phỏng vấn kiến trúc hệ thống và đã ký hợp đồng nhận việc."
+        },
+        {
+          "companySlug": "techcombank-software",
+          "jobIndex": 0,
+          "cvKey": "cv-java-architect",
+          "targetStage": "SHORTLISTED",
+          "coverLetter": "Kính gửi Techcombank, tôi mong muốn đóng góp kinh nghiệm thiết kế hệ thống thanh toán Java chịu tải cao.",
+          "stageReason": "Phù hợp tốt với yêu cầu kiến trúc Microservices; đưa vào danh sách rút gọn."
+        }
+      ]
+    },
+    {
+      "key": "minh-thu-java",
+      "email": "minhthu.ngo@smart.local",
+      "avatar": {
+        "initials": "MT",
+        "bg": "#0F766E",
+        "accent": "#99F6E4"
+      },
+      "profile": {
+        "displayName": "Ngô Minh Thư",
+        "headline": "Senior Backend Developer (Java / Spring Cloud)",
+        "locationText": "Quận Đống Đa, Hà Nội",
+        "visibility": "APPLICATION_ONLY",
+        "phoneNumber": "+84900000110",
+        "contactEmail": "minhthu.ngo@smart.local",
+        "linkedinUrl": "https://linkedin.com/in/ngo-minh-thu",
+        "githubUrl": "https://github.com/minhthu-backend",
+        "portfolioUrl": "https://minhthu.id.vn",
+        "bio": "Kỹ sư Backend chuyên sâu Java, Spring Boot, Hibernate, PostgreSQL và Docker với kinh nghiệm phát triển nền tảng bảo hiểm số."
+      },
+      "cvs": [
+        {
+          "key": "cv-java-spring",
+          "title": "Ngô Minh Thư — Backend Java & Spring Cloud",
+          "filename": "ngo-minh-thu-java-backend.pdf",
+          "realCvFile": "CV138.pdf",
+          "confirm": true,
+          "pdfContent": {
+            "fullName": "NGO MINH THU",
+            "headline": "SENIOR BACKEND DEVELOPER (JAVA / SPRING BOOT)",
+            "contactLine": "Ha Noi, Viet Nam | github.com/minhthu-backend",
+            "summary": "4.5 years experience developing enterprise Java, Spring Boot, Hibernate, PostgreSQL, and Docker microservices.",
+            "experience": [
+              "Senior Java Developer - InsurTech Solutions | 05/2022 - Present",
+              "Developed policy issuance APIs with Java, Spring Boot, PostgreSQL, Redis, and Apache Kafka."
+            ],
+            "skills": "Java, Spring Boot, Spring Security, Hibernate, PostgreSQL, Redis, Apache Kafka, Docker, Microservices, REST API, Git",
+            "projects": [
+              "Insurance Claims Processing Pipeline"
+            ],
+            "education": [
+              "B.Sc. Software Engineering - Posts and Telecommunications Institute of Technology (2016 - 2020)"
+            ],
+            "languages": [
+              "English: TOEIC 820",
+              "Vietnamese: Native"
+            ],
+            "certificates": [
+              "Spring Professional Certification"
+            ]
+          }
+        }
+      ],
+      "drafts": [],
+      "applications": [
+        {
+          "companySlug": "fpt-software",
+          "jobIndex": 0,
+          "cvKey": "cv-java-spring",
+          "targetStage": "OFFERED",
+          "coverLetter": "Kính gửi FPT Software, tôi có 4.5 năm phát triển hệ thống bảo hiểm bằng Java, Spring Boot, PostgreSQL và Kafka.",
+          "stageReason": "Đạt đánh giá chuyên môn cao ở vòng Tech Lead; bộ phận nhân sự đã gửi thư đề nghị tuyển dụng."
+        },
+        {
+          "companySlug": "vnpt-net",
+          "jobIndex": 0,
+          "cvKey": "cv-java-spring",
+          "targetStage": "UNDER_REVIEW",
+          "coverLetter": "Kính gửi VNPT-Net, tôi mong muốn ứng tuyển vị trí phát triển hệ thống doanh nghiệp Java.",
+          "stageReason": "Hồ sơ đang được trưởng nhóm kỹ thuật xem xét."
+        }
+      ]
+    },
+    {
+      "key": "tuan-anh-java",
+      "email": "tuananh.vu@smart.local",
+      "avatar": {
+        "initials": "TA",
+        "bg": "#0369A1",
+        "accent": "#7DD3FC"
+      },
+      "profile": {
+        "displayName": "Vũ Tuấn Anh",
+        "headline": "Java Backend Developer (Spring Boot / PostgreSQL)",
+        "locationText": "Quận Thanh Xuân, Hà Nội",
+        "visibility": "APPLICATION_ONLY",
+        "phoneNumber": "+84900000111",
+        "contactEmail": "tuananh.vu@smart.local",
+        "linkedinUrl": "https://linkedin.com/in/vu-tuan-anh",
+        "githubUrl": "https://github.com/tuananh-java",
+        "portfolioUrl": "https://tuananh.dev.vn",
+        "bio": "Lập trình viên Backend với 4 năm kinh nghiệm Java, Spring Boot, PostgreSQL, Docker và REST API."
+      },
+      "cvs": [
+        {
+          "key": "cv-java-mid",
+          "title": "Vũ Tuấn Anh — Java Backend Developer",
+          "filename": "vu-tuan-anh-java.pdf",
+          "realCvFile": "CV009.pdf",
+          "confirm": true,
+          "pdfContent": {
+            "fullName": "VU TUAN ANH",
+            "headline": "JAVA BACKEND DEVELOPER",
+            "contactLine": "Ha Noi, Viet Nam | github.com/tuananh-java",
+            "summary": "4 years experience building REST APIs and microservices using Java, Spring Boot, Hibernate, PostgreSQL, and Docker.",
+            "experience": [
+              "Backend Developer - Digital Commerce | 01/2022 - Present",
+              "Built order management microservices using Java, Spring Boot, PostgreSQL, and Docker."
+            ],
+            "skills": "Java, Spring Boot, Hibernate, PostgreSQL, Docker, REST API, Microservices, Git, JUnit",
+            "projects": [
+              "Order Fulfillment Microservice"
+            ],
+            "education": [
+              "B.Sc. Information Systems - Hanoi University of Science and Technology (2017 - 2021)"
+            ],
+            "languages": [
+              "English: TOEIC 760",
+              "Vietnamese: Native"
+            ],
+            "certificates": []
+          }
+        }
+      ],
+      "drafts": [],
+      "applications": [
+        {
+          "companySlug": "fpt-software",
+          "jobIndex": 0,
+          "cvKey": "cv-java-mid",
+          "targetStage": "SHORTLISTED",
+          "coverLetter": "Kính gửi FPT Software, tôi rất quan tâm đến cơ hội phát triển hệ thống Microservices tại F-Ville Hòa Lạc.",
+          "stageReason": "Đáp ứng đủ các kỹ năng cốt lõi Java, Spring Boot, Hibernate và PostgreSQL; đưa vào Shortlist."
+        },
+        {
+          "companySlug": "toshiba-software-vietnam",
+          "jobIndex": 1,
+          "cvKey": "cv-java-mid",
+          "targetStage": "SUBMITTED",
+          "coverLetter": "Kính gửi Toshiba Software, tôi xin ứng tuyển vị trí Backend Java / Spring Boot."
+        }
+      ]
+    },
+    {
+      "key": "thanh-ha-fullstack",
+      "email": "thanhha.hoang@smart.local",
+      "avatar": {
+        "initials": "TH",
+        "bg": "#15803D",
+        "accent": "#BBF7D0"
+      },
+      "profile": {
+        "displayName": "Hoàng Thanh Hà",
+        "headline": "Backend & Fullstack Engineer (Node.js / Java)",
+        "locationText": "Quận 7, TP. Hồ Chí Minh",
+        "visibility": "APPLICATION_ONLY",
+        "phoneNumber": "+84900000112",
+        "contactEmail": "thanhha.hoang@smart.local",
+        "linkedinUrl": "https://linkedin.com/in/hoang-thanh-ha",
+        "githubUrl": "https://github.com/thanhha-dev",
+        "portfolioUrl": "https://thanhha.id.vn",
+        "bio": "Kỹ sư phần mềm đa nền tảng thành thạo Node.js, TypeScript, Java, PostgreSQL và Docker."
+      },
+      "cvs": [
+        {
+          "key": "cv-nodejs-java",
+          "title": "Hoàng Thanh Hà — Backend Node.js & Java Engineer",
+          "filename": "hoang-thanh-ha-backend.pdf",
+          "realCvFile": "CV075.pdf",
+          "confirm": true,
+          "pdfContent": {
+            "fullName": "HOANG THANH HA",
+            "headline": "BACKEND & FULLSTACK ENGINEER",
+            "contactLine": "Ho Chi Minh City, Viet Nam | github.com/thanhha-dev",
+            "summary": "3.5 years building backend APIs with Node.js, TypeScript, NestJS, GraphQL, Java, PostgreSQL, and Docker.",
+            "experience": [
+              "Backend Engineer - SaaS Platform | 08/2022 - Present",
+              "Implemented GraphQL and REST services with Node.js, TypeScript, PostgreSQL, and Redis."
+            ],
+            "skills": "Node.js, TypeScript, GraphQL, MongoDB, Java, PostgreSQL, Redis, Docker, REST API, Git",
+            "projects": [
+              "Multi-tenant SaaS Billing API"
+            ],
+            "education": [
+              "B.Sc. Computer Science - Ho Chi Minh City University of Technology (2018 - 2022)"
+            ],
+            "languages": [
+              "English: TOEIC 780",
+              "Vietnamese: Native"
+            ],
+            "certificates": []
+          }
+        }
+      ],
+      "drafts": [],
+      "applications": [
+        {
+          "companySlug": "fpt-software",
+          "jobIndex": 0,
+          "cvKey": "cv-nodejs-java",
+          "targetStage": "UNDER_REVIEW",
+          "coverLetter": "Kính gửi FPT Software, tôi có kinh nghiệm xây dựng API chịu tải cao và mong muốn phát triển sâu về Java Microservices.",
+          "stageReason": "Đang đánh giá mức độ phù hợp với kinh nghiệm Spring Boot chuyên sâu."
+        },
+        {
+          "companySlug": "isb-vietnam",
+          "jobIndex": 0,
+          "cvKey": "cv-nodejs-java",
+          "targetStage": "SHORTLISTED",
+          "coverLetter": "Kính gửi ISB Vietnam, tôi chuyên sâu Node.js, TypeScript và GraphQL, rất phù hợp với vị trí Backend của công ty.",
+          "stageReason": "Kỹ năng Node.js, GraphQL và MongoDB khớp tốt với JD."
+        }
+      ]
+    },
+    {
+      "key": "hai-yen-frontend",
+      "email": "haiyen.phan@smart.local",
+      "avatar": {
+        "initials": "HY",
+        "bg": "#9333EA",
+        "accent": "#E9D5FF"
+      },
+      "profile": {
+        "displayName": "Phan Hải Yến",
+        "headline": "Frontend & UI/UX Engineer (React / TypeScript)",
+        "locationText": "Quận Sơn Trà, Đà Nẵng",
+        "visibility": "APPLICATION_ONLY",
+        "phoneNumber": "+84900000113",
+        "contactEmail": "haiyen.phan@smart.local",
+        "linkedinUrl": "https://linkedin.com/in/phan-hai-yen",
+        "githubUrl": "https://github.com/haiyen-ui",
+        "portfolioUrl": "https://haiyen-design.id.vn",
+        "bio": "Kỹ sư Frontend và thiết kế giao diện tại Đà Nẵng với thế mạnh React, TypeScript, Next.js và Tailwind CSS."
+      },
+      "cvs": [
+        {
+          "key": "cv-frontend-dn",
+          "title": "Phan Hải Yến — Frontend React & TypeScript",
+          "filename": "phan-hai-yen-frontend.pdf",
+          "realCvFile": "CV196.pdf",
+          "confirm": true,
+          "pdfContent": {
+            "fullName": "PHAN HAI YEN",
+            "headline": "FRONTEND & UI/UX ENGINEER",
+            "contactLine": "Da Nang, Viet Nam | github.com/haiyen-ui",
+            "summary": "4 years crafting responsive React, TypeScript, Next.js, and Tailwind CSS applications.",
+            "experience": [
+              "Senior Frontend Engineer - Da Nang Product Studio | 06/2022 - Present",
+              "Built enterprise analytics dashboards with React, TypeScript, Next.js, and Tailwind CSS."
+            ],
+            "skills": "React, TypeScript, Next.js, JavaScript, Tailwind CSS, HTML, CSS, Git, Playwright",
+            "projects": [
+              "Analytics Dashboard Design System"
+            ],
+            "education": [
+              "B.Sc. Software Engineering - Da Nang University of Science and Technology (2017 - 2021)"
+            ],
+            "languages": [
+              "English: IELTS 6.5",
+              "Vietnamese: Native"
+            ],
+            "certificates": []
+          }
+        }
+      ],
+      "drafts": [],
+      "applications": [
+        {
+          "companySlug": "fpt-software",
+          "jobIndex": 0,
+          "cvKey": "cv-frontend-dn",
+          "targetStage": "SUBMITTED",
+          "coverLetter": "Kính gửi FPT Software, tôi xin gửi hồ sơ để đội ngũ tuyển dụng xem xét cho các dự án phần mềm phù hợp."
+        },
+        {
+          "companySlug": "fpt-software",
+          "jobIndex": 1,
+          "cvKey": "cv-frontend-dn",
+          "targetStage": "SHORTLISTED",
+          "coverLetter": "Kính gửi FPT Software Đà Nẵng, tôi có 4 năm kinh nghiệm React, TypeScript và Next.js, sẵn sàng nhận vai trò Lead Frontend.",
+          "stageReason": "Kinh nghiệm React/Next.js tại Đà Nẵng phù hợp cao; mời trao đổi kỹ thuật."
+        },
+        {
+          "companySlug": "isb-vietnam",
+          "jobIndex": 1,
+          "cvKey": "cv-frontend-dn",
+          "targetStage": "UNDER_REVIEW",
+          "coverLetter": "Kính gửi ISB Vietnam, tôi quan tâm đến vị trí thiết kế sản phẩm UI/UX.",
+          "stageReason": "Hồ sơ đang được bộ phận sản phẩm xem xét."
+        }
+      ]
+    },
+    {
+      "key": "quang-minh-devops",
+      "email": "quangminh.truong@smart.local",
+      "avatar": {
+        "initials": "QM",
+        "bg": "#334155",
+        "accent": "#CBD5E1"
+      },
+      "profile": {
+        "displayName": "Trương Quang Minh",
+        "headline": "DevOps & Linux Systems Engineer",
+        "locationText": "Quận Hai Bà Trưng, Hà Nội",
+        "visibility": "APPLICATION_ONLY",
+        "phoneNumber": "+84900000114",
+        "contactEmail": "quangminh.truong@smart.local",
+        "linkedinUrl": "https://linkedin.com/in/truong-quang-minh",
+        "githubUrl": "https://github.com/quangminh-ops",
+        "portfolioUrl": "https://quangminh.ops.vn",
+        "bio": "Kỹ sư hạ tầng Linux, Docker, Kubernetes, C++ và CI/CD với nền tảng lập trình hệ thống."
+      },
+      "cvs": [
+        {
+          "key": "cv-devops-sys",
+          "title": "Trương Quang Minh — DevOps & Systems Engineer",
+          "filename": "truong-quang-minh-devops.pdf",
+          "realCvFile": "CV115.pdf",
+          "confirm": true,
+          "pdfContent": {
+            "fullName": "TRUONG QUANG MINH",
+            "headline": "DEVOPS & LINUX SYSTEMS ENGINEER",
+            "contactLine": "Ha Noi, Viet Nam | github.com/quangminh-ops",
+            "summary": "Systems and DevOps engineer working with Linux, C++, Docker, Kubernetes, Terraform, and CI/CD pipelines.",
+            "experience": [
+              "DevOps Engineer - Telecom Systems | 04/2022 - Present",
+              "Automated Linux server provisioning with Ansible, Terraform, Docker, and Kubernetes."
+            ],
+            "skills": "Linux, Docker, Kubernetes, Terraform, Ansible, C++, Python, GitLab CI, CI/CD, Git",
+            "projects": [
+              "Embedded Linux CI/CD Runner Cluster"
+            ],
+            "education": [
+              "B.Eng. Computer Engineering - Hanoi University of Science and Technology (2017 - 2022)"
+            ],
+            "languages": [
+              "English: TOEIC 740",
+              "Vietnamese: Native"
+            ],
+            "certificates": [
+              "Certified Kubernetes Administrator (CKA)"
+            ]
+          }
+        }
+      ],
+      "drafts": [],
+      "applications": [
+        {
+          "companySlug": "fpt-software",
+          "jobIndex": 0,
+          "cvKey": "cv-devops-sys",
+          "targetStage": "REJECTED",
+          "coverLetter": "Kính gửi FPT Software, tôi mong muốn thử sức ở vị trí Backend Developer.",
+          "stageReason": "Kinh nghiệm chính thiên về hạ tầng DevOps/Linux, chưa đáp ứng yêu cầu 4 năm Java & Spring Boot."
+        },
+        {
+          "companySlug": "fpt-software",
+          "jobIndex": 2,
+          "cvKey": "cv-devops-sys",
+          "targetStage": "UNDER_REVIEW",
+          "coverLetter": "Kính gửi FPT Software, tôi có nền tảng C++ và Embedded Linux, mong muốn ứng tuyển mảng Embedded Automotive.",
+          "stageReason": "Đang đánh giá kiến thức lập trình C++ nhúng và RTOS."
+        },
+        {
+          "companySlug": "fpt-software",
+          "jobIndex": 1,
+          "cvKey": "cv-devops-sys",
+          "targetStage": "WITHDRAWN",
+          "coverLetter": "Kính gửi FPT Software, tôi xin ứng tuyển vị trí Frontend tại Đà Nẵng.",
+          "withdrawReason": "Ứng viên chủ động rút hồ sơ để tập trung vào vị trí Embedded & Hạ tầng tại Hà Nội."
+        }
+      ]
+    },
+    {
+      "key": "lan-phuong-hr-dual",
+      "email": "lanphuong.nguyen@smart.local",
+      "avatar": {
+        "initials": "LP",
+        "bg": "#BE123C",
+        "accent": "#FECDD3"
+      },
+      "profile": {
+        "displayName": "Nguyễn Lan Phương",
+        "headline": "IT Talent Acquisition Specialist & HRBP",
+        "locationText": "Quận Cầu Giấy, Hà Nội",
+        "visibility": "APPLICATION_ONLY",
+        "phoneNumber": "+84900000115",
+        "contactEmail": "lanphuong.nguyen@smart.local",
+        "linkedinUrl": "https://linkedin.com/in/nguyen-lan-phuong-hr",
+        "githubUrl": "https://github.com/lanphuong-hr",
+        "portfolioUrl": "https://lanphuong-hr.id.vn",
+        "bio": "Chuyên viên Tuyển dụng Công nghệ (IT Talent Acquisition) và Đối tác Nhân sự với 4 năm kinh nghiệm tìm kiếm nhân sự kỹ thuật cấp cao cho khối phần mềm và ngân hàng số."
+      },
+      "cvs": [
+        {
+          "key": "cv-ta-specialist",
+          "title": "Nguyễn Lan Phương — IT Talent Acquisition & HRBP",
+          "filename": "nguyen-lan-phuong-hr-ta.pdf",
+          "realCvFile": "CV198.pdf",
+          "confirm": true,
+          "pdfContent": {
+            "fullName": "NGUYEN LAN PHUONG",
+            "headline": "IT TALENT ACQUISITION SPECIALIST & HRBP",
+            "contactLine": "Ha Noi, Viet Nam | linkedin.com/in/nguyen-lan-phuong-hr",
+            "summary": "4+ years of end-to-end technical recruiting for Java, Cloud, AI/ML, and Product teams across enterprise software companies.",
+            "experience": [
+              "Senior IT Recruiter - Tech Staffing | 05/2022 - Present",
+              "Partnered with engineering managers to close 45+ Senior Backend, DevOps, and Data roles annually."
+            ],
+            "skills": "Technical Recruiting, Employer Branding, Candidate Screening, Stakeholder Management, HR Analytics",
+            "projects": [
+              "Campus Tech Hiring & Internship Pipeline 2024"
+            ],
+            "education": [
+              "Bachelor of Human Resource Management - National Economics University (2016 - 2020)"
+            ],
+            "languages": [
+              "English: IELTS 7.0",
+              "Vietnamese: Native"
+            ],
+            "certificates": [
+              "SHRM Certified Professional"
+            ]
+          }
+        }
+      ],
+      "drafts": [],
+      "applications": [
+        {
+          "companySlug": "fpt-software",
+          "jobIndex": 3,
+          "cvKey": "cv-ta-specialist",
+          "targetStage": "SHORTLISTED",
+          "coverLetter": "Kính gửi FPT Software, với 4 năm kinh nghiệm tuyển dụng nhân sự CNTT chuyên sâu, tôi mong muốn đồng hành cùng đội ngũ Talent Acquisition của công ty.",
+          "stageReason": "Hồ sơ tuyển dụng IT rất sát yêu cầu (xem xét thủ công ngoài phạm vi AI); mời phỏng vấn với Trưởng phòng Nhân sự."
+        },
+        {
+          "companySlug": "viettel-solutions",
+          "jobIndex": 2,
+          "cvKey": "cv-ta-specialist",
+          "targetStage": "UNDER_REVIEW",
+          "coverLetter": "Kính gửi Viettel Solutions, tôi xin gửi hồ sơ ứng tuyển vị trí phối hợp khách hàng doanh nghiệp.",
+          "stageReason": "Đang xem xét kinh nghiệm làm việc với khách hàng khối doanh nghiệp (manual review)."
+        }
       ]
     }
-  ]
+  ],
+  "companyTeam": {
+    "extraRecruiters": [
+      {
+        "email": "minhchau.recruiter@smart.local",
+        "displayName": "Trần Minh Châu",
+        "businessTitle": "Talent Acquisition Manager",
+        "businessPhone": "+84900000088"
+      }
+    ],
+    "invitations": [
+      {
+        "companySlug": "fpt-software",
+        "email": "minhchau.recruiter@smart.local",
+        "inviteRole": "RECRUITER",
+        "acceptAs": "RECRUITER",
+        "finalRole": "COMPANY_ADMIN",
+        "finalStatus": "ACTIVE"
+      },
+      {
+        "companySlug": "fpt-software",
+        "email": "lanphuong.nguyen@smart.local",
+        "inviteRole": "RECRUITER",
+        "acceptAs": "CANDIDATE_DUAL_ROLE",
+        "finalRole": "RECRUITER",
+        "finalStatus": "ACTIVE"
+      },
+      {
+        "companySlug": "fpt-software",
+        "email": "tuyendung.tech@fpt-partner.smart.local",
+        "inviteRole": "RECRUITER",
+        "acceptAs": null
+      },
+      {
+        "companySlug": "fpt-software",
+        "email": "hiring.viewer@fpt-partner.smart.local",
+        "inviteRole": "VIEWER",
+        "acceptAs": null
+      }
+    ]
+  }
 }

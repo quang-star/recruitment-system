@@ -58,6 +58,8 @@ export function PdfOverlayEditor({
   const [externalAiConsent, setExternalAiConsent] = useState(false);
   const [savedAfterEdit, setSavedAfterEdit] = useState(true);
   const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
+  const [replacement, setReplacement] = useState<{ bytes: Uint8Array; name: string } | null>(null);
+  const editorModalOpen = !uploadModalOpen && !pendingStampFile && !confirmCloseOpen && !replacement;
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -91,6 +93,7 @@ export function PdfOverlayEditor({
       setNumPages(0);
       return;
     }
+    if (!editorModalOpen) return;
     let cancelled = false;
     let loadingTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
     let renderTask: pdfjsLib.RenderTask | null = null;
@@ -121,19 +124,19 @@ export function PdfOverlayEditor({
         await renderTask.promise;
       } catch (err) {
         if (cancelled || (err instanceof Error && err.name === "RenderingCancelledException")) return;
-        setError("Không render được trang PDF này. Kiểm tra lại định dạng file PDF hợp lệ.");
+        setError("Không hiển thị được trang này. Hãy kiểm tra lại tệp PDF.");
       } finally {
-        await pdfInstance?.destroy?.();
-        await loadingTask?.destroy?.();
+        await pdfInstance?.destroy?.()?.catch?.(() => {});
+        await loadingTask?.destroy?.()?.catch?.(() => {});
       }
     })();
 
     return () => {
       cancelled = true;
       renderTask?.cancel?.();
-      void loadingTask?.destroy?.();
+      void loadingTask?.destroy?.()?.catch?.(() => {});
     };
-  }, [sourceBytes, pageIndex, zoom]);
+  }, [sourceBytes, pageIndex, zoom, editorModalOpen]);
 
   function commitOverlays(next: PdfOverlayItem[], pushHistory = true) {
     if (pushHistory) {
@@ -172,14 +175,29 @@ export function PdfOverlayEditor({
       setError("File PDF vượt quá 10 MiB.");
       return;
     }
-    const buf = await file.arrayBuffer();
-    const bytes = new Uint8Array(buf);
-    if (!isPdfHeader(bytes)) {
-      setError("Tệp đã chọn không phải PDF hợp lệ (%PDF-).");
+    let bytes: Uint8Array;
+    try {
+      bytes = new Uint8Array(await file.arrayBuffer());
+    } catch {
+      setError("Không đọc được tệp. Hãy chọn lại PDF từ máy.");
       return;
     }
+    if (!isPdfHeader(bytes)) {
+      setError("Tệp đã chọn không phải PDF hợp lệ.");
+      return;
+    }
+    if (hasUnsavedOverlays) {
+      setReplacement({ bytes, name: file.name });
+      return;
+    }
+    openPdf(bytes, file.name);
+  }
+
+  function openPdf(bytes: Uint8Array, name: string) {
+    setReplacement(null);
+    setExternalAiConsent(false);
     setSourceBytes(bytes);
-    setDocTitle(file.name.replace(/\.pdf$/i, "") + " (đã chỉnh sửa)");
+    setDocTitle(name.replace(/\.pdf$/i, "") + " (đã chỉnh sửa)");
     setPageIndex(0);
     setOverlays([]);
     setUndoStack([]);
@@ -377,7 +395,7 @@ export function PdfOverlayEditor({
   return (
     <>
       <Modal
-        open={!uploadModalOpen && !pendingStampFile && !confirmCloseOpen}
+        open={editorModalOpen}
         onClose={() => {
           if (hasUnsavedOverlays && !busy) {
             setConfirmCloseOpen(true);
@@ -386,8 +404,7 @@ export function PdfOverlayEditor({
           }
         }}
         title="Sửa nhanh trực tiếp trên PDF gốc"
-        eyebrow="PDF VISUAL OVERLAY EDITOR"
-        description="Che chữ cũ, chèn chữ mới tiếng Việt hoặc thêm ảnh trực tiếp lên từng trang PDF, rồi xuất bản PDF mới sắc nét."
+        description="Thêm chữ, ảnh hoặc vùng che rồi lưu thành bản PDF mới."
         size="full"
         closeDisabled={Boolean(busy)}
         closeLabel="Đóng trình sửa PDF"
@@ -395,13 +412,14 @@ export function PdfOverlayEditor({
         <div className="space-y-3 py-3">
           {/* Top toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-border-subtle bg-slate-50 px-3.5 py-2.5">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <label className="inline-flex h-9 cursor-pointer items-center rounded-lg border border-border-strong bg-white px-3 text-xs font-semibold text-ink-800 hover:bg-slate-100">
                 Chọn file PDF…
                 <input
                   type="file"
                   accept="application/pdf,.pdf"
                   aria-label="Chọn file PDF để sửa trực tiếp"
+                  disabled={Boolean(busy)}
                   className="sr-only"
                   onChange={event => void handleSelectLocalPdf(event)}
                 />
@@ -410,13 +428,14 @@ export function PdfOverlayEditor({
               <input
                 type="text"
                 aria-label="Tên file PDF xuất"
+                hidden={!sourceBytes}
                 value={docTitle}
                 maxLength={160}
                 onChange={e => setDocTitle(e.target.value)}
-                className="h-9 min-w-[200px] rounded-lg border border-border-strong bg-white px-3 text-xs font-semibold text-ink-900"
+                className="h-9 min-w-0 max-w-full rounded-lg border border-border-strong bg-white px-3 text-xs font-semibold text-ink-900"
               />
 
-              <div className="flex items-center gap-1 rounded-lg border border-border-subtle bg-white p-1" role="group" aria-label="Công cụ sửa PDF">
+              {sourceBytes && <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border-subtle bg-white p-1" role="group" aria-label="Công cụ sửa PDF">
                 <Button size="sm" variant={tool === "select" ? "primary" : "ghost"} onClick={() => setTool("select")}>
                   Chọn / Kéo
                 </Button>
@@ -440,10 +459,10 @@ export function PdfOverlayEditor({
                     }}
                   />
                 </label>
-              </div>
+              </div>}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            {sourceBytes && <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="ghost" disabled={undoStack.length === 0 || Boolean(busy)} onClick={handleUndo}>
                 ↶ Hoàn tác
               </Button>
@@ -469,7 +488,7 @@ export function PdfOverlayEditor({
               >
                 Lưu vào thư viện CV
               </Button>
-            </div>
+            </div>}
           </div>
 
           {error && <ErrorBanner message={error} />}
@@ -482,9 +501,9 @@ export function PdfOverlayEditor({
             </p>
           )}
 
-          <div className="grid gap-4 lg:grid-cols-[290px_minmax(0,1fr)]">
+          <div className={sourceBytes ? "grid gap-4 lg:grid-cols-[290px_minmax(0,1fr)]" : ""}>
             {/* Inspector & quick layer controls */}
-            <aside className="space-y-3 rounded-lg border border-border-subtle bg-slate-50 p-3">
+            {sourceBytes && <aside className="min-w-0 space-y-3 rounded-lg border border-border-subtle bg-slate-50 p-3">
               <div className="space-y-2 rounded-lg border border-border-subtle bg-white p-3 text-xs">
                 <h3 className="m-0 text-xs font-bold uppercase tracking-wide text-ink-800">Thuộc tính lớp phủ</h3>
                 {!selected ? (
@@ -597,15 +616,15 @@ export function PdfOverlayEditor({
                   </div>
                 </div>
               )}
-            </aside>
+            </aside>}
 
             {/* PDF Canvas + Interactive Overlay Stage */}
             <section className="max-h-[72vh] overflow-auto rounded-lg border border-border-subtle bg-[#eef2f6] p-4">
               {!sourceBytes ? (
                 <div className="flex min-h-[420px] flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed border-slate-300 bg-white/80 p-8 text-center">
-                  <p className="m-0 text-sm font-bold text-ink-800">Chưa có file PDF nào được mở</p>
+                  <p className="m-0 text-sm font-semibold text-ink-800">Chọn CV để bắt đầu chỉnh sửa</p>
                   <p className="m-0 max-w-md text-xs text-ink-600">
-                    Tải file CV PDF bất kỳ từ máy để che thông tin cũ, sửa ngày tháng, thêm mô tả tiếng Việt hoặc gắn ảnh thẻ ngay trên trang gốc.
+                    Chọn một tệp PDF tối đa 10 MiB từ máy. Tệp gốc sẽ được giữ nguyên.
                   </p>
                 </div>
               ) : (
@@ -690,7 +709,7 @@ export function PdfOverlayEditor({
           if (!busy) setUploadModalOpen(false);
         }}
         title="Lưu PDF đã chỉnh sửa vào thư viện"
-        description="Hệ thống tạo file PDF mới chứa các chỉnh sửa của bạn; CV gốc trước đó vẫn được giữ nguyên."
+        description="Bản đã sửa sẽ được lưu thành CV mới. CV gốc vẫn được giữ nguyên."
         size="md"
         closeDisabled={Boolean(busy)}
       >
@@ -712,6 +731,17 @@ export function PdfOverlayEditor({
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={replacement !== null}
+        title="Mở PDF khác?"
+        description={`Mở ${replacement?.name ?? ""} sẽ bỏ các chỉnh sửa chưa lưu trên PDF hiện tại.`}
+        confirmLabel="Bỏ thay đổi và mở PDF"
+        cancelLabel="Tiếp tục sửa"
+        busy={Boolean(busy)}
+        onCancel={() => setReplacement(null)}
+        onConfirm={() => { if (replacement) openPdf(replacement.bytes, replacement.name); }}
+      />
 
       <ConfirmDialog
         open={confirmCloseOpen}

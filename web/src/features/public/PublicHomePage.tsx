@@ -130,6 +130,9 @@ function PublicHomePageInner({ onLoginSuccess, session, candidate, children }: P
   );
   const [applicationCv, setApplicationCv] = useState<{ cvId: string; cvVersionId?: string } | null>(null);
   const [applicationMessage, setApplicationMessage] = useState<string | null>(null);
+  useEffect(() => {
+    setApplicationMessage(null);
+  }, [location.pathname]);
 
   const loadedAttemptRef = useRef<number | null>(null);
 
@@ -444,6 +447,7 @@ function PublicHomePageInner({ onLoginSuccess, session, candidate, children }: P
               totalJobs={totalJobs}
               discovery={discovery}
               companies={companies}
+              companiesError={companiesError}
               restoreFocusJobId={restoreFocusJobId}
               onClearRestoreFocus={() => setRestoreFocusJobId(null)}
               onApplyJob={handleApplyJob}

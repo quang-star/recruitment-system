@@ -3,14 +3,12 @@ import { ApiClientError, apiDownload, apiRequest } from "../../shared/api/client
 import { AuthSession } from "../../shared/auth/session";
 import { ConfirmDialog } from "../../shared/components/ConfirmDialog";
 import { CvPreviewModal } from "../../shared/components/CvPreviewModal";
-import { DocumentReview } from "../../shared/components/DocumentReview";
 import {
   externalAiPolicyVersion,
   ExternalAiConsent
 } from "../../shared/components/ExternalAiConsent";
-import { CvIcon, EyeIcon, TrashIcon, UploadIcon } from "../../shared/components/Icon";
-import { PdfSource } from "../../shared/components/PdfSource";
-import { Badge, Button, Card, EmptyState, ErrorBanner } from "../../shared/ui";
+import { GridIcon, ListIcon, PlusIcon, UploadIcon } from "../../shared/components/Icon";
+import { Button, Card, ErrorBanner } from "../../shared/ui";
 import { useUnsavedChanges } from "../../shared/useUnsavedChanges";
 import {
   createCvDocument,
@@ -23,10 +21,12 @@ import {
 import { importParsedCv } from "./cv-builder/cvImport";
 import { CvTemplateGallery } from "./cv-builder/CvTemplateGallery";
 import { CvTemplatePreviewModal } from "./cv-builder/CvTemplatePreviewModal";
+import type { CvBuilderRouteState } from "./cv-builder/CvBuilderPage";
+import type { CandidateProfile } from "./CandidateProfilePage";
+import { CvDraftCard, CvUploadedCard, type CvLibraryViewMode } from "./CvLibraryCards";
+import { evictCvThumbnail } from "./CvPdfThumbnail";
 import {
-  canRetryCv,
-  cvFailureInstruction,
-  cvStatusLabels,
+  formatCvFileSize,
   pendingCvStatuses,
   reviewCvStatuses
 } from "./cvStatus";
@@ -48,25 +48,21 @@ export type CandidateCvRecord = {
   };
 };
 
-type Props = { session: AuthSession; onLogout?: () => void };
+type Props = {
+  session: AuthSession;
+  profile?: CandidateProfile | null;
+  onProfileUpdated?: (updated: CandidateProfile) => void;
+  onOpenBuilder?: (launch: CvBuilderRouteState) => void;
+  initialOverlayEditor?: { initialBytes: Uint8Array | null; initialTitle: string } | null;
+  onLogout?: () => void;
+  onRecommendJobs?: (cvId: string) => void;
+};
 
 const MAX_CV_BYTES = 10 * 1024 * 1024;
 const CvBuilder = lazy(() => import("./cv-builder/CvBuilder"));
 const PdfOverlayEditor = lazy(() =>
   import("./cv-builder/PdfOverlayEditor").then((module) => ({ default: module.PdfOverlayEditor }))
 );
-
-function statusBadgeTone(status: string): "success" | "warning" | "danger" | "info" | "neutral" {
-  if (status === "CONFIRMED") return "success";
-  if (reviewCvStatuses.includes(status)) return "warning";
-  if (pendingCvStatuses.includes(status)) return "info";
-  if (status === "FAILED" || status === "REJECTED") return "danger";
-  return "neutral";
-}
-
-function formatBytes(bytes: number): string {
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
-}
 
 function getErrorMessage(error: unknown): string {
   return error instanceof ApiClientError
@@ -85,20 +81,44 @@ function isCvDraftRecord(value: unknown): value is CvDraftRecord {
   );
 }
 
-const templateLabels: Record<string, string> = {
-  classic: "Classic",
-  modern: "Modern",
-  minimal: "Minimal",
-  executive: "Executive"
-};
-
-export function CandidateCvPanel({ session, onLogout }: Props) {
+export function CandidateCvPanel({
+  session,
+  profile,
+  onProfileUpdated,
+  onOpenBuilder,
+  initialOverlayEditor = null,
+  onLogout,
+  onRecommendJobs,
+}: Props) {
   const [workspaceTab, setWorkspaceTab] = useState<"library" | "templates">("library");
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editingDraft, setEditingDraft] = useState<CvDraftRecord | null>(null);
   const [initialBuilderDoc, setInitialBuilderDoc] = useState<CvDocument | null>(null);
   const [referencePdf, setReferencePdf] = useState<{ bytes: Uint8Array; title: string } | null>(null);
-  const [overlayEditor, setOverlayEditor] = useState<{ initialBytes: Uint8Array | null; initialTitle: string } | null>(null);
+  const [overlayEditor, setOverlayEditor] = useState<{ initialBytes: Uint8Array | null; initialTitle: string } | null>(
+    () => initialOverlayEditor,
+  );
+
+  useEffect(() => {
+    if (initialOverlayEditor) {
+      setOverlayEditor(initialOverlayEditor);
+    }
+  }, [initialOverlayEditor]);
+
+  function openBuilderStudio(launch: CvBuilderRouteState) {
+    if (onOpenBuilder) {
+      onOpenBuilder({ ...launch, cvs });
+      return;
+    }
+    setEditingDraft(launch.draft ?? null);
+    setInitialBuilderDoc(launch.doc ?? null);
+    setReferencePdf(
+      launch.referencePdfBytes
+        ? { bytes: launch.referencePdfBytes, title: launch.referencePdfTitle ?? "PDF gốc" }
+        : null,
+    );
+    setBuilderOpen(true);
+  }
   const [openingActionKey, setOpeningActionKey] = useState<string | null>(null);
   const [previewTemplate, setPreviewTemplate] = useState<{ templateId: TemplateId; accentColor: string } | null>(null);
   const [serverDrafts, setServerDrafts] = useState<CvDraftRecord[]>([]);
@@ -115,9 +135,12 @@ export function CandidateCvPanel({ session, onLogout }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   const [retryingCvId, setRetryingCvId] = useState<string | null>(null);
+  const [downloadingCvId, setDownloadingCvId] = useState<string | null>(null);
   const [deletingCv, setDeletingCv] = useState<CandidateCvRecord | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [previewingCv, setPreviewingCv] = useState<CandidateCvRecord | null>(null);
+  const [viewMode, setViewMode] = useState<CvLibraryViewMode>("grid");
+  const [draggingUpload, setDraggingUpload] = useState(false);
 
   const [activeCv, setActiveCv] = useState<CandidateCvRecord | null>(null);
   const [review, setReview] = useState<ParsedCvReviewData | null>(null);
@@ -130,6 +153,8 @@ export function CandidateCvPanel({ session, onLogout }: Props) {
   const listGeneration = useRef(0);
   const mutationEpoch = useRef(0);
   const reviewRequestSeq = useRef(0);
+  const uploadSectionRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const dirty = Boolean(draft && JSON.stringify(draft) !== savedSnapshot);
   useUnsavedChanges(dirty, () => {
@@ -378,6 +403,7 @@ export function CandidateCvPanel({ session, onLogout }: Props) {
         accessToken: session.accessToken
       });
       mutationEpoch.current += 1;
+      evictCvThumbnail(deletingCv.cvId);
       if (activeCv?.cvId === deletingCv.cvId) {
         reviewRequestSeq.current += 1;
         setActiveCv(null);
@@ -422,6 +448,36 @@ export function CandidateCvPanel({ session, onLogout }: Props) {
     return new Uint8Array(await blob.arrayBuffer());
   }
 
+  async function handleDownloadCv(cv: CandidateCvRecord) {
+    if (downloadingCvId) return;
+    setDownloadingCvId(cv.cvId);
+    setError(null);
+    try {
+      const { blob, filename } = await apiDownload(
+        `/api/v2/cvs/${encodeURIComponent(cv.cvId)}/file?cvVersionId=${encodeURIComponent(cv.activeVersion.cvVersionId)}`,
+        { accessToken: session.accessToken }
+      );
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = cv.activeVersion.originalFilename || filename || "candidate-cv.pdf";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (requestError) {
+      if (requestError instanceof ApiClientError && requestError.status === 401) onLogout?.();
+      else setError(getErrorMessage(requestError));
+    } finally {
+      setDownloadingCvId(null);
+    }
+  }
+
+  function scrollToUpload() {
+    uploadSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    fileInputRef.current?.focus();
+  }
+
   async function openCvInBuilder(cv: CandidateCvRecord) {
     if (openingActionKey) return;
     const cvVersionId = cv.activeVersion?.cvVersionId;
@@ -443,10 +499,12 @@ export function CandidateCvPanel({ session, onLogout }: Props) {
       } catch {
         // Still allow structured editing if binary download is temporarily unavailable.
       }
-      setEditingDraft(null);
-      setInitialBuilderDoc(imported);
-      setReferencePdf(pdfRef);
-      setBuilderOpen(true);
+      openBuilderStudio({
+        draft: null,
+        doc: imported,
+        referencePdfBytes: pdfRef?.bytes ?? null,
+        referencePdfTitle: pdfRef?.title,
+      });
     } catch (requestError) {
       if (requestError instanceof ApiClientError && requestError.status === 401) onLogout?.();
       else setError(getErrorMessage(requestError));
@@ -494,370 +552,344 @@ export function CandidateCvPanel({ session, onLogout }: Props) {
     }
   }
 
+  const reviewOpen = Boolean(activeCv && !loadingReview && review && draft);
+
+  const pairedPreviews = viewMode === "grid" && cvs.length === 1 && serverDrafts.length === 1;
+  const libraryLayout = viewMode === "list"
+    ? "space-y-3"
+    : pairedPreviews
+      ? "grid grid-cols-1"
+      : "grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
+
+  const uploadCard = (
+    <div
+      ref={uploadSectionRef}
+      onDragOver={(event) => {
+        event.preventDefault();
+        setDraggingUpload(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setDraggingUpload(false);
+        }
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDraggingUpload(false);
+        const dropped = event.dataTransfer.files?.[0] ?? null;
+        if (dropped) setSelectedFile(dropped);
+      }}
+      className={`@container rounded-lg border p-4 sm:p-5 space-y-4 transition-colors ${
+        draggingUpload ? "border-brand-500 bg-brand-50/30" : "border-border-subtle bg-surface"
+      }`}
+    >
+      <div>
+        <h3 className="m-0 text-base font-semibold text-ink-900">Tải CV mới</h3>
+        <p className="m-0 mt-1 text-sm text-ink-600">Bạn có thể kiểm tra và xác nhận thông tin sau khi tải lên.</p>
+      </div>
+
+      <form aria-label="Tải CV mới" onSubmit={handleUpload} className="space-y-4">
+        <div className="grid grid-cols-1 @2xl:grid-cols-2 gap-4">
+          <label className="block text-sm font-medium text-ink-800">
+            Tên CV (tuỳ chọn)
+            <input
+              type="text"
+              maxLength={180}
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="Ví dụ: Backend Java CV 2026"
+              className="mt-1.5 h-10 w-full rounded-md border border-border-strong bg-white px-3.5 text-sm text-ink-900 focus:border-brand-600 focus:outline-none"
+            />
+          </label>
+
+          <div className="block text-sm font-medium text-ink-800">
+            <label htmlFor="candidate-cv-file-input" className="block cursor-pointer">
+              File PDF (tối đa 10 MiB)
+            </label>
+            <input
+              id="candidate-cv-file-input"
+              ref={fileInputRef}
+              key={fileInputKey}
+              type="file"
+              accept=".pdf,application/pdf"
+              onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
+              className="peer sr-only"
+            />
+            <label
+              htmlFor="candidate-cv-file-input"
+              className={`mt-1.5 flex h-10 items-center justify-between gap-2 rounded-md border border-dashed px-3 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500 text-xs transition-colors cursor-pointer ${
+                selectedFile
+                  ? "border-brand-400 bg-brand-50/40 text-ink-900"
+                  : "border-border-strong bg-slate-50/80 text-ink-600 hover:border-brand-400 hover:bg-brand-50/20"
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <UploadIcon size={16} className="shrink-0" aria-hidden="true" />
+                <span className="truncate font-medium">
+                  {selectedFile
+                    ? `${selectedFile.name} (${formatCvFileSize(selectedFile.size)})`
+                    : "Kéo thả PDF vào đây"}
+                </span>
+              </span>
+              <span className="shrink-0 font-semibold text-brand-700">
+                {selectedFile ? "Đổi file" : "Chọn file"}
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <ExternalAiConsent checked={externalAiConsent} onChange={setExternalAiConsent} />
+
+        <div className="flex justify-end">
+          <Button type="submit" disabled={uploading}>
+            {uploading ? "Đang tải lên…" : "Tải CV lên"}
+          </Button>
+        </div>
+      </form>
+    </div>
+  );
+
+  const draftsSection = serverDrafts.length > 0 && (
+    <section
+      aria-label="Bản nháp CV đã lưu"
+      className="min-w-0 space-y-3"
+    >
+      <div className="flex min-h-8 items-center gap-2">
+        <h3 className="m-0 text-base font-semibold text-ink-900">Bản nháp CV tự tạo</h3>
+        <span className="rounded-sm bg-slate-100 px-2 text-xs font-semibold text-ink-700">
+          {serverDrafts.length}
+        </span>
+      </div>
+
+      <div className={libraryLayout}>
+        {serverDrafts.map((item) => (
+          <CvDraftCard
+            key={item.draftId}
+            draft={item}
+            viewMode={viewMode}
+            dirty={dirty}
+            duplicating={openingActionKey === `dup:${item.draftId}`}
+            disableDuplicate={openingActionKey !== null}
+            onEdit={() => openBuilderStudio({ draft: item, doc: null })}
+            onDuplicate={() => void duplicateServerDraft(item)}
+            onDelete={() => setDeletingDraft(item)}
+          />
+        ))}
+      </div>
+    </section>
+  );
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-brand-700 m-0">
-            THƯ VIỆN HỒ SƠ PDF
-          </p>
-          <h2 className="text-xl font-bold text-ink-900 m-0 mt-0.5">CV của tôi</h2>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            size="sm"
-            disabled={dirty}
-            onClick={() => {
-              setEditingDraft(null);
-              setInitialBuilderDoc(null);
-              setReferencePdf(null);
-              setBuilderOpen(true);
+      {reviewOpen && activeCv && review && draft ? (
+        <section aria-label="Kiểm tra bản phân tích CV" className="mx-auto max-w-4xl space-y-4">
+          {error && <ErrorBanner tone="error" message={error} />}
+          <ParsedCvReview
+            review={review}
+            draft={draft}
+            dirty={dirty}
+            saving={saving}
+            confirming={confirming}
+            onDraftChange={setDraft}
+            onSave={() => void saveDraft()}
+            onDiscard={() => {
+              if (!review) return;
+              setDraft(structuredClone(review.payload));
+              setError(null);
             }}
-          >
-            Tạo CV theo mẫu
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={dirty}
-            onClick={() => {
-              setOverlayEditor({ initialBytes: null, initialTitle: "CV chỉnh sửa PDF trực tiếp" });
-            }}
-          >
-            Sửa file PDF trực tiếp
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              void loadCvs();
-              void loadDrafts();
-            }}
-            disabled={loading}
-          >
-            Làm mới
-          </Button>
-        </div>
-      </div>
-
-      {error && <ErrorBanner tone="error" message={error} />}
-      {uploadMessage && (
-        <p
-          className="success-message rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 m-0"
-          role="status"
-        >
-          {uploadMessage}
-        </p>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-2" role="tablist" aria-label="Phân khu quản lý CV">
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={workspaceTab === "library"}
-            onClick={() => setWorkspaceTab("library")}
-            className={`cursor-pointer rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-              workspaceTab === "library"
-                ? "bg-brand-600 text-white"
-                : "bg-slate-100 text-ink-700 hover:bg-slate-200"
-            }`}
-          >
-            CV &amp; Bản nháp của tôi ({cvs.length + serverDrafts.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={workspaceTab === "templates"}
-            onClick={() => setWorkspaceTab("templates")}
-            className={`cursor-pointer rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-              workspaceTab === "templates"
-                ? "bg-brand-600 text-white"
-                : "bg-slate-100 text-ink-700 hover:bg-slate-200"
-            }`}
-          >
-            Kho mẫu CV
-          </button>
-        </div>
-      </div>
-
-      {workspaceTab === "templates" ? (
-        <Card padding="lg">
-          <CvTemplateGallery
-            onSelectTemplate={(templateId, accentColor) => setPreviewTemplate({ templateId, accentColor })}
+            onConfirm={() => void confirmReview()}
+            onClose={closeReview}
+            onPreviewPdf={() => setPreviewingCv(activeCv)}
+            onRecommendJobs={
+              onRecommendJobs ? () => onRecommendJobs(activeCv.cvId) : undefined
+            }
           />
-        </Card>
+        </section>
       ) : (
         <>
-          {serverDrafts.length > 0 && (
-            <section aria-label="Bản nháp CV đã lưu" className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-base font-bold text-ink-900 m-0">Bản nháp CV tự tạo</h3>
-                  <p className="text-xs text-ink-500 m-0">Mở lại để chỉnh sửa trực tiếp trên CV hoặc xuất PDF mới.</p>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setWorkspaceTab("templates")}
-                >
-                  Đổi mẫu trong kho mẫu
-                </Button>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {serverDrafts.map((item) => (
-                  <Card key={item.draftId} as="article" padding="md" className="flex flex-col justify-between gap-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <h4 className="text-sm font-bold text-ink-900 m-0 truncate">{item.title}</h4>
-                        <p className="text-xs text-ink-500 m-0 mt-0.5">
-                          Mẫu {templateLabels[item.templateId] ?? item.templateId} · Phiên bản {item.version + 1}
-                        </p>
-                      </div>
-                      <span
-                        aria-hidden="true"
-                        className="flex h-6 w-5 shrink-0 flex-col gap-0.5 rounded border border-slate-200 bg-white p-0.5"
-                      >
-                        <span className="h-1 w-full rounded-[1px]" style={{ backgroundColor: item.accentColor }} />
-                        <span className="h-0.5 w-3/4 rounded-[1px] bg-slate-200" />
-                        <span className="h-0.5 w-full rounded-[1px] bg-slate-200" />
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border-subtle">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          disabled={dirty}
-                          onClick={() => {
-                            setEditingDraft(item);
-                            setInitialBuilderDoc(null);
-                            setReferencePdf(null);
-                            setBuilderOpen(true);
-                          }}
-                        >
-                          Chỉnh sửa tiếp
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          disabled={dirty || openingActionKey !== null}
-                          onClick={() => void duplicateServerDraft(item)}
-                        >
-                          {openingActionKey === `dup:${item.draftId}` ? "Đang nhân bản…" : "Nhân bản"}
-                        </Button>
-                      </div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="danger"
-                        onClick={() => setDeletingDraft(item)}
-                      >
-                        Xóa bản nháp
-                      </Button>
-                    </div>
-                  </Card>
-                ))}
-              </div>
-            </section>
-          )}
-
-          <Card padding="lg" className="space-y-4">
-        <div className="flex items-start gap-2.5">
-          <UploadIcon size={18} className="text-brand-700 shrink-0 mt-0.5" aria-hidden="true" />
-          <div>
-            <h3 className="text-base font-bold text-ink-900 m-0">Tải CV mới</h3>
-            <p className="text-xs text-ink-500 m-0">
-              Định dạng PDF tối đa 10 MiB. AI trích xuất thông tin và chỉ sử dụng khi bạn xác nhận.
-            </p>
-          </div>
-        </div>
-
-        <form aria-label="Tải CV mới" onSubmit={handleUpload} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <label className="block text-sm font-medium text-ink-800">
-              Tên CV (tuỳ chọn)
-              <input
-                type="text"
-                maxLength={180}
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                placeholder="Ví dụ: Backend Java CV 2026"
-                className="mt-1.5 h-10 w-full rounded-md border border-border-strong bg-white px-3.5 text-sm text-ink-900 focus:border-brand-600 focus:outline-none"
-              />
-            </label>
-
-            <label className="block text-sm font-medium text-ink-800">
-              File PDF (tối đa 10 MiB)
-              <input
-                key={fileInputKey}
-                type="file"
-                accept=".pdf,application/pdf"
-                onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
-                className="mt-1.5 block w-full rounded-md border border-dashed border-border-strong bg-slate-50/70 px-3 py-2 text-xs text-ink-700 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-brand-700 hover:file:bg-brand-100 cursor-pointer"
-              />
-            </label>
-          </div>
-
-          <ExternalAiConsent checked={externalAiConsent} onChange={setExternalAiConsent} />
-
-          <div className="flex justify-end">
-            <Button type="submit" disabled={uploading}>
-              {uploading ? "Đang tải lên…" : "Tải CV lên"}
+          <div className="grid grid-cols-[1fr_auto] items-center gap-3 sm:grid-cols-[1fr_auto_auto]">
+            <h2 className="m-0 text-xl font-bold text-ink-900">CV của tôi</h2>
+            <div className="col-span-2 row-start-2 flex flex-wrap gap-2 sm:col-span-1 sm:row-auto">
+              <Button
+                type="button"
+                size="sm"
+                disabled={dirty}
+                onClick={() => openBuilderStudio({ draft: null, doc: null })}
+              >
+                <PlusIcon size={15} aria-hidden="true" />
+                <span>Tạo CV theo mẫu</span>
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={dirty}
+                onClick={() => {
+                  setOverlayEditor({ initialBytes: null, initialTitle: "CV chỉnh sửa PDF trực tiếp" });
+                }}
+              >
+                Sửa file PDF trực tiếp
+              </Button>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                void loadCvs();
+                void loadDrafts();
+              }}
+              disabled={loading}
+            >
+              Làm mới
             </Button>
           </div>
-        </form>
-      </Card>
 
-      {loading && cvs.length === 0 ? (
-        <Card padding="lg" role="status">
-          <p className="text-sm text-ink-500 text-center m-0">Đang tải danh sách CV…</p>
-        </Card>
-      ) : cvs.length === 0 ? (
-        <EmptyState
-          icon={<CvIcon size={24} />}
-          title="Chưa có CV nào trong thư viện"
-          description="Tải lên bản CV PDF đầu tiên để AI bóc tách kỹ năng và kinh nghiệm."
-        />
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {cvs.map((cv) => {
-            const st = cv.activeVersion.processingStatus;
-            const retryable = canRetryCv(st, cv.activeVersion.failureCode);
-            const reviewable = st === "CONFIRMED" || reviewCvStatuses.includes(st);
-            const isFailed = st === "FAILED" || st === "REJECTED";
-            return (
-              <Card key={cv.cvId} as="article" padding="md" className="cv-item flex flex-col justify-between gap-4">
-                <div className="space-y-2.5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h3 className="text-base font-bold text-ink-900 m-0 truncate">{cv.title}</h3>
-                      <p className="text-xs text-ink-500 m-0 mt-0.5 truncate">
-                        {cv.activeVersion.originalFilename} · {formatBytes(cv.activeVersion.sizeBytes)}
-                      </p>
-                    </div>
-                    <Badge tone={statusBadgeTone(st)}>{cvStatusLabels[st] ?? st}</Badge>
+          {error && <ErrorBanner tone="error" message={error} />}
+          {uploadMessage && (
+            <p
+              className="success-message rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 m-0"
+              role="status"
+            >
+              {uploadMessage}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle">
+            <div className="flex flex-wrap gap-5" role="tablist" aria-label="Phân khu quản lý CV">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={workspaceTab === "library"}
+                onClick={() => setWorkspaceTab("library")}
+                className={`cursor-pointer border-b-2 py-3 text-sm font-semibold transition-colors ${
+                  workspaceTab === "library"
+                    ? "border-brand-600 text-brand-700"
+                    : "border-transparent text-ink-600 hover:text-ink-900"
+                }`}
+              >
+                CV và bản nháp ({cvs.length + serverDrafts.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={workspaceTab === "templates"}
+                onClick={() => setWorkspaceTab("templates")}
+                className={`cursor-pointer border-b-2 py-3 text-sm font-semibold transition-colors ${
+                  workspaceTab === "templates"
+                    ? "border-brand-600 text-brand-700"
+                    : "border-transparent text-ink-600 hover:text-ink-900"
+                }`}
+              >
+                Kho mẫu CV
+              </button>
+            </div>
+
+            {workspaceTab === "library" && (cvs.length > 0 || serverDrafts.length > 0) && (
+              <div
+                role="group"
+                aria-label="Chế độ hiển thị danh sách CV"
+                className="inline-flex items-center rounded-lg border border-border-subtle bg-slate-100/80 p-0.5"
+              >
+                <button
+                  type="button"
+                  aria-pressed={viewMode === "grid"}
+                  onClick={() => setViewMode("grid")}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+                    viewMode === "grid"
+                      ? "bg-white text-ink-900 shadow-2xs"
+                      : "text-ink-600 hover:text-ink-900"
+                  }`}
+                >
+                  <GridIcon size={14} aria-hidden="true" />
+                  <span className="max-sm:sr-only">Lưới</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={viewMode === "list"}
+                  onClick={() => setViewMode("list")}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+                    viewMode === "list"
+                      ? "bg-white text-ink-900 shadow-2xs"
+                      : "text-ink-600 hover:text-ink-900"
+                  }`}
+                >
+                  <ListIcon size={14} aria-hidden="true" />
+                  <span className="max-sm:sr-only">Danh sách</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {workspaceTab === "templates" ? (
+            <Card padding="lg">
+              <CvTemplateGallery
+                onSelectTemplate={(templateId, accentColor) => setPreviewTemplate({ templateId, accentColor })}
+              />
+            </Card>
+          ) : cvs.length > 0 ? (
+            <div className={pairedPreviews
+              ? "grid items-start gap-6 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1.25fr] sm:max-xl:[&>*:last-child]:col-span-2"
+              : "space-y-6"
+            }>
+              <section
+                aria-label="CV PDF trong thư viện"
+                className="min-w-0 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex min-h-8 items-center gap-2">
+                    <h3 className="m-0 text-base font-semibold text-ink-900">CV PDF trong thư viện</h3>
+                    <span className="rounded-sm bg-slate-100 px-2 text-xs font-semibold text-ink-700">
+                      {cvs.length}
+                    </span>
                   </div>
-
-                  {isFailed && (
-                    <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 m-0">
-                      {cvFailureInstruction(cv.activeVersion.failureCode)}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border-subtle">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => setPreviewingCv(cv)}
-                    >
-                      <EyeIcon size={14} aria-hidden="true" />
-                      <span>Xem PDF</span>
-                    </Button>
-
-                    {reviewable && (
-                      <>
-                        <Button type="button" size="sm" onClick={() => void openReview(cv)}>
-                          Xem bản phân tích
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          disabled={dirty || openingActionKey !== null}
-                          onClick={() => void openCvInBuilder(cv)}
-                        >
-                          {openingActionKey === `builder:${cv.cvId}` ? "Đang mở…" : "Tinh chỉnh bằng CV Builder"}
-                        </Button>
-                      </>
-                    )}
-
-                    {st !== "FAILED" && st !== "REJECTED" && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        disabled={dirty || openingActionKey !== null}
-                        onClick={() => void openCvInOverlayEditor(cv)}
-                      >
-                        {openingActionKey === `overlay:${cv.cvId}` ? "Đang tải PDF…" : "Sửa trực tiếp trên PDF"}
-                      </Button>
-                    )}
-
-                    {retryable && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        disabled={retryingCvId === cv.cvId}
-                        onClick={() => void handleRetry(cv)}
-                      >
-                        {retryingCvId === cv.cvId ? "Đang gửi yêu cầu…" : "Thử lại"}
-                      </Button>
-                    )}
-                  </div>
-
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="danger"
-                    onClick={() => setDeletingCv(cv)}
-                  >
-                    <TrashIcon size={13} aria-hidden="true" />
-                    <span>Xóa CV</span>
+                  <Button type="button" size="sm" variant="secondary" className={pairedPreviews ? "xl:hidden" : undefined} onClick={scrollToUpload}>
+                    <UploadIcon size={14} aria-hidden="true" />
+                    <span>Tải lên PDF</span>
                   </Button>
                 </div>
-              </Card>
-            );
-          })}
-        </div>
-      )}
 
-      {activeCv && (
-        <section aria-label="Kiểm tra bản phân tích CV" className="pt-2">
-          <DocumentReview
-            title={`CV gốc: ${activeCv.activeVersion.originalFilename}`}
-            source={
-              <PdfSource
-                path={`/api/v2/cvs/${activeCv.cvId}/file?cvVersionId=${activeCv.activeVersion.cvVersionId}`}
-                accessToken={session.accessToken}
-                filename={activeCv.activeVersion.originalFilename}
-              />
-            }
-          >
-            {loadingReview || !review || !draft ? (
-              <Card padding="lg" role="status">
-                <p className="text-sm text-ink-500 text-center m-0">Đang tải dữ liệu phân tích CV…</p>
-              </Card>
-            ) : (
-              <ParsedCvReview
-                review={review}
-                draft={draft}
-                dirty={dirty}
-                saving={saving}
-                confirming={confirming}
-                onDraftChange={setDraft}
-                onSave={() => void saveDraft()}
-                onDiscard={() => {
-                  if (!review) return;
-                  setDraft(structuredClone(review.payload));
-                  setError(null);
-                }}
-                onConfirm={() => void confirmReview()}
-                onClose={closeReview}
-              />
-            )}
-          </DocumentReview>
-        </section>
+                <div className={libraryLayout}>
+                  {cvs.map((cv) => (
+                    <CvUploadedCard
+                      key={cv.cvId}
+                      cv={cv}
+                      accessToken={session.accessToken}
+                      userId={session.userId}
+                      viewMode={viewMode}
+                      dirty={dirty}
+                      openingActionKey={openingActionKey}
+                      loadingReview={loadingReview && activeCv?.cvId === cv.cvId}
+                      retrying={retryingCvId === cv.cvId}
+                      downloading={downloadingCvId === cv.cvId}
+                      onPreviewPdf={() => setPreviewingCv(cv)}
+                      onDownload={() => void handleDownloadCv(cv)}
+                      onOpenReview={() => void openReview(cv)}
+                      onRetry={() => void handleRetry(cv)}
+                      onRecommendJobs={onRecommendJobs ? () => onRecommendJobs(cv.cvId) : undefined}
+                      onOpenBuilder={() => void openCvInBuilder(cv)}
+                      onOpenOverlayEditor={() => void openCvInOverlayEditor(cv)}
+                      onDelete={() => setDeletingCv(cv)}
+                    />
+                  ))}
+                </div>
+              </section>
+
+              {draftsSection}
+              {uploadCard}
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {draftsSection}
+              {uploadCard}
+              {loading ? (
+                <Card padding="lg" role="status">
+                  <p className="text-sm text-ink-500 text-center m-0">Đang tải danh sách CV…</p>
+                </Card>
+              ) : null}
+            </div>
+          )}
+        </>
       )}
 
       {previewingCv && (
@@ -902,8 +934,6 @@ export function CandidateCvPanel({ session, onLogout }: Props) {
         }}
         onConfirm={() => void confirmDeleteDraft()}
       />
-        </>
-      )}
 
       <CvTemplatePreviewModal
         open={Boolean(previewTemplate)}
@@ -915,10 +945,7 @@ export function CandidateCvPanel({ session, onLogout }: Props) {
         onClose={() => setPreviewTemplate(null)}
         onCreate={(doc) => {
           setPreviewTemplate(null);
-          setEditingDraft(null);
-          setInitialBuilderDoc(doc);
-          setReferencePdf(null);
-          setBuilderOpen(true);
+          openBuilderStudio({ draft: null, doc });
         }}
         onLogout={onLogout}
       />
@@ -928,6 +955,8 @@ export function CandidateCvPanel({ session, onLogout }: Props) {
           key={session.userId}
           session={session}
           cvs={cvs}
+          profile={profile}
+          autoPrefillProfile={!editingDraft && !initialBuilderDoc && profile !== undefined}
           initialDraft={editingDraft}
           initialDoc={initialBuilderDoc}
           initialReferencePdfBytes={referencePdf?.bytes ?? null}
@@ -937,6 +966,7 @@ export function CandidateCvPanel({ session, onLogout }: Props) {
             setInitialBuilderDoc(null);
             setServerDrafts((current) => [saved, ...current.filter((item) => item.draftId !== saved.draftId)]);
           }}
+          onProfileUpdated={onProfileUpdated}
           onCvUploaded={() => void loadCvs()}
           onSwitchToOverlayEditor={(bytes, docTitle) => {
             setBuilderOpen(false);

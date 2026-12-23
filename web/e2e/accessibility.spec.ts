@@ -9,7 +9,7 @@ test("public login modal traps keyboard focus and the unverified salary tool sta
   await expect(dialog).toBeFocused();
   await dialog.getByLabel("Email", { exact: true }).fill("synthetic.keyboard@smart.local");
   const lastControl = dialog.getByRole("button", { name: "Gửi lại email xác minh" });
-  const close = dialog.getByRole("button", { name: "Đóng đăng nhập" });
+  const close = dialog.getByRole("button", { name: "Đóng", exact: true });
   await lastControl.focus();
   await page.keyboard.press("Tab");
   await expect(close).toBeFocused();

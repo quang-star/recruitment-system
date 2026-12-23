@@ -63,7 +63,8 @@ it("requires confirmation before deletion and ignores a review arriving after de
   });
   render(<CandidateCvPanel session={session} />);
   fireEvent.click(await screen.findByRole("button", { name: "Xem bản phân tích" }));
-  fireEvent.click(screen.getByRole("button", { name: "Xóa CV" }));
+  fireEvent.click(screen.getByRole("button", { name: "Thao tác khác cho Backend CV" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Xóa CV" }));
   expect(screen.getByRole("dialog", { name: "Xóa CV" })).toBeVisible();
   expect(vi.mocked(apiRequest).mock.calls.some(([, options]) => options?.method === "DELETE")).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Xác nhận xóa CV" }));
@@ -202,7 +203,8 @@ it("lists saved CV drafts, reopens one in the builder and deletes it with confir
   expect(await screen.findByLabelText("Họ và tên", undefined, { timeout: 10000 })).toHaveValue("Nguyễn Minh An");
   fireEvent.click(screen.getByRole("button", { name: "Đóng trình tạo CV" }));
 
-  fireEvent.click(screen.getByRole("button", { name: "Xóa bản nháp" }));
+  fireEvent.click(screen.getByRole("button", { name: "Thao tác khác cho Bản nháp Backend" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Xóa bản nháp" }));
   expect(screen.getByRole("dialog", { name: "Xóa bản nháp CV" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Xác nhận xóa bản nháp" }));
   await waitFor(() => expect(screen.queryByText("Bản nháp Backend")).not.toBeInTheDocument());
@@ -253,7 +255,8 @@ it("duplicates a server draft and opens direct PDF overlay editor", { timeout: 1
   render(<CandidateCvPanel session={{ ...session, userId: "100" }} />);
 
   expect(await screen.findByText("Bản nháp Backend")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Nhân bản" }));
+  fireEvent.click(screen.getByRole("button", { name: "Thao tác khác cho Bản nháp Backend" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Nhân bản" }));
   expect(await screen.findByText("Bản nháp Backend (Bản sao)")).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Sửa file PDF trực tiếp" }));
@@ -271,7 +274,8 @@ it("fetches parsed-cvs by cvVersionId when opening a parsed CV in CV Builder", {
     throw new Error(`Unexpected path: ${path}`);
   });
   render(<CandidateCvPanel session={session} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Tinh chỉnh bằng CV Builder" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Thao tác khác cho Backend CV" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Tinh chỉnh bằng CV Builder" }));
   expect(await screen.findByRole("article", { name: /Bản xem nhanh CV/ }, { timeout: 10000 })).toBeInTheDocument();
   expect(vi.mocked(apiRequest)).toHaveBeenCalledWith(
     "/api/v2/parsed-cvs/version",
@@ -301,4 +305,122 @@ it("preserves spaces and newlines while typing responsibilities, sanitizes on sa
   expect(screen.getByLabelText("Kỹ năng 1")).toHaveValue("Java");
   fireEvent.click(screen.getByRole("button", { name: "Đóng bản phân tích" }));
   expect(screen.queryByLabelText("Kỹ năng 1")).not.toBeInTheDocument();
+});
+
+it("offers job recommendation shortcut only for CONFIRMED CVs", async () => {
+  const confirmed = {
+    ...cv,
+    cvId: "cv-confirmed",
+    title: "Confirmed CV",
+    activeVersion: { ...cv.activeVersion, processingStatus: "CONFIRMED" }
+  };
+  const parsed = {
+    ...cv,
+    cvId: "cv-parsed",
+    title: "Parsed CV",
+    activeVersion: { ...cv.activeVersion, processingStatus: "PARSED" }
+  };
+  vi.mocked(apiRequest).mockImplementation(async (path) => {
+    if (path === "/api/v2/cvs") return [confirmed, parsed];
+    if (path === "/api/v2/cvs/drafts") return [];
+    return structuredClone(review);
+  });
+  const onRecommend = vi.fn();
+  render(<CandidateCvPanel session={session} onRecommendJobs={onRecommend} />);
+
+  const recButtons = await screen.findAllByRole("button", { name: "Gợi ý việc làm" });
+  expect(recButtons).toHaveLength(1);
+  fireEvent.click(recButtons[0]);
+  expect(onRecommend).toHaveBeenCalledWith("cv-confirmed");
+});
+
+it("switches between Grid and List view modes and renders draft date and live preview", async () => {
+  const serverDraft = {
+    draftId: "9007199254740995",
+    candidateUserId: "100",
+    title: "Bản nháp Frontend",
+    templateId: "modern",
+    accentColor: "#0f766e",
+    sectionOrder: ["introduction", "skills", "experiences", "education", "projects", "certificates", "languages"],
+    payload: {
+      fullName: "Lê Minh Khoa",
+      headline: "Frontend Developer",
+      email: "khoa@example.invalid",
+      phone: "0909888777",
+      location: "Hà Nội",
+      links: "",
+      introduction: "Xây dựng giao diện React.",
+      skills: "React, TypeScript",
+      experiences: [],
+      education: [],
+      projects: [],
+      certificates: [],
+      languages: [],
+    },
+    createdAt: "2026-11-14T00:00:00Z",
+    updatedAt: "2026-11-15T10:00:00Z",
+    version: 1,
+  };
+  vi.mocked(apiRequest).mockImplementation(async (path) => {
+    if (path === "/api/v2/cvs/drafts") return [serverDraft];
+    return [cv];
+  });
+
+  render(<CandidateCvPanel session={{ ...session, userId: "100" }} />);
+
+  expect(await screen.findByText("Backend CV")).toBeInTheDocument();
+  expect(screen.getByText("Bản nháp Frontend")).toBeInTheDocument();
+  expect(screen.getByRole("form", { name: "Tải CV mới" })).toBeVisible();
+  expect(screen.getByRole("region", { name: "CV PDF trong thư viện" })).toBeVisible();
+  expect(screen.getByRole("region", { name: "Bản nháp CV đã lưu" })).toBeVisible();
+  expect(screen.getByText(/Mẫu Modern · Phiên bản 2 · Cập nhật \d{2}-\d{2}-\d{4}/)).toBeInTheDocument();
+
+  const gridButton = screen.getByRole("button", { name: "Lưới" });
+  const listButton = screen.getByRole("button", { name: "Danh sách" });
+  expect(gridButton).toHaveAttribute("aria-pressed", "true");
+  expect(listButton).toHaveAttribute("aria-pressed", "false");
+
+  fireEvent.click(listButton);
+  expect(gridButton).toHaveAttribute("aria-pressed", "false");
+  expect(listButton).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByText("Backend CV")).toBeInTheDocument();
+  expect(screen.getByText("Bản nháp Frontend")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Chỉnh sửa tiếp" })).toBeInTheDocument();
+
+  fireEvent.click(gridButton);
+  expect(gridButton).toHaveAttribute("aria-pressed", "true");
+});
+
+it("downloads the active CV PDF on 1-click Tải về action", async () => {
+  const originalCreateObjectURL = URL.createObjectURL;
+  const originalRevokeObjectURL = URL.revokeObjectURL;
+  URL.createObjectURL = vi.fn(() => "blob:cv-download");
+  URL.revokeObjectURL = vi.fn();
+
+  try {
+    vi.mocked(apiRequest).mockImplementation(async (path) => {
+      if (path === "/api/v2/cvs/drafts") return [];
+      return [cv];
+    });
+    vi.mocked(apiDownload).mockResolvedValueOnce({
+      blob: new Blob(["%PDF-1.7"], { type: "application/pdf" }),
+      filename: "cv.pdf",
+    });
+
+    render(<CandidateCvPanel session={session} />);
+
+    const downloadBtn = await screen.findByRole("button", { name: "Tải về" });
+    fireEvent.click(downloadBtn);
+
+    await waitFor(() =>
+      expect(vi.mocked(apiDownload)).toHaveBeenCalledWith(
+        "/api/v2/cvs/cv/file?cvVersionId=version",
+        expect.objectContaining({ accessToken: "test" }),
+      ),
+    );
+    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledTimes(1));
+  } finally {
+    URL.createObjectURL = originalCreateObjectURL;
+    URL.revokeObjectURL = originalRevokeObjectURL;
+  }
 });

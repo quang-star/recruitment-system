@@ -45,7 +45,7 @@ export function RecruiterApplicationDetail({
   return (
     <article
       key={application.applicationId}
-      className="application-detail rounded-lg border border-border-subtle bg-white p-5 shadow-xs space-y-5"
+      className="application-detail min-w-0 space-y-5 [overflow-wrap:anywhere]"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border-subtle pb-4">
         <div className="flex items-start gap-3 min-w-0">
@@ -71,7 +71,7 @@ export function RecruiterApplicationDetail({
                   <span>{application.candidatePhone}</span>
                 </span>
               )}
-              <span>· Mã: {application.applicationId.slice(0, 8)}</span>
+              <span>Mã hồ sơ #{application.applicationId}</span>
             </div>
           </div>
         </div>
@@ -79,16 +79,16 @@ export function RecruiterApplicationDetail({
       </div>
 
       {application.coverLetter && (
-        <div className="rounded-lg border border-border-subtle bg-slate-50/80 p-3.5 space-y-1">
-          <strong className="block text-xs font-semibold uppercase tracking-wide text-ink-600">
-            Thư ứng tuyển:
+        <div className="space-y-1.5">
+          <strong className="block text-sm font-semibold text-ink-900">
+            Thư ứng tuyển
           </strong>
           <p className="text-sm text-ink-800 m-0 leading-relaxed whitespace-pre-line">{application.coverLetter}</p>
         </div>
       )}
 
       {application.match ? (
-        <div className="rounded-lg border border-border-subtle bg-slate-50/50 p-4">
+        <div className="border-t border-border-subtle pt-4">
           <MatchBreakdown
             match={application.match}
             onViewCv={(page) => onViewCvEvidence(application.applicationId, page)}
@@ -121,30 +121,34 @@ export function RecruiterApplicationDetail({
       )}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle pt-4">
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={isBusy || application.cvAccessGranted === false}
-          onClick={() =>
-            onPreviewCv({
-              path: `/api/v2/recruiter/applications/${application.applicationId}/cv`,
-              filename: `ung-vien-${application.candidateUserId.slice(0, 8)}.pdf`,
-              title: `CV ${candidateDisplayName(application)}`
-            })
-          }
-        >
-          <CvIcon size={14} aria-hidden="true" />
-          <span>Xem CV trực tiếp</span>
-        </Button>
+        {application.cvAccessGranted !== false && (
+          <>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={isBusy}
+              onClick={() =>
+                onPreviewCv({
+                  path: `/api/v2/recruiter/applications/${application.applicationId}/cv`,
+                  filename: `ung-vien-${application.candidateUserId.slice(0, 8)}.pdf`,
+                  title: `CV ${candidateDisplayName(application)}`
+                })
+              }
+            >
+              <CvIcon size={14} aria-hidden="true" />
+              <span>Xem CV trực tiếp</span>
+            </Button>
 
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={isBusy || application.cvAccessGranted === false}
-          onClick={() => onDownloadCv(application.applicationId)}
-        >
-          Tải CV đã nộp
-        </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={isBusy}
+              onClick={() => onDownloadCv(application.applicationId)}
+            >
+              Tải CV đã nộp
+            </Button>
+          </>
+        )}
 
         <Button variant="secondary" size="sm" disabled={isBusy} onClick={() => onLoadHistory(application.applicationId)}>
           Xem tiến trình

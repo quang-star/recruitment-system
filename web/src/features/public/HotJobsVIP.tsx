@@ -73,6 +73,7 @@ export function HotJobsVIP({
   onApplyJob,
   onExploreAll
 }: HotJobsVIPProps) {
+  const [showAllMobile, setShowAllMobile] = useState(false);
   const [quickFilter, setQuickFilter] = useState<QuickFilter>("ALL");
   const { savedIds, toggleSaved: toggleSavedJob } = useSavedJobs();
   const [extraSavedJobs, setExtraSavedJobs] = useState<Record<string, PublicJob>>({});
@@ -240,7 +241,7 @@ export function HotJobsVIP({
                   key={filter.id}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setQuickFilter(filter.id)}
+                  onClick={() => { setShowAllMobile(false); setQuickFilter(filter.id); }}
                   className={cn(
                     "rounded-md border px-2.5 py-1 text-xs sm:text-sm font-medium transition-colors cursor-pointer",
                     active
@@ -326,7 +327,7 @@ export function HotJobsVIP({
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {visibleJobs.map((job) => {
+          {visibleJobs.map((job, index) => {
             const company = resolveCompanyMeta(job.companyId, job.companyName);
             const skills = job.skills?.length
               ? job.skills.slice(0, 4)
@@ -339,14 +340,14 @@ export function HotJobsVIP({
                 as="article"
                 interactive
                 padding="md"
-                className="group flex flex-col justify-between gap-4 hover:bg-slate-50/70"
+                className={cn("group flex-col justify-between gap-3 sm:gap-4 hover:bg-slate-50/70", index >= 4 && !showAllMobile ? "hidden sm:flex" : "flex")}
               >
                 <div className="space-y-3">
                   <div className="flex items-start gap-3">
                     <CompanyLogo
                       src={job.companyLogo || company.logo}
                       name={job.companyName || company.shortName}
-                      className="h-11 w-11 rounded-md"
+                      className="h-12 w-12 rounded-md"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
@@ -423,6 +424,11 @@ export function HotJobsVIP({
               </Card>
             );
           })}
+          {!showAllMobile && visibleJobs.length > 4 && (
+            <Button type="button" variant="secondary" className="sm:hidden" onClick={() => setShowAllMobile(true)}>
+              Xem thêm {visibleJobs.length - 4} việc làm
+            </Button>
+          )}
         </div>
       )}
     </section>

@@ -242,7 +242,7 @@ it("waits for the skill catalog version before allowing a write", async () => {
   render(<AdminWorkspace session={session} onLogout={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", { name: "Kỹ năng / tên gọi khác" }));
   fireEvent.click(screen.getByRole("button", { name: "+ Thêm kỹ năng mới" }));
-  const submit = screen.getByRole("button", { name: "Thêm danh mục" });
+  const submit = screen.getByRole("button", { name: "Thêm kỹ năng" });
   expect(submit).toBeDisabled();
   expect(screen.getByLabelText("Tên", { exact: true })).toBeDisabled();
   resolveCatalog({ version: 7, taxonomyVersion: "1.0.7", skills: [] });
@@ -450,7 +450,7 @@ it("pre-fills merge target and returns to edit tab when selecting a candidate su
   fireEvent.click(screen.getByRole("tab", { name: "Gợi ý chuẩn hóa" }));
   fireEvent.click(await screen.findByRole("button", { name: "Chọn làm đích gộp" }));
   expect(screen.getByRole("tab", { name: "Thông tin và duyệt" })).toHaveAttribute("aria-selected", "true");
-  expect(screen.getByLabelText("Gộp vào danh mục đã có")).toHaveValue("active");
+  expect(screen.getByLabelText("Gộp vào kỹ năng đã có")).toHaveValue("active");
   expect(screen.getByText(/Đã chọn "ActiveX" làm đích gộp/)).toBeInTheDocument();
 });
 
@@ -477,7 +477,8 @@ it("omits the redundant top page heading banner across admin views", async () =>
   });
   renderWithRoute();
   expect(await screen.findByRole("heading", { name: "Danh mục nghề" })).toBeInTheDocument();
-  expect(screen.queryByText("Quản trị hệ thống")).not.toBeInTheDocument();
+  const sidebar = screen.getByRole("complementary", { name: "Điều hướng không gian làm việc" });
+  expect(sidebar).toContainElement(screen.getByText("Quản trị hệ thống"));
   expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Duyệt công ty" }));

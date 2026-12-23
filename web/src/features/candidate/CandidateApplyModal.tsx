@@ -109,7 +109,7 @@ export function CandidateApplyModal({
       open={pendingJob !== null}
       onClose={onClose}
       closeDisabled={submitting}
-      eyebrow="Xác nhận chia sẻ CV & ứng tuyển"
+      eyebrow="Ứng tuyển"
       title={pendingJob ? pendingJob.title : "Ứng tuyển vị trí"}
       description={
         pendingJob
@@ -119,7 +119,7 @@ export function CandidateApplyModal({
           : undefined
       }
       titleId="candidate-apply-modal-title"
-      size="md"
+      size="lg"
     >
       {pendingJob && (
         <form onSubmit={handleFormSubmit} className="pt-4 space-y-4">
@@ -166,7 +166,7 @@ export function CandidateApplyModal({
               <div className="space-y-2.5">
                 {confirmedCvs.length === 0 && (
                   <p className="text-xs text-ink-600 m-0 leading-relaxed">
-                    Bạn chưa có CV nào đã xác nhận trong thư viện — hãy tải tệp PDF lên ngay bên dưới để phân tích, xác nhận và ứng tuyển trực tiếp.
+                    Bạn chưa có CV đã xác nhận. Tải lên một tệp PDF để ứng tuyển.
                   </p>
                 )}
                 <QuickCvUploadSection
@@ -230,7 +230,7 @@ export function CandidateApplyModal({
                       <div className="flex flex-wrap gap-2">
                         {canQuickUpload && (
                           <Button type="button" size="sm" onClick={() => switchMode("upload")}>
-                            Tải CV mới lên ngay
+                            Tải CV mới lên
                           </Button>
                         )}
                         {onOpenCvLibrary && (
@@ -298,11 +298,11 @@ export function CandidateApplyModal({
 
           {cvMode === "upload" && (
             <p className="text-xs text-ink-500 m-0 text-right">
-              Hoàn tất tải lên và xác nhận CV mới ở trên để bật nút Ứng tuyển.
+              Xác nhận nội dung CV trước khi gửi hồ sơ.
             </p>
           )}
 
-          <div className="flex items-center justify-end gap-2.5 pt-2">
+          <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2.5 bg-white border-t border-border-subtle py-3">
             <Button type="button" variant="secondary" disabled={submitting} onClick={onClose}>
               Hủy
             </Button>

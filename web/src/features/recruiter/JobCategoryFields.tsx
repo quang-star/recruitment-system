@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { apiRequest } from "../../shared/api/client";
 
 export const itIndustryId = "1";
-export const unclassifiedPositionName = "Chưa xác định";
 export type CategoryChoice = {
   industryId: string | null; industryName: string;
   specializationId: string | null; specializationName: string;
@@ -66,13 +65,20 @@ export function JobCategoryFields({ value, onChange }: {
           </div>
           {!value[idKey] && <div>
             <label htmlFor={`job-category-${key}-new`} className={labelClass}>Tên {labels[index].toLowerCase()} mới</label>
-            <input id={`job-category-${key}-new`} className={inputClass} required={index === 0} maxLength={160} value={value[nameKey]}
-              onChange={(event) => onChange({ ...value, [nameKey]: event.target.value })} />
+            <input
+              id={`job-category-${key}-new`}
+              className={inputClass}
+              required={index === 0}
+              maxLength={160}
+              placeholder={index === 2 ? "Ví dụ: Backend Java Engineer (bỏ trống sẽ dùng tiêu đề tin)" : undefined}
+              value={value[nameKey]}
+              onChange={(event) => onChange({ ...value, [nameKey]: event.target.value })}
+            />
           </div>}
         </div>;
       })}
     </div>
-    <p className="text-xs text-ink-600 m-0">Danh mục mới được dùng ngay và gửi Admin duyệt. Để trống vị trí sẽ dùng tiêu đề tin.</p>
+    <p className="text-xs text-ink-600 m-0">Bạn có thể dùng danh mục mới trong khi chờ duyệt. Nếu bỏ trống vị trí, hệ thống dùng tiêu đề tin.</p>
     {value.industryId !== itIndustryId && (
       <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 m-0">
         Ngành này chưa hỗ trợ chấm điểm AI. Bạn vẫn đăng tin và xem hồ sơ thủ công.

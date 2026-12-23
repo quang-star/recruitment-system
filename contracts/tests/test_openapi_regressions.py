@@ -46,3 +46,38 @@ def test_company_approval_requires_a_shown_version_and_nonblank_bounded_reason()
                   {"version": 0, "reason": "x" * 1001}, {"version": "0", "reason": "Reviewed"}):
         with pytest.raises(ValidationError):
             validator.validate(value)
+
+
+def test_job_recommendations_contract_validates_business_ids_and_bounds():
+    document = load("job-recommendations-v2.yaml")
+    schemas = document["components"]["schemas"]
+    resolver_store = {
+        "#/components/schemas/BusinessId": schemas["BusinessId"],
+    }
+
+    def resolve_refs(node):
+        if isinstance(node, dict):
+            if "$ref" in node and node["$ref"] in resolver_store:
+                return resolve_refs(resolver_store[node["$ref"]])
+            return {k: resolve_refs(v) for k, v in node.items()}
+        if isinstance(node, list):
+            return [resolve_refs(item) for item in node]
+        return node
+
+    req_schema = resolve_refs(schemas["JobRecommendationRequest"])
+    validator = Draft202012Validator(req_schema)
+    validator.validate({"cvVersionId": "9007199254740993", "limit": 20, "minScore": 60, "workMode": "REMOTE"})
+    validator.validate({"cvVersionId": "9007199254740993", "offset": 20})
+    for bad in (
+        {},
+        {"cvVersionId": "0"},
+        {"cvVersionId": 123},
+        {"cvVersionId": "9007199254740993", "limit": 0},
+        {"cvVersionId": "9007199254740993", "limit": 51},
+        {"cvVersionId": "9007199254740993", "offset": -1},
+        {"cvVersionId": "9007199254740993", "offset": 501},
+        {"cvVersionId": "9007199254740993", "minScore": 101},
+        {"cvVersionId": "9007199254740993", "extra": True},
+    ):
+        with pytest.raises(ValidationError):
+            validator.validate(bad)

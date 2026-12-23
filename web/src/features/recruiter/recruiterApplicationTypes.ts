@@ -72,10 +72,7 @@ export const PIPELINE_STAGES: PipelineStage[] = [
 
 export const STAGE_PILLS = [
   { value: "", label: "Tất cả" },
-  { value: "SUBMITTED", label: "Mới nộp" },
-  { value: "UNDER_REVIEW", label: "Đang xem xét" },
-  { value: "SHORTLISTED", label: "Shortlist" },
-  { value: "REJECTED", label: "Đã từ chối" },
+  ...PIPELINE_STAGES.map(({ key, label }) => ({ value: key, label })),
   { value: "WITHDRAWN", label: "Đã rút" }
 ];
 

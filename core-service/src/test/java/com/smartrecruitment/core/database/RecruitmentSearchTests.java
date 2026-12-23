@@ -24,12 +24,14 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.List;
 
 import static com.smartrecruitment.core.infrastructure.jooq.generated.tables.Applications.APPLICATIONS;
 import static com.smartrecruitment.core.infrastructure.jooq.generated.tables.ApplicationMatchingProjections.APPLICATION_MATCHING_PROJECTIONS;
 import static com.smartrecruitment.core.infrastructure.jooq.generated.tables.Cvs.CVS;
 import static com.smartrecruitment.core.infrastructure.jooq.generated.tables.CvVersions.CV_VERSIONS;
 import static com.smartrecruitment.core.infrastructure.jooq.generated.tables.CompanyMembers.COMPANY_MEMBERS;
+import static com.smartrecruitment.core.infrastructure.jooq.generated.tables.Jobs.JOBS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class RecruitmentSearchTests {
@@ -350,6 +352,107 @@ class RecruitmentSearchTests {
         assertThat(rejected.status()).isEqualTo(ApplicationStatus.REJECTED);
         assertThat(repository.findCvSnapshotForRecruiter(owner, thirdApp.id())).isEmpty();
         assertThat(repository.findHistoryForViewer(thirdCandidate, thirdApp.id())).hasSize(2);
+    }
+
+    @Test
+    void matchablePublishedReturnsOnlyActiveItOpenJobsAndBatchPreservesOrder() {
+        Long owner = com.smartrecruitment.core.support.TestIds.next();
+        var activeCompany = company(owner);
+        var pendingCompany = new JooqCompanyRepository(dsl).insertWithOwner(Company.create(owner, "Pending Legal", "Pending Co",
+                "pending-" + com.smartrecruitment.core.support.TestIds.next(), null, null, "VN", null, null), owner);
+        var jobsRepo = new JooqJobRepository(dsl);
+
+        var itRemote = job(jobsRepo, activeCompany, owner, "IT Remote Job", OffsetDateTime.now(ZoneOffset.UTC).plusDays(7), true);
+        var hybridVersion = new JobVersion(com.smartrecruitment.core.support.TestIds.next(), 1, "IT Hybrid Job", "Desc", "Java",
+                null, "Đà Nẵng", "VN", WorkMode.HYBRID, null, "Senior", 1, null, null, null, null, false,
+                OffsetDateTime.now(ZoneOffset.UTC).plusDays(7), "a".repeat(64), owner);
+        var itHybrid = jobsRepo.publish(jobsRepo.insert(Job.draft(activeCompany.id(), owner, hybridVersion)).id(),
+                owner, 0, OffsetDateTime.now(ZoneOffset.UTC)).orElseThrow();
+        var draftIt = job(jobsRepo, activeCompany, owner, "Draft IT Job", null, false);
+        var expiredIt = job(jobsRepo, activeCompany, owner, "Expired IT Job", OffsetDateTime.now(ZoneOffset.UTC).minusDays(1), true);
+        var outsideItCategory = new com.smartrecruitment.core.job.domain.JobCategorySnapshot(null, "Accounting", null, "Finance",
+                null, "Accountant", com.smartrecruitment.core.job.domain.JobCategorySnapshot.MatchingDomain.OUTSIDE_IT);
+        var outsideItVersion = new JobVersion(com.smartrecruitment.core.support.TestIds.next(), 1, "Accountant", "Desc", "Accounting",
+                null, "Hà Nội", "VN", WorkMode.REMOTE, null, "Junior", 1, null, null, null, null, false,
+                null, "b".repeat(64), owner, com.smartrecruitment.core.shared.domain.ExternalAiConsent.declined(), outsideItCategory);
+        var outsideIt = jobsRepo.publish(jobsRepo.insert(Job.draft(activeCompany.id(), owner, outsideItVersion)).id(),
+                owner, 0, OffsetDateTime.now(ZoneOffset.UTC)).orElseThrow();
+        var closedIt = job(jobsRepo, activeCompany, owner, "Closed IT Job", null, true);
+        jobsRepo.close(closedIt.id(), owner, closedIt.version(), OffsetDateTime.now(ZoneOffset.UTC)).orElseThrow();
+        var pendingCompanyVersion = new JobVersion(com.smartrecruitment.core.support.TestIds.next(), 1, "Pending Company IT", "Desc", "Java",
+                null, "Hà Nội", "VN", WorkMode.REMOTE, null, "Junior", 1, null, null, null, null, false,
+                null, "c".repeat(64), owner);
+        var pendingCoJob = jobsRepo.insert(Job.draft(pendingCompany.id(), owner, pendingCompanyVersion));
+        dsl.update(JOBS)
+                .set(JOBS.STATUS, "PUBLISHED")
+                .set(JOBS.PUBLISHED_AT, OffsetDateTime.now(ZoneOffset.UTC))
+                .where(JOBS.ID.eq(pendingCoJob.id())).execute();
+
+        var matchableAll = jobsRepo.findMatchablePublished(new com.smartrecruitment.core.job.application.MatchableJobFilter(
+                "", null, "", null, null, null, null, null, 200));
+        var matchableJobIds = matchableAll.stream().map(com.smartrecruitment.core.job.application.MatchableJobVersion::jobId).toList();
+        assertThat(matchableJobIds).contains(itRemote.id(), itHybrid.id());
+        assertThat(matchableJobIds).doesNotContain(draftIt.id(), expiredIt.id(), outsideIt.id(), closedIt.id(), pendingCoJob.id());
+
+        var filteredRemote = jobsRepo.findMatchablePublished(new com.smartrecruitment.core.job.application.MatchableJobFilter(
+                "Ha Noi", WorkMode.REMOTE, "", null, null, null, null, null, 200));
+        assertThat(filteredRemote).extracting(com.smartrecruitment.core.job.application.MatchableJobVersion::jobId)
+                .contains(itRemote.id())
+                .doesNotContain(itHybrid.id());
+
+        var batch = jobsRepo.findPublishedByIds(List.of(itHybrid.id(), closedIt.id(), itRemote.id(), itHybrid.id(), pendingCoJob.id()));
+        assertThat(batch).extracting(Job::id).containsExactly(itHybrid.id(), itRemote.id());
+    }
+
+    @Test
+    void projectsJdProcessingStatusAndPreservesConfirmedProjectionOnMetadataOnlyDraftUpdate() {
+        Long owner = com.smartrecruitment.core.support.TestIds.next();
+        var company = company(owner);
+        var jobsRepo = new JooqJobRepository(dsl);
+        var projections = new com.smartrecruitment.core.job.infrastructure.persistence.JooqJobProcessingProjectionRepository(dsl);
+
+        String hash = "d".repeat(64);
+        var itVersion = new JobVersion(0L, 1, "Backend Java", "Build services", "Java 21", null,
+                "Cầu Giấy", "VN", WorkMode.ONSITE, com.smartrecruitment.core.job.domain.EmploymentType.FULL_TIME,
+                "MIDDLE", 1, null, null, null, null, true, null, hash, owner,
+                com.smartrecruitment.core.shared.domain.ExternalAiConsent.declined(),
+                com.smartrecruitment.core.job.domain.JobCategorySnapshot.legacyIt("Backend Java"), "Hà Nội");
+        var inserted = jobsRepo.insert(Job.draft(company.id(), owner, itVersion));
+        assertThat(inserted.jdProcessingStatus()).isEqualTo(com.smartrecruitment.core.job.domain.JdProcessingStatus.PENDING);
+
+        projections.update(inserted.id(), inserted.activeVersion().id(), 1001L, hash, "PARSED", null);
+        assertThat(jobsRepo.findByIdForMember(inserted.id(), owner).orElseThrow().jdProcessingStatus())
+                .isEqualTo(com.smartrecruitment.core.job.domain.JdProcessingStatus.PARSED);
+
+        projections.update(inserted.id(), inserted.activeVersion().id(), null, hash, "CONFIRMED", null);
+        var confirmed = jobsRepo.findByIdForMember(inserted.id(), owner).orElseThrow();
+        assertThat(confirmed.jdProcessingStatus()).isEqualTo(com.smartrecruitment.core.job.domain.JdProcessingStatus.CONFIRMED);
+
+        var metadataUpdate = new JobVersion(confirmed.activeVersion().id(), confirmed.activeVersion().versionNumber(),
+                confirmed.activeVersion().title(), confirmed.activeVersion().description(),
+                confirmed.activeVersion().requirementsText(), "<p>13th month</p>",
+                "Nam Từ Liêm", "VN", WorkMode.HYBRID, com.smartrecruitment.core.job.domain.EmploymentType.FULL_TIME,
+                "SENIOR", 4, BigDecimal.valueOf(25000000), BigDecimal.valueOf(40000000),
+                "VND", "MONTH", false, OffsetDateTime.now(ZoneOffset.UTC).plusDays(20),
+                confirmed.activeVersion().sourceHash(), owner,
+                confirmed.activeVersion().externalAiConsent(), confirmed.activeVersion().category(), "Hà Nội");
+        var updated = jobsRepo.updateDraftMetadata(confirmed, metadataUpdate, confirmed.version(), owner).orElseThrow();
+        assertThat(updated.version()).isEqualTo(confirmed.version() + 1);
+        assertThat(updated.activeVersion().id()).isEqualTo(confirmed.activeVersion().id());
+        assertThat(updated.activeVersion().openings()).isEqualTo(4);
+        assertThat(updated.activeVersion().benefitsText()).isEqualTo("<p>13th month</p>");
+        assertThat(updated.jdProcessingStatus()).isEqualTo(com.smartrecruitment.core.job.domain.JdProcessingStatus.CONFIRMED);
+        assertThat(jobsRepo.isParsedJdConfirmed(updated.activeVersion().id())).isTrue();
+
+        var outsideItCategory = new com.smartrecruitment.core.job.domain.JobCategorySnapshot(null, "Sales", null, "B2B",
+                null, "Account Exec", com.smartrecruitment.core.job.domain.JobCategorySnapshot.MatchingDomain.OUTSIDE_IT);
+        var outsideItVersion = new JobVersion(0L, 1, "Account Exec", "Sell software", "B2B sales", null,
+                "Hà Nội", "VN", WorkMode.ONSITE, null, null, 1, null, null, null, null, true,
+                null, "e".repeat(64), owner, com.smartrecruitment.core.shared.domain.ExternalAiConsent.declined(),
+                outsideItCategory, "Hà Nội");
+        var outsideJob = jobsRepo.insert(Job.draft(company.id(), owner, outsideItVersion));
+        assertThat(jobsRepo.findByIdForMember(outsideJob.id(), owner).orElseThrow().jdProcessingStatus())
+                .isEqualTo(com.smartrecruitment.core.job.domain.JdProcessingStatus.NOT_REQUIRED);
     }
 
     private static Job job(JooqJobRepository repository, Company company, Long owner, String title,

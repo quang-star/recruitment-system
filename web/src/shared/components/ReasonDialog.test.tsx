@@ -4,6 +4,26 @@ import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { ReasonDialog } from "./ReasonDialog";
 
+it("blocks duplicate submissions and preserves the reason after an error", async () => {
+  const user = userEvent.setup();
+  const props = { open: true, title: "Rút hồ sơ", description: "Xác nhận lý do",
+    confirmLabel: "Xác nhận", onCancel: vi.fn(), onConfirm: vi.fn() };
+  const { rerender } = render(<ReasonDialog {...props} />);
+  const input = screen.getByRole("textbox");
+  await user.type(input, "Đã nhận việc");
+  await user.click(screen.getByRole("button", { name: "Xác nhận" }));
+  rerender(<ReasonDialog {...props} busy />);
+  fireEvent.submit(input.closest("form")!);
+  await user.keyboard("{Escape}");
+  expect(props.onConfirm).toHaveBeenCalledTimes(1);
+  expect(props.onCancel).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Đang xử lý…" })).toBeDisabled();
+  rerender(<ReasonDialog {...props} error="Thử lại sau" />);
+  expect(screen.getByRole("alert")).toHaveTextContent("Thử lại sau");
+  expect(input).toHaveValue("Đã nhận việc");
+  expect(screen.getByRole("button", { name: "Xác nhận" })).toBeEnabled();
+});
+
 function Example({ onConfirm = () => {} }: { onConfirm?: (reason: string) => void }) {
   const [open, setOpen] = useState(false);
   return <><button onClick={() => setOpen(true)}>Mở xác nhận</button>

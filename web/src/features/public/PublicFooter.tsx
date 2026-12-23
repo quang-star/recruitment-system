@@ -64,7 +64,7 @@ export function PublicFooter({
                   onClick={() => (candidate ? candidate.onNavigate("profile") : onOpenAuth("login", "CANDIDATE"))}
                   className={linkClass}
                 >
-                  Tạo hồ sơ chuyên nghiệp
+                  Tạo hồ sơ cá nhân
                 </button>
               </li>
             </ul>

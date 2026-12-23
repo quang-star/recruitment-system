@@ -23,6 +23,9 @@ public interface JobRepository {
     List<Job> findAllForMember(Long companyId, Long userId);
     List<Job> findPublished();
     Optional<Job> updateDraft(Job job, JobVersion newVersion, long expectedVersion, Long userId);
+    default Optional<Job> updateDraftMetadata(Job job, JobVersion updatedVersion, long expectedVersion, Long userId) {
+        return updateDraft(job, updatedVersion, expectedVersion, userId);
+    }
     Optional<Job> publish(Long jobId, Long userId, long expectedVersion, OffsetDateTime publishedAt);
     Optional<Job> close(Long jobId, Long userId, long expectedVersion, OffsetDateTime closedAt);
 
@@ -37,4 +40,12 @@ public interface JobRepository {
     default boolean canPreviewJobVersion(Long jobVersionId) { return false; }
 
     default Optional<JobAnalytics> analyticsForMember(Long jobId, Long userId) { return Optional.empty(); }
+
+    default List<MatchableJobVersion> findMatchablePublished(MatchableJobFilter filter) {
+        return List.of();
+    }
+
+    default List<Job> findPublishedByIds(List<Long> jobIds) {
+        return List.of();
+    }
 }

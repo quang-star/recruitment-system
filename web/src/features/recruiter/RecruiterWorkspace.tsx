@@ -376,7 +376,7 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
       });
       setProfile(updated);
       setProfileForm(toProfileForm(updated));
-      setMessage("Hồ sơ recruiter đã được lưu.");
+      setMessage("Hồ sơ nhà tuyển dụng đã được lưu.");
     } catch (requestError) {
       handleRequestError(requestError);
     } finally {
@@ -489,7 +489,7 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
   if (loading) {
     return (
       <div className="mx-auto max-w-6xl p-6 space-y-4">
-        <p className="text-sm text-ink-500 m-0">Đang tải recruiter workspace…</p>
+        <p className="text-sm text-ink-500 m-0">Đang tải trang tuyển dụng…</p>
         <Skeleton className="h-32 w-full" />
         <Skeleton className="h-64 w-full" />
       </div>
@@ -524,11 +524,13 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
         </select>
       </label>
     ) : selectedCompany ? (
-      <div className="rounded-md border border-border-subtle bg-slate-50/80 px-3 py-2 space-y-1">
-        <p className="m-0 text-[10px] font-semibold uppercase tracking-wider text-ink-500">Công ty đang làm việc</p>
+      <div className="border-b border-border-subtle px-3 pb-3 space-y-1">
+        <p className="m-0 text-xs text-ink-500">Công ty hiện tại</p>
         <div className="flex items-center justify-between gap-2">
           <strong className="truncate text-xs font-semibold text-ink-900">{selectedCompany.displayName}</strong>
-          <Badge tone={companyStatusTone(selectedCompany.status)}>{selectedCompany.status}</Badge>
+          {selectedCompany.status !== "ACTIVE" && (
+            <Badge tone={companyStatusTone(selectedCompany.status)}>{companyStatusLabel(selectedCompany.status)}</Badge>
+          )}
         </div>
       </div>
     ) : undefined;
@@ -558,7 +560,7 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
         }] : []),
         {
           id: "profile",
-          label: "Hồ sơ recruiter",
+          label: "Hồ sơ nhà tuyển dụng",
           icon: <ProfileIcon size={16} />,
           active: activeView === "settings" && settingsTab === "profile",
           onSelect: () => {
@@ -611,7 +613,7 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
                 }
               }}
             >
-              Hồ sơ recruiter
+              Hồ sơ nhà tuyển dụng
             </button>
             <button
               type="button"
@@ -633,12 +635,7 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
             <Card padding="lg">
               <form className="space-y-6" onSubmit={saveProfile}>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-4">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-brand-700 m-0">
-                      Recruiter profile
-                    </p>
-                    <h2 className="text-lg font-bold text-ink-900 m-0 mt-0.5">Hồ sơ recruiter</h2>
-                  </div>
+                  <h2 className="text-lg font-bold text-ink-900 m-0">Hồ sơ nhà tuyển dụng</h2>
                   <Badge tone="neutral">{profile ? `v${profile.version}` : "Mới"}</Badge>
                 </div>
 
@@ -848,21 +845,15 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
                                   : "danger"
                             }
                           >
-                            {company.status === "ACTIVE"
-                              ? "Đang hoạt động"
-                              : company.status === "PENDING"
-                                ? "Chờ duyệt"
-                                : company.status === "SUSPENDED"
-                                  ? "Tạm ngưng"
-                                  : "Đã đóng"}
+                            {companyStatusLabel(company.status)}
                           </Badge>
                         </div>
                       </CompanyCover>
 
-                      <div className="flex flex-1 flex-col justify-between p-4 pt-0">
+                      <div className="flex flex-1 flex-col justify-between p-4">
                         <div>
-                          <div className="-mt-7 mb-3 flex items-end justify-between gap-2 relative z-10">
-                            <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg border-2 border-white bg-white p-1 shadow-card">
+                          <div className="mb-3 flex items-center justify-between gap-2">
+                            <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-border-subtle bg-white p-1">
                               <CompanyLogo
                                 src={logoSrc}
                                 name={company.displayName}
@@ -951,13 +942,7 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
                     }
                   >
                     Trạng thái:{" "}
-                    {selectedCompany?.status === "ACTIVE"
-                      ? "Đang hoạt động (ACTIVE)"
-                      : selectedCompany?.status === "PENDING"
-                        ? "Chờ duyệt (PENDING)"
-                        : selectedCompany?.status === "SUSPENDED"
-                          ? "Tạm ngưng"
-                          : "Đã đóng"}
+                    {selectedCompany ? companyStatusLabel(selectedCompany.status) : "Chưa chọn công ty"}
                   </Badge>
                   <Badge
                     tone={
@@ -970,12 +955,12 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
                   >
                     Xác minh pháp lý:{" "}
                     {selectedCompany?.verificationStatus === "VERIFIED"
-                      ? "Đã xác minh (VERIFIED)"
+                      ? "Đã xác minh"
                       : selectedCompany?.verificationStatus === "PENDING"
-                        ? "Đang chờ (PENDING)"
+                        ? "Đang chờ"
                         : selectedCompany?.verificationStatus === "REJECTED"
                           ? "Từ chối"
-                          : "Chưa xác minh (UNVERIFIED)"}
+                          : "Chưa xác minh"}
                   </Badge>
                 </div>
 
@@ -1008,24 +993,8 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
             )}
 
             {(!selectedCompanyId || companyTab !== "team") && (
-              <Card padding="lg">
+              <div className="pt-4">
                 <form className="space-y-5" onSubmit={saveCompany}>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-4">
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-brand-700 m-0">
-                        {!selectedCompanyId
-                          ? "Hồ sơ doanh nghiệp"
-                          : companyTab === "brand"
-                            ? "Thương hiệu tuyển dụng"
-                            : "Pháp lý & Xác minh"}
-                      </p>
-                      <h3 className="text-lg font-bold text-ink-900 m-0 mt-0.5">
-                        {selectedCompanyId ? "Cập nhật công ty" : "Tạo công ty"}
-                      </h3>
-                    </div>
-                    {selectedCompanyId && <Badge tone="success">Đang quản lý</Badge>}
-                  </div>
-
                   <fieldset className="border-0 p-0 m-0 min-w-0 space-y-5" disabled={!canManageCompany || !!uploadingCompanyImage}>
                     {(!selectedCompanyId || companyTab === "brand") && (
                       <>
@@ -1058,8 +1027,7 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
                           </div>
                           <div className="border-t border-border-subtle bg-slate-50 px-4 py-3 text-xs text-ink-700">
                             <span className="leading-relaxed">
-                              <strong>Bộ nhận diện thương hiệu:</strong> Logo và ảnh bìa này sẽ tự động xuất hiện đồng bộ trên trang thông tin công ty và{" "}
-                              <strong>toàn bộ bài đăng tuyển dụng (JD)</strong> của doanh nghiệp. Bạn không cần tải lại ảnh khi tạo từng JD.
+                              Logo và ảnh bìa sẽ hiển thị trên trang công ty và các tin tuyển dụng.
                             </span>
                           </div>
                         </div>
@@ -1270,7 +1238,7 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
                         {selectedCompany?.status === "ACTIVE" && (
                           <ErrorBanner
                             tone="info"
-                            message="Công ty đã được duyệt hoạt động (ACTIVE): Tên pháp lý, Quốc gia và Mã đăng ký được khóa cố định. Lưu ý: trạng thái hoạt động độc lập với xác minh pháp lý (verificationStatus)."
+                            message="Sau khi được duyệt, công ty không thể sửa tên pháp lý, quốc gia và mã đăng ký. Xác minh pháp lý là bước riêng."
                           />
                         )}
                         <div className="grid gap-4 sm:grid-cols-2">
@@ -1318,7 +1286,7 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
                     {error && <ErrorBanner tone="error" message={error} />}
 
                     {canManageCompany && (
-                      <div className="flex justify-end border-t border-border-subtle pt-4">
+                      <div className="sticky bottom-0 z-10 flex justify-end border-t border-border-subtle bg-white py-3">
                         <Button type="submit" variant="primary" disabled={savingCompany || !!uploadingCompanyImage} loading={savingCompany}>
                           {savingCompany ? "Đang lưu…" : selectedCompanyId ? "Cập nhật công ty" : "Tạo công ty"}
                         </Button>
@@ -1326,7 +1294,7 @@ function RecruiterWorkspaceContent({ session, onLogout }: RecruiterWorkspaceProp
                     )}
                   </fieldset>
                 </form>
-              </Card>
+              </div>
             )}
 
             {selectedCompanyId && companyTab === "team" && (
@@ -1411,6 +1379,13 @@ function toCompanyForm(company: Company): CompanyForm {
     logoUrl: company.logoUrl ?? "",
     coverImageUrl: company.coverImageUrl ?? ""
   };
+}
+
+function companyStatusLabel(status: Company["status"]) {
+  if (status === "ACTIVE") return "Đang hoạt động";
+  if (status === "PENDING") return "Chờ duyệt";
+  if (status === "SUSPENDED") return "Tạm ngưng";
+  return "Đã đóng";
 }
 
 function companyStatusTone(status: Company["status"]): "success" | "warning" | "danger" | "neutral" {

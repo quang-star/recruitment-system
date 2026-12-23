@@ -8,6 +8,7 @@ import com.smartrecruitment.core.job.application.JobSearch;
 import com.smartrecruitment.core.job.application.JobDiscovery;
 import com.smartrecruitment.core.job.application.JobRepository;
 import com.smartrecruitment.core.job.domain.EmploymentType;
+import com.smartrecruitment.core.job.domain.JdProcessingStatus;
 import com.smartrecruitment.core.job.domain.Job;
 import com.smartrecruitment.core.job.domain.JobStatus;
 import com.smartrecruitment.core.job.domain.JobVersion;
@@ -26,14 +27,22 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import com.smartrecruitment.core.job.application.MatchableJobFilter;
+import com.smartrecruitment.core.job.application.MatchableJobVersion;
 
 import static com.smartrecruitment.core.infrastructure.jooq.generated.tables.ApplicationStatusHistory.APPLICATION_STATUS_HISTORY;
 import static com.smartrecruitment.core.infrastructure.jooq.generated.tables.Applications.APPLICATIONS;
 import static com.smartrecruitment.core.infrastructure.jooq.generated.tables.Companies.COMPANIES;
 import static com.smartrecruitment.core.infrastructure.jooq.generated.tables.CompanyMembers.COMPANY_MEMBERS;
+import static com.smartrecruitment.core.infrastructure.jooq.generated.tables.JobProcessingProjections.JOB_PROCESSING_PROJECTIONS;
 import static com.smartrecruitment.core.infrastructure.jooq.generated.tables.JobVersions.JOB_VERSIONS;
 import static com.smartrecruitment.core.infrastructure.jooq.generated.tables.Jobs.JOBS;
 
@@ -43,12 +52,16 @@ public class JooqJobRepository implements JobRepository {
 
     public JooqJobRepository(DSLContext dsl) { this.dsl = dsl; }
 
-    @Override
-    public JobDiscovery publishedDiscovery() {
-        Condition visible = JOBS.STATUS.eq(JobStatus.PUBLISHED.name())
+    private Condition publishedVisibility() {
+        return JOBS.STATUS.eq(JobStatus.PUBLISHED.name())
                 .and(COMPANIES.STATUS.eq("ACTIVE"))
                 .and(JOB_VERSIONS.APPLICATION_DEADLINE.isNull()
                         .or(JOB_VERSIONS.APPLICATION_DEADLINE.gt(OffsetDateTime.now(ZoneOffset.UTC))));
+    }
+
+    @Override
+    public JobDiscovery publishedDiscovery() {
+        Condition visible = publishedVisibility();
         var location = DSL.trim(DSL.coalesce(
                 DSL.nullif(DSL.trim(JOB_VERSIONS.PROVINCE), DSL.inline("")),
                 JOB_VERSIONS.LOCATION_TEXT
@@ -93,11 +106,42 @@ public class JooqJobRepository implements JobRepository {
 
     @Override
     public PageResult<Job> searchPublished(JobSearch search) {
-        Condition visibility = JOBS.STATUS.eq(JobStatus.PUBLISHED.name())
-                .and(COMPANIES.STATUS.eq("ACTIVE"))
-                .and(JOB_VERSIONS.APPLICATION_DEADLINE.isNull()
-                        .or(JOB_VERSIONS.APPLICATION_DEADLINE.gt(OffsetDateTime.now(ZoneOffset.UTC))));
-        return search(search, visibility, JOBS.PUBLISHED_AT);
+        return search(search, publishedVisibility(), JOBS.PUBLISHED_AT);
+    }
+
+    @Override
+    public List<MatchableJobVersion> findMatchablePublished(MatchableJobFilter filter) {
+        Condition filters = publishedVisibility()
+                .and(JOB_VERSIONS.MATCHING_DOMAIN.eq(JobCategorySnapshot.MatchingDomain.IT.name()));
+        filters = applyCommonFilters(filters, filter.industryId(), filter.specializationId(), null,
+                null, null, filter.location(), filter.workMode(), null, filter.seniority(),
+                filter.employmentType(), filter.minSalary(), filter.maxSalary());
+        return dsl.select(JOBS.ID, JOB_VERSIONS.ID, COMPANIES.ID)
+                .from(JOBS).join(COMPANIES).on(COMPANIES.ID.eq(JOBS.COMPANY_ID))
+                .join(JOB_VERSIONS).on(JOB_VERSIONS.ID.eq(JOBS.ACTIVE_VERSION_ID))
+                .where(filters)
+                .orderBy(JOBS.PUBLISHED_AT.desc().nullsLast(), JOBS.ID.asc())
+                .limit(filter.limit())
+                .fetch(record -> new MatchableJobVersion(record.value1(), record.value2(), record.value3()));
+    }
+
+    @Override
+    public List<Job> findPublishedByIds(List<Long> jobIds) {
+        if (jobIds == null || jobIds.isEmpty()) {
+            return List.of();
+        }
+        var uniqueIds = new LinkedHashSet<>(jobIds);
+        Map<Long, Job> byId = dsl.select(JOBS.fields()).select(JOB_VERSIONS.fields()).select(COMPANIES.ID)
+                .select(JOB_PROCESSING_PROJECTIONS.STATUS)
+                .from(JOBS).join(COMPANIES).on(COMPANIES.ID.eq(JOBS.COMPANY_ID))
+                .join(JOB_VERSIONS).on(JOB_VERSIONS.ID.eq(JOBS.ACTIVE_VERSION_ID))
+                .leftJoin(JOB_PROCESSING_PROJECTIONS).on(JOB_PROCESSING_PROJECTIONS.JOB_VERSION_ID.eq(JOB_VERSIONS.ID))
+                .where(publishedVisibility().and(JOBS.ID.in(uniqueIds)))
+                .fetch(record -> toDomain(record.into(JOBS), record.into(JOB_VERSIONS), record.get(COMPANIES.ID),
+                        record.get(JOB_PROCESSING_PROJECTIONS.STATUS)))
+                .stream()
+                .collect(Collectors.toMap(Job::id, Function.identity(), (first, ignored) -> first));
+        return uniqueIds.stream().map(byId::get).filter(Objects::nonNull).toList();
     }
 
     @Override
@@ -106,6 +150,49 @@ public class JooqJobRepository implements JobRepository {
                 .from(COMPANY_MEMBERS).where(COMPANY_MEMBERS.COMPANY_ID.eq(COMPANIES.ID))
                 .and(COMPANY_MEMBERS.USER_ID.eq(userId)).and(COMPANY_MEMBERS.STATUS.eq("ACTIVE"))));
         return search(search, visibility, JOBS.UPDATED_AT);
+    }
+
+    private Condition applyCommonFilters(Condition filters, Long industryId, Long specializationId, Long positionId,
+                                         Long companyId, Long jobId, String location, WorkMode workMode,
+                                         JobStatus status, String seniority, EmploymentType employmentType,
+                                         Long minSalary, Long maxSalary) {
+        if (industryId != null) filters = filters.and(categoryFilter(JOB_VERSIONS.INDUSTRY_ID, industryId));
+        if (specializationId != null) filters = filters.and(categoryFilter(JOB_VERSIONS.SPECIALIZATION_ID, specializationId));
+        if (positionId != null) filters = filters.and(categoryFilter(JOB_VERSIONS.POSITION_ID, positionId));
+        if (companyId != null) filters = filters.and(COMPANIES.ID.eq(companyId));
+        if (jobId != null) filters = filters.and(JOBS.ID.eq(jobId));
+        if (!location.isEmpty()) {
+            filters = filters.and(
+                    SearchText.contains(JOB_VERSIONS.PROVINCE, location)
+                            .or(SearchText.contains(JOB_VERSIONS.LOCATION_TEXT, location))
+            );
+        }
+        if (workMode != null) filters = filters.and(JOB_VERSIONS.WORK_MODE.eq(workMode.name()));
+        if (status != null) filters = filters.and(JOBS.STATUS.eq(status.name()));
+        if (!seniority.isEmpty()) {
+            Condition levels = DSL.falseCondition();
+            for (String level : seniority.split("\\|")) {
+                if (!level.isBlank()) levels = levels.or(SearchText.contains(JOB_VERSIONS.SENIORITY_LEVEL, level.strip()));
+            }
+            filters = filters.and(levels);
+        }
+        if (employmentType != null) filters = filters.and(JOB_VERSIONS.EMPLOYMENT_TYPE.eq(employmentType.name()));
+        if (minSalary != null || maxSalary != null) {
+            filters = filters.and(JOB_VERSIONS.SALARY_NEGOTIABLE.isFalse())
+                    .and(JOB_VERSIONS.SALARY_CURRENCY.eq("VND"))
+                    .and(JOB_VERSIONS.SALARY_PERIOD.eq("MONTH"));
+        }
+        if (minSalary != null) {
+            var min = BigDecimal.valueOf(minSalary);
+            filters = filters.and(JOB_VERSIONS.SALARY_MAX.ge(min)
+                    .or(JOB_VERSIONS.SALARY_MAX.isNull().and(JOB_VERSIONS.SALARY_MIN.ge(min))));
+        }
+        if (maxSalary != null) {
+            var max = BigDecimal.valueOf(maxSalary);
+            filters = filters.and(JOB_VERSIONS.SALARY_MIN.le(max)
+                    .or(JOB_VERSIONS.SALARY_MIN.isNull().and(JOB_VERSIONS.SALARY_MAX.le(max))));
+        }
+        return filters;
     }
 
     private PageResult<Job> search(JobSearch search, Condition visibility,
@@ -121,45 +208,15 @@ public class JooqJobRepository implements JobRepository {
                 .or(SearchText.contains(JOB_VERSIONS.LOCATION_TEXT, search.q()))
                 .or(SearchText.contains(COMPANIES.DISPLAY_NAME, search.q()))
                 .or(SearchText.contains(COMPANIES.LEGAL_NAME, search.q())));
-        if (search.industryId() != null) filters = filters.and(categoryFilter(JOB_VERSIONS.INDUSTRY_ID, search.industryId()));
-        if (search.specializationId() != null) filters = filters.and(categoryFilter(JOB_VERSIONS.SPECIALIZATION_ID, search.specializationId()));
-        if (search.positionId() != null) filters = filters.and(categoryFilter(JOB_VERSIONS.POSITION_ID, search.positionId()));
-        if (search.companyId() != null) filters = filters.and(COMPANIES.ID.eq(search.companyId()));
-        if (search.jobId() != null) filters = filters.and(JOBS.ID.eq(search.jobId()));
-        if (!search.location().isEmpty()) {
-            filters = filters.and(
-                    SearchText.contains(JOB_VERSIONS.PROVINCE, search.location())
-                            .or(SearchText.contains(JOB_VERSIONS.LOCATION_TEXT, search.location()))
-            );
-        }
-        if (search.workMode() != null) filters = filters.and(JOB_VERSIONS.WORK_MODE.eq(search.workMode().name()));
-        if (search.status() != null) filters = filters.and(JOBS.STATUS.eq(search.status().name()));
-        if (!search.seniority().isEmpty()) {
-            Condition levels = DSL.falseCondition();
-            for (String level : search.seniority().split("\\|")) {
-                if (!level.isBlank()) levels = levels.or(SearchText.contains(JOB_VERSIONS.SENIORITY_LEVEL, level.strip()));
-            }
-            filters = filters.and(levels);
-        }
-        if (search.employmentType() != null) filters = filters.and(JOB_VERSIONS.EMPLOYMENT_TYPE.eq(search.employmentType().name()));
-        if (search.minSalary() != null || search.maxSalary() != null) {
-            filters = filters.and(JOB_VERSIONS.SALARY_NEGOTIABLE.isFalse())
-                    .and(JOB_VERSIONS.SALARY_CURRENCY.eq("VND"))
-                    .and(JOB_VERSIONS.SALARY_PERIOD.eq("MONTH"));
-        }
-        if (search.minSalary() != null) {
-            var min = BigDecimal.valueOf(search.minSalary());
-            filters = filters.and(JOB_VERSIONS.SALARY_MAX.ge(min)
-                    .or(JOB_VERSIONS.SALARY_MAX.isNull().and(JOB_VERSIONS.SALARY_MIN.ge(min))));
-        }
-        if (search.maxSalary() != null) {
-            var max = BigDecimal.valueOf(search.maxSalary());
-            filters = filters.and(JOB_VERSIONS.SALARY_MIN.le(max)
-                    .or(JOB_VERSIONS.SALARY_MIN.isNull().and(JOB_VERSIONS.SALARY_MAX.le(max))));
-        }
+        filters = applyCommonFilters(filters, search.industryId(), search.specializationId(), search.positionId(),
+                search.companyId(), search.jobId(), search.location(), search.workMode(), search.status(),
+                search.seniority(), search.employmentType(), search.minSalary(), search.maxSalary());
         var query = dsl.select(JOBS.fields()).select(JOB_VERSIONS.fields()).select(COMPANIES.ID)
+                .select(JOB_PROCESSING_PROJECTIONS.STATUS)
                 .from(JOBS).join(COMPANIES).on(COMPANIES.ID.eq(JOBS.COMPANY_ID))
-                .join(JOB_VERSIONS).on(JOB_VERSIONS.ID.eq(JOBS.ACTIVE_VERSION_ID)).where(filters);
+                .join(JOB_VERSIONS).on(JOB_VERSIONS.ID.eq(JOBS.ACTIVE_VERSION_ID))
+                .leftJoin(JOB_PROCESSING_PROJECTIONS).on(JOB_PROCESSING_PROJECTIONS.JOB_VERSION_ID.eq(JOB_VERSIONS.ID))
+                .where(filters);
         long total = dsl.fetchCount(query);
         List<SortField<?>> orders = new ArrayList<>();
         switch (search.sort()) {
@@ -177,7 +234,8 @@ public class JooqJobRepository implements JobRepository {
         }
         orders.add(JOBS.ID.asc());
         var items = query.orderBy(orders).limit(search.size()).offset(search.offset())
-                .fetch(record -> toDomain(record.into(JOBS), record.into(JOB_VERSIONS), record.get(COMPANIES.ID)));
+                .fetch(record -> toDomain(record.into(JOBS), record.into(JOB_VERSIONS), record.get(COMPANIES.ID),
+                        record.get(JOB_PROCESSING_PROJECTIONS.STATUS)));
         return new PageResult<>(items, total, search.page(), search.size());
     }
 
@@ -206,35 +264,40 @@ public class JooqJobRepository implements JobRepository {
     @Override
     public Optional<Job> findByIdForMember(Long jobId, Long userId) {
         return baseQuery(userId).and(JOBS.ID.eq(jobId)).fetchOptional(record ->
-                toDomain(record.into(JOBS), record.into(JOB_VERSIONS), record.get(COMPANIES.ID)));
+                toDomain(record.into(JOBS), record.into(JOB_VERSIONS), record.get(COMPANIES.ID),
+                        record.get(JOB_PROCESSING_PROJECTIONS.STATUS)));
     }
 
     @Override
     public List<Job> findAllForMember(Long companyId, Long userId) {
         return baseQuery(userId).and(COMPANIES.ID.eq(companyId))
                 .orderBy(JOBS.UPDATED_AT.desc())
-                .fetch(record -> toDomain(record.into(JOBS), record.into(JOB_VERSIONS), companyId));
+                .fetch(record -> toDomain(record.into(JOBS), record.into(JOB_VERSIONS), companyId,
+                        record.get(JOB_PROCESSING_PROJECTIONS.STATUS)));
     }
 
     @Override
     public List<Job> findPublished() {
         return dsl.select(JOBS.fields()).select(JOB_VERSIONS.fields()).select(COMPANIES.ID)
+                .select(JOB_PROCESSING_PROJECTIONS.STATUS)
                 .from(JOBS).join(COMPANIES).on(COMPANIES.ID.eq(JOBS.COMPANY_ID))
                 .join(JOB_VERSIONS).on(JOB_VERSIONS.ID.eq(JOBS.ACTIVE_VERSION_ID))
+                .leftJoin(JOB_PROCESSING_PROJECTIONS).on(JOB_PROCESSING_PROJECTIONS.JOB_VERSION_ID.eq(JOB_VERSIONS.ID))
                 .where(JOBS.STATUS.eq(JobStatus.PUBLISHED.name()))
                 .and(COMPANIES.STATUS.eq("ACTIVE"))
                 .and(JOB_VERSIONS.APPLICATION_DEADLINE.isNull()
                         .or(JOB_VERSIONS.APPLICATION_DEADLINE.gt(OffsetDateTime.now(ZoneOffset.UTC))))
                 .orderBy(JOBS.PUBLISHED_AT.desc())
-                .fetch(record -> toDomain(record.into(JOBS), record.into(JOB_VERSIONS), record.get(COMPANIES.ID)));
+                .fetch(record -> toDomain(record.into(JOBS), record.into(JOB_VERSIONS), record.get(COMPANIES.ID),
+                        record.get(JOB_PROCESSING_PROJECTIONS.STATUS)));
     }
 
     @Override
     public boolean isParsedJdConfirmed(Long jobVersionId) {
         return dsl.fetchExists(dsl.selectOne()
-                .from(com.smartrecruitment.core.infrastructure.jooq.generated.tables.JobProcessingProjections.JOB_PROCESSING_PROJECTIONS)
-                .where(com.smartrecruitment.core.infrastructure.jooq.generated.tables.JobProcessingProjections.JOB_PROCESSING_PROJECTIONS.JOB_VERSION_ID.eq(jobVersionId))
-                .and(com.smartrecruitment.core.infrastructure.jooq.generated.tables.JobProcessingProjections.JOB_PROCESSING_PROJECTIONS.STATUS.eq("CONFIRMED")));
+                .from(JOB_PROCESSING_PROJECTIONS)
+                .where(JOB_PROCESSING_PROJECTIONS.JOB_VERSION_ID.eq(jobVersionId))
+                .and(JOB_PROCESSING_PROJECTIONS.STATUS.eq("CONFIRMED")));
     }
 
     @Override
@@ -250,6 +313,40 @@ public class JooqJobRepository implements JobRepository {
         var versionRecord = insertVersion(internalId, newVersion);
         dsl.update(JOBS).set(JOBS.ACTIVE_VERSION_ID, versionRecord.getId())
                 .where(JOBS.ID.eq(internalId)).execute();
+        return findByIdForMember(job.id(), userId);
+    }
+
+    @Override
+    public Optional<Job> updateDraftMetadata(Job job, JobVersion updatedVersion, long expectedVersion, Long userId) {
+        Long internalId = internalId(job.id());
+        if (internalId == null) return Optional.empty();
+        var updated = dsl.update(JOBS)
+                .set(JOBS.UPDATED_AT, TimestampGuards.atLeast(JOBS.CREATED_AT, OffsetDateTime.now(ZoneOffset.UTC)))
+                .set(JOBS.VERSION, JOBS.VERSION.plus(1L))
+                .where(JOBS.ID.eq(internalId))
+                .and(JOBS.STATUS.eq(JobStatus.DRAFT.name()))
+                .and(JOBS.ACTIVE_VERSION_ID.eq(updatedVersion.id()))
+                .and(JOBS.VERSION.eq(expectedVersion))
+                .execute();
+        if (updated != 1) return Optional.empty();
+        dsl.update(JOB_VERSIONS)
+                .set(JOB_VERSIONS.BENEFITS_TEXT, updatedVersion.benefitsText())
+                .set(JOB_VERSIONS.LOCATION_TEXT, updatedVersion.locationText())
+                .set(JOB_VERSIONS.PROVINCE, updatedVersion.province())
+                .set(JOB_VERSIONS.COUNTRY_CODE, updatedVersion.countryCode())
+                .set(JOB_VERSIONS.WORK_MODE, updatedVersion.workMode() == null ? null : updatedVersion.workMode().name())
+                .set(JOB_VERSIONS.EMPLOYMENT_TYPE, updatedVersion.employmentType() == null ? null : updatedVersion.employmentType().name())
+                .set(JOB_VERSIONS.SENIORITY_LEVEL, updatedVersion.seniorityLevel())
+                .set(JOB_VERSIONS.OPENINGS, updatedVersion.openings())
+                .set(JOB_VERSIONS.SALARY_MIN, updatedVersion.salaryMin())
+                .set(JOB_VERSIONS.SALARY_MAX, updatedVersion.salaryMax())
+                .set(JOB_VERSIONS.SALARY_CURRENCY, updatedVersion.salaryCurrency())
+                .set(JOB_VERSIONS.SALARY_PERIOD, updatedVersion.salaryPeriod())
+                .set(JOB_VERSIONS.SALARY_NEGOTIABLE, updatedVersion.salaryNegotiable())
+                .set(JOB_VERSIONS.APPLICATION_DEADLINE, updatedVersion.applicationDeadline())
+                .where(JOB_VERSIONS.ID.eq(updatedVersion.id()))
+                .and(JOB_VERSIONS.JOB_ID.eq(internalId))
+                .execute();
         return findByIdForMember(job.id(), userId);
     }
 
@@ -362,8 +459,10 @@ public class JooqJobRepository implements JobRepository {
 
     private org.jooq.SelectConditionStep<org.jooq.Record> baseQuery(Long userId) {
         return dsl.select(JOBS.fields()).select(JOB_VERSIONS.fields()).select(COMPANIES.ID)
+                .select(JOB_PROCESSING_PROJECTIONS.STATUS)
                 .from(JOBS).join(COMPANIES).on(COMPANIES.ID.eq(JOBS.COMPANY_ID))
                 .join(JOB_VERSIONS).on(JOB_VERSIONS.ID.eq(JOBS.ACTIVE_VERSION_ID))
+                .leftJoin(JOB_PROCESSING_PROJECTIONS).on(JOB_PROCESSING_PROJECTIONS.JOB_VERSION_ID.eq(JOB_VERSIONS.ID))
                 .join(COMPANY_MEMBERS).on(COMPANY_MEMBERS.COMPANY_ID.eq(COMPANIES.ID))
                 .where(COMPANY_MEMBERS.USER_ID.eq(userId)).and(COMPANY_MEMBERS.STATUS.eq("ACTIVE"))
                 .and(COMPANIES.STATUS.ne("CLOSED"));
@@ -429,8 +528,17 @@ public class JooqJobRepository implements JobRepository {
     private Job toDomain(com.smartrecruitment.core.infrastructure.jooq.generated.tables.records.JobsRecord job,
                          com.smartrecruitment.core.infrastructure.jooq.generated.tables.records.JobVersionsRecord version,
                          Long companyId) {
+        return toDomain(job, version, companyId, null);
+    }
+
+    private Job toDomain(com.smartrecruitment.core.infrastructure.jooq.generated.tables.records.JobsRecord job,
+                         com.smartrecruitment.core.infrastructure.jooq.generated.tables.records.JobVersionsRecord version,
+                         Long companyId,
+                         String projectionStatus) {
+        JobVersion domainVersion = toVersion(version);
         return new Job(job.getId(), companyId, job.getCreatedByUserId(), JobStatus.valueOf(job.getStatus()),
-                job.getPublishedAt(), job.getClosedAt(), job.getVersion(), toVersion(version));
+                job.getPublishedAt(), job.getClosedAt(), job.getVersion(), domainVersion,
+                JdProcessingStatus.resolve(domainVersion.category().supportsMatching(), projectionStatus));
     }
 
     private JobVersion toVersion(com.smartrecruitment.core.infrastructure.jooq.generated.tables.records.JobVersionsRecord record) {

@@ -183,6 +183,40 @@ class CategoryServiceTests {
         verify(repository, times(1)).find(activeParentId);
     }
 
+    @Test
+    void blankPositionNameUsesJobTitleWithoutCreatingPendingProposal() {
+        var industry = new CategoryEntry(CategoryEntry.IT_INDUSTRY_ID, CategoryKind.INDUSTRY, null,
+                "Công nghệ thông tin", "ACTIVE", null, 0L);
+        var spec = new CategoryEntry(10L, CategoryKind.SPECIALIZATION, CategoryEntry.IT_INDUSTRY_ID,
+                "Backend", "ACTIVE", null, 0L);
+        when(repository.find(CategoryEntry.IT_INDUSTRY_ID)).thenReturn(Optional.of(industry));
+        when(repository.find(10L)).thenReturn(Optional.of(spec));
+
+        var snapshot = service.resolve(actor,
+                new com.smartrecruitment.core.catalog.domain.CategoryChoice(
+                        CategoryEntry.IT_INDUSTRY_ID, "Công nghệ thông tin",
+                        10L, "Backend",
+                        null, "   "),
+                "  Senior Java Engineer  ");
+
+        assertThat(snapshot.positionId()).isNull();
+        assertThat(snapshot.positionName()).isEqualTo("Senior Java Engineer");
+        assertThat(snapshot.matchingDomain()).isEqualTo(com.smartrecruitment.core.job.domain.JobCategorySnapshot.MatchingDomain.IT);
+        verify(repository, never()).insert(any(), anyString(), any(), anyString(), any());
+
+        when(repository.findByName(CategoryKind.POSITION, 10L, "java architect")).thenReturn(Optional.empty());
+        when(repository.insert(any(), anyString(), eq(actor), anyString(), isNull())).thenAnswer(call -> call.getArgument(0));
+        var proposed = service.resolve(actor,
+                new com.smartrecruitment.core.catalog.domain.CategoryChoice(
+                        CategoryEntry.IT_INDUSTRY_ID, "Công nghệ thông tin",
+                        10L, "Backend",
+                        null, "Java Architect"),
+                "Senior Java Engineer");
+        assertThat(proposed.positionId()).isNull();
+        assertThat(proposed.positionName()).isEqualTo("Java Architect");
+        verify(repository, times(1)).insert(any(), eq("java architect"), eq(actor), anyString(), isNull());
+    }
+
     private CategoryEntry entry(String status, long version) {
         return new CategoryEntry(com.smartrecruitment.core.support.TestIds.next(), CategoryKind.INDUSTRY, null, "Synthetic category", status, null, version);
     }

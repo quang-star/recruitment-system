@@ -63,7 +63,7 @@ function TemplateMiniPreview({ item, accentColor }: { item: CvTemplateCatalogIte
 export function CvTemplateGallery({
   onSelectTemplate,
   title = "Thư viện mẫu CV",
-  description = "Xem trực quan từng bố cục, thử màu nhấn trực tiếp trên mẫu và chọn nguồn nội dung để bắt đầu.",
+  description = "Chọn màu trên mẫu để xem trước CV.",
   compact = false,
 }: Props) {
   const [activeTag, setActiveTag] = useState<TemplateFilterTag>("Tất cả");

@@ -27,6 +27,7 @@ export function PublicHomeViews({
   totalJobs,
   discovery,
   companies,
+  companiesError,
   restoreFocusJobId,
   onClearRestoreFocus,
   onApplyJob,
@@ -51,6 +52,7 @@ export function PublicHomeViews({
   totalJobs: number;
   discovery: JobDiscovery;
   companies: CompanyInfo[];
+  companiesError: boolean;
   restoreFocusJobId: string | null;
   onClearRestoreFocus: () => void;
   onApplyJob: (job: PublicJob, preferredCv?: { cvId: string; cvVersionId?: string }) => void;
@@ -151,10 +153,8 @@ export function PublicHomeViews({
           <PortalHeroBanner
             locations={discovery.locations}
             suggestedKeywords={[...new Set(jobs.flatMap((job) => job.skills ?? []))].slice(0, 6)}
-            signedIn={!!session}
             onExploreClick={() => onOpenSearch()}
             onSearch={(keyword, locationQuery) => onOpenSearch(keyword, "", locationQuery)}
-            onUploadCv={() => onOpenAuth("register")}
           />
 
           <HotJobsVIP
@@ -186,7 +186,12 @@ export function PublicHomeViews({
       )}
 
       {activeTab === "companies" && !requestedJobId && !companyPageOpen && (
-        <CompanyDirectoryView companies={companies} onSelectCompany={onOpenCompany} />
+        <CompanyDirectoryView
+          companies={companies}
+          loading={loadingJobs}
+          failed={companiesError}
+          onSelectCompany={onOpenCompany}
+        />
       )}
 
       {activeTab === "ai_showcase" && !requestedJobId && (

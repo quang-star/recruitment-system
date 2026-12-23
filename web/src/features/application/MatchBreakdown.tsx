@@ -51,7 +51,8 @@ const componentLabels: Record<string, string> = {
   EXPERIENCE: "Kinh nghiệm",
   TITLE_SENIORITY: "Chức danh & cấp bậc",
   EDUCATION_LANGUAGE: "Học vấn/ngôn ngữ",
-  RESPONSIBILITY_SIMILARITY: "Trách nhiệm tương đồng"
+  RESPONSIBILITY_SIMILARITY: "Trách nhiệm tương đồng",
+  SEMANTIC_SIMILARITY: "Tương đồng ngữ nghĩa (Embedding)"
 };
 
 const statusConfig: Record<ApplicationMatch["status"], { label: string; tone: "success" | "warning" | "neutral" }> = {
@@ -106,6 +107,12 @@ export function MatchBreakdown({ match, onViewCv }: { match: ApplicationMatch; o
       ? Math.round(Math.max(0, Math.min(1, match.explanation.confidence)) * 100)
       : null;
   const penaltyValue = typeof match.explanation?.penalty === "number" ? match.explanation.penalty : 0;
+  const semanticComponent = components.find((c) => c.name === "SEMANTIC_SIMILARITY");
+  const semanticDetails = semanticComponent?.details ?? {};
+  const hybridBaselineScore = typeof semanticDetails.baselineScore === "number" ? semanticDetails.baselineScore : null;
+  const hybridSemanticScore = typeof semanticDetails.semanticScore === "number" ? semanticDetails.semanticScore : null;
+  const hybridBaselineWeight = typeof semanticDetails.baselineWeight === "number" ? semanticDetails.baselineWeight : 85;
+  const hybridSemanticWeight = typeof semanticDetails.semanticWeight === "number" ? semanticDetails.semanticWeight : 15;
   const badge = statusConfig[match.status] ?? { label: match.status, tone: "neutral" as const };
 
   const claimGroups = [
@@ -114,7 +121,7 @@ export function MatchBreakdown({ match, onViewCv }: { match: ApplicationMatch; o
       items: supportedClaims,
       heading: "Đã tìm thấy bằng chứng trong CV",
       prefix: "Đáp ứng:",
-      boxClass: "border-emerald-200/80 bg-emerald-50/40",
+      boxClass: "border-l-2 border-emerald-500 pl-3.5 py-0.5",
       headingClass: "text-emerald-800"
     },
     {
@@ -122,7 +129,7 @@ export function MatchBreakdown({ match, onViewCv }: { match: ApplicationMatch; o
       items: missingClaims,
       heading: "Chưa tìm thấy trong CV",
       prefix: "Chưa tìm thấy trong CV:",
-      boxClass: "border-rose-200/80 bg-rose-50/40",
+      boxClass: "border-l-2 border-rose-500 pl-3.5 py-0.5",
       headingClass: "text-rose-800"
     },
     {
@@ -130,21 +137,21 @@ export function MatchBreakdown({ match, onViewCv }: { match: ApplicationMatch; o
       items: uncertainClaims,
       heading: "Chưa chắc chắn · Cần phỏng vấn hoặc kiểm tra thêm",
       prefix: "Chưa chắc chắn:",
-      boxClass: "border-amber-200/80 bg-amber-50/40",
+      boxClass: "border-l-2 border-amber-500 pl-3.5 py-0.5",
       headingClass: "text-amber-800"
     }
   ] as const;
 
   return (
     <div className="space-y-4">
-      <div className="match-summary rounded-lg border border-border-subtle bg-white p-4 space-y-1.5">
+      <div className="match-summary pb-3 border-b border-border-subtle space-y-1.5">
         <div className="match-summary-score flex flex-wrap items-center justify-between gap-2">
           {match.status === "INSUFFICIENT_DATA" ? (
             <strong className="text-sm font-bold text-ink-900">Chưa đủ dữ liệu để đánh giá</strong>
           ) : match.status === "DEGRADED" ? (
             <strong className="text-sm font-bold text-ink-900">Chưa đủ căn cứ xếp hạng bằng sao</strong>
           ) : (
-            <MatchRating match={match} />
+            <MatchRating match={match} showScore />
           )}
           <div className="flex flex-wrap items-center gap-1.5">
             {confidencePct !== null && match.status !== "INSUFFICIENT_DATA" && (
@@ -163,51 +170,25 @@ export function MatchBreakdown({ match, onViewCv }: { match: ApplicationMatch; o
             Chưa đủ căn cứ chấm điểm đầy đủ (JD thiếu kỹ năng bắt buộc, CV thiếu dữ liệu kỹ năng hoặc có mục chưa đối chiếu được). Cần xem hồ sơ thủ công thay vì dùng điểm để đánh giá năng lực.
           </p>
         )}
-        {penaltyValue > 0 && (
-          <p className="text-xs text-amber-800 bg-amber-50/80 border border-amber-200 rounded-lg px-2.5 py-1.5 m-0">
-            Giảm trừ thiếu tiêu chí trọng yếu ({match.explanation.penaltyVersion ?? "penalty-v1"}): −{penaltyValue.toFixed(1)} điểm rubric (chỉ hỗ trợ ưu tiên xem xét, không tự động loại).
-          </p>
-        )}
       </div>
-
-      {requiredSkillClaims.length > 0 && (
-        <div className="flex flex-wrap gap-1.5" aria-label="Tóm tắt kỹ năng nhanh">
-          {supportedClaims.map((claim, idx) => (
-            <span
-              key={`sup-pill-${idx}`}
-              className="inline-flex items-center gap-1 rounded-sm border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800"
-              title="Kỹ năng đã tìm thấy trong CV"
-            >
-              ✓ {claim.label ?? claim.skillId ?? claim.subject}
-            </span>
-          ))}
-          {missingClaims.map((claim, idx) => (
-            <span
-              key={`mis-pill-${idx}`}
-              className="inline-flex items-center gap-1 rounded-sm border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-800"
-              title="Kỹ năng chưa tìm thấy trong CV"
-            >
-              ✗ {claim.label ?? claim.skillId ?? claim.subject}
-            </span>
-          ))}
-          {uncertainClaims.map((claim, idx) => (
-            <span
-              key={`unc-pill-${idx}`}
-              className="inline-flex items-center gap-1 rounded-sm border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800"
-              title="Cần phỏng vấn hoặc kiểm tra thêm"
-            >
-              ? {claim.label ?? claim.skillId ?? claim.subject}
-            </span>
-          ))}
-        </div>
-      )}
 
       <details className="rounded-md border border-border-subtle bg-slate-50/70 px-3.5 py-2.5 text-xs text-ink-600">
         <summary className="cursor-pointer font-semibold text-ink-800">Chi tiết phương pháp &amp; chất lượng dữ liệu</summary>
-        <div className="mt-2 space-y-1">
+        <div className="mt-2 space-y-2">
           <small className="block text-xs text-ink-500">
             Thuật toán {match.algorithmVersion} · taxonomy {match.taxonomyVersion}
           </small>
+          {penaltyValue > 0 && (
+            <p className="text-xs text-amber-800 bg-amber-50/80 border border-amber-200 rounded-lg px-2.5 py-1.5 m-0">
+              Giảm trừ thiếu tiêu chí trọng yếu ({match.explanation.penaltyVersion ?? "penalty-v1"}): −{penaltyValue.toFixed(1)} điểm rubric (chỉ hỗ trợ ưu tiên xem xét, không tự động loại).
+            </p>
+          )}
+          {match.status === "COMPLETED" && hybridBaselineScore !== null && hybridSemanticScore !== null && (
+            <p className="text-xs text-brand-900 bg-brand-50/70 border border-brand-200 rounded-lg px-2.5 py-1.5 m-0">
+              Điểm kết hợp Hybrid ({hybridBaselineWeight}% tiêu chí cấu trúc + {hybridSemanticWeight}% ngữ nghĩa): rule-based{" "}
+              {hybridBaselineScore.toFixed(1)} · embedding {hybridSemanticScore.toFixed(1)} → tổng {match.finalScore.toFixed(1)}.
+            </p>
+          )}
           {match.qualityFlags?.length > 0 && (
             <p className="text-xs text-amber-800 m-0">
               Cảnh báo chất lượng: {match.qualityFlags.map((flag) => qualityFlagLabels[flag] ?? flag).join(", ")}. Kết quả chỉ hỗ trợ sàng lọc, không tự động quyết định.
@@ -248,8 +229,8 @@ export function MatchBreakdown({ match, onViewCv }: { match: ApplicationMatch; o
           {claimGroups.map(
             (group) =>
               group.items.length > 0 && (
-                <div key={group.key} className={`rounded-lg border p-3.5 space-y-2 ${group.boxClass}`}>
-                  <span className={`block text-xs font-bold uppercase tracking-wide ${group.headingClass}`}>
+                <div key={group.key} className={`space-y-1.5 ${group.boxClass}`}>
+                  <span className={`block text-xs font-bold ${group.headingClass}`}>
                     {group.heading}
                   </span>
                   <ul className="space-y-1.5 pl-4 m-0 text-xs text-ink-800 list-disc">
@@ -301,8 +282,8 @@ export function MatchBreakdown({ match, onViewCv }: { match: ApplicationMatch; o
       )}
 
       {componentClaims.length > 0 && (
-        <div className="rounded-lg border border-border-subtle bg-slate-50/50 p-3.5 space-y-2">
-          <strong className="block text-xs font-bold uppercase tracking-wide text-ink-700">
+        <div className="border-t border-border-subtle pt-3 space-y-2">
+          <strong className="block text-xs font-bold text-ink-800">
             Căn cứ từng tiêu chí &amp; giới hạn đánh giá
           </strong>
           <ul className="space-y-1.5 pl-4 m-0 text-xs text-ink-700 list-disc">

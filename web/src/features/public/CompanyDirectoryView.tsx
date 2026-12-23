@@ -1,23 +1,29 @@
 import { useState } from "react";
 import { ArrowRightIcon, CompanyIcon, MapPinIcon, SearchIcon } from "../../shared/components/Icon";
-import { Badge, Card, EmptyState } from "../../shared/ui";
+import { Badge, Card, EmptyState, Skeleton } from "../../shared/ui";
 import { CompanyCover } from "./CompanyCover";
 import { CompanyLogo } from "./CompanyLogo";
 import { CompanyInfo } from "./companyData";
 
 type CompanyDirectoryViewProps = {
   companies: CompanyInfo[];
+  loading: boolean;
+  failed: boolean;
   onSelectCompany: (companyId: string) => void;
 };
 
-export function CompanyDirectoryView({ companies, onSelectCompany }: CompanyDirectoryViewProps) {
+function companyDisplayLocation(location: string): string {
+  return location && location !== "Chưa có thông tin địa điểm" ? location : "Việt Nam";
+}
+
+export function CompanyDirectoryView({ companies, loading, failed, onSelectCompany }: CompanyDirectoryViewProps) {
   const [search, setSearch] = useState("");
   const normalized = search.trim().toLowerCase();
   const filtered = normalized
     ? companies.filter(
         (c) =>
           (c.shortName || c.name).toLowerCase().includes(normalized) ||
-          c.location.toLowerCase().includes(normalized) ||
+          companyDisplayLocation(c.location).toLowerCase().includes(normalized) ||
           c.description.toLowerCase().includes(normalized)
       )
     : companies;
@@ -25,14 +31,9 @@ export function CompanyDirectoryView({ companies, onSelectCompany }: CompanyDire
   return (
     <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between border-b border-border-subtle pb-6">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink-900 m-0">
-            Tìm hiểu nhà tuyển dụng
-          </h1>
-          <p className="text-sm text-ink-500 mt-1 mb-0">
-            Khám phá thông tin doanh nghiệp và các vị trí đang tuyển dụng trực tiếp
-          </p>
-        </div>
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink-900 m-0">
+          Danh sách công ty
+        </h1>
 
         <div className="relative w-full sm:w-80">
           <SearchIcon size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-400 pointer-events-none" aria-hidden="true" />
@@ -47,7 +48,14 @@ export function CompanyDirectoryView({ companies, onSelectCompany }: CompanyDire
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {loading ? (
+        <div role="status" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <span className="sr-only">Đang tải danh sách công ty…</span>
+          {[0, 1, 2].map((index) => (
+            <Skeleton key={index} className="h-44 sm:h-80 rounded-lg" />
+          ))}
+        </div>
+      ) : failed ? null : filtered.length === 0 ? (
         <EmptyState
           icon={<CompanyIcon size={24} />}
           title="Chưa tìm thấy công ty phù hợp"
@@ -57,15 +65,15 @@ export function CompanyDirectoryView({ companies, onSelectCompany }: CompanyDire
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filtered.map((company) => (
             <Card key={company.id} as="article" interactive padding="none" className="overflow-hidden flex flex-col">
-              <CompanyCover src={company.coverImage} name={company.shortName} className="h-32 w-full" />
+              <CompanyCover eager src={company.coverImage} name={company.shortName} className="h-20 sm:h-32 w-full" />
 
-              <div className="p-5 flex-1 flex flex-col justify-between gap-4 -mt-8 relative">
+              <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3 sm:gap-4">
                 <div className="space-y-3">
-                  <div className="flex items-end justify-between gap-3">
+                  <div className="flex items-center justify-between gap-3">
                     <CompanyLogo
                       src={company.logo}
                       name={company.shortName || company.name}
-                      className="h-14 w-14 rounded-md border-2 border-white shadow-card"
+                      className="h-14 w-14 rounded-md border border-border-subtle bg-white"
                       textClassName="text-sm font-bold"
                     />
                     {company.openJobsCount != null && (
@@ -74,16 +82,16 @@ export function CompanyDirectoryView({ companies, onSelectCompany }: CompanyDire
                   </div>
 
                   <div>
-                    <h2 className="text-base font-bold text-ink-900 m-0 truncate">
+                    <h2 className="text-base font-bold text-ink-900 m-0 line-clamp-2">
                       {company.shortName || company.name}
                     </h2>
                     <p className="text-xs text-ink-500 mt-1 mb-0 flex items-center gap-1 truncate">
                       <MapPinIcon size={12} aria-hidden="true" />
-                      <span className="truncate">{company.location}</span>
+                      <span className="truncate">{companyDisplayLocation(company.location)}</span>
                     </p>
                   </div>
 
-                  <p className="text-xs sm:text-sm text-ink-600 m-0 line-clamp-2 leading-relaxed">
+                  <p className="hidden sm:line-clamp-2 text-sm text-ink-600 m-0 leading-relaxed">
                     {company.description}
                   </p>
                 </div>

@@ -154,6 +154,16 @@ class ParsedJdRevisionRepository:
         ).first()
         return self._to_domain(row[0], row[1]) if row else None
 
+    def find_confirmed_batch(self, job_version_ids: list[int]) -> dict[int, ParsedJdRevision]:
+        if not job_version_ids:
+            return {}
+        rows = self._session.execute(
+            select(ParsedJdRevisionRecord, ParsedJdHeadRecord)
+            .join(ParsedJdHeadRecord, ParsedJdHeadRecord.revision_id == ParsedJdRevisionRecord.id)
+            .where(ParsedJdHeadRecord.job_version_id.in_(job_version_ids))
+        ).all()
+        return {row[0].job_version_id: self._to_domain(row[0], row[1]) for row in rows}
+
     def confirm(self, job_version_id: int, owner_user_id: int,
                 expected_revision_id: int, confirmed_by: int, *, enforce_owner: bool = True) -> ParsedJdRevision:
         stmt = select(ParsedJdRevisionRecord).where(ParsedJdRevisionRecord.job_version_id == job_version_id)

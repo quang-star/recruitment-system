@@ -14,6 +14,23 @@ beforeEach(() => {
     : { items: [company], total: 1, page: 0, size: 20 });
 });
 
+it("distinguishes a failed history request from an empty history and keeps the reason on retry", async () => {
+  let attempts = 0;
+  vi.mocked(apiRequest).mockImplementation(async (path) => {
+    if (!path.endsWith("/history")) return { items: [company], total: 1, page: 0, size: 20 };
+    if (++attempts === 1) throw new Error("offline");
+    return [];
+  });
+  render(<CompanyReviewPanel accessToken="synthetic" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Chi tiết Synthetic Company" }));
+  const retry = await screen.findByRole("button", { name: "Thử lại" });
+  expect(screen.queryByText("Chưa có lần duyệt nào.")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Lý do duyệt"), { target: { value: "Đã kiểm tra" } });
+  fireEvent.click(retry);
+  expect(await screen.findByText("Chưa có lần duyệt nào.")).toBeVisible();
+  expect(screen.getByLabelText("Lý do duyệt")).toHaveValue("Đã kiểm tra");
+});
+
 it("requires a separate review and reason, preserves the shown version and displays the approval audit", async () => {
   let approved = false;
   vi.mocked(apiRequest).mockImplementation(async (path, options) => {

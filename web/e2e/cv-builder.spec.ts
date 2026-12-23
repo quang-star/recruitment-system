@@ -7,6 +7,22 @@ async function setupStandaloneCandidateApi(page: Page) {
   const cvs: Record<string, unknown>[] = [];
   let draftSeq = 100;
   let cvSeq = 200;
+  let profile = {
+    candidateProfileId: "501",
+    userId: "1001",
+    displayName: "Nguyễn Minh An",
+    headline: "Kỹ sư phần mềm",
+    locationText: "TP. Hồ Chí Minh",
+    visibility: "APPLICATION_ONLY",
+    version: 0,
+    phoneNumber: "0901234567",
+    contactEmail: "an.nguyen@example.invalid",
+    linkedinUrl: "https://linkedin.com/in/example-an",
+    githubUrl: "https://github.com/example-an",
+    portfolioUrl: null as string | null,
+    avatarUrl: null as string | null,
+    bio: "Phát triển hệ thống Java và TypeScript.",
+  };
 
   await page.addInitScript(() => {
     sessionStorage.setItem(
@@ -36,26 +52,33 @@ async function setupStandaloneCandidateApi(page: Page) {
       });
       return;
     }
-    if (path === "/api/v2/candidates/me") {
+    if (path === "/api/v2/candidates/me" && method === "GET") {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({
-          candidateProfileId: "501",
-          userId: "1001",
-          displayName: "Nguyễn Minh An",
-          headline: "Kỹ sư phần mềm",
-          locationText: "TP. Hồ Chí Minh",
-          visibility: "APPLICATION_ONLY",
-          version: 0,
-          phoneNumber: "0901234567",
-          contactEmail: "an.nguyen@example.invalid",
-          linkedinUrl: null,
-          githubUrl: "https://github.com/example-an",
-          portfolioUrl: null,
-          avatarUrl: null,
-          bio: "Phát triển hệ thống Java và TypeScript.",
-        }),
+        body: JSON.stringify(profile),
+      });
+      return;
+    }
+    if (path === "/api/v2/candidates/me" && method === "PUT") {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      profile = {
+        ...profile,
+        displayName: String(body.displayName ?? profile.displayName),
+        headline: (body.headline as string | null) ?? null,
+        locationText: (body.locationText as string | null) ?? null,
+        phoneNumber: (body.phoneNumber as string | null) ?? null,
+        contactEmail: (body.contactEmail as string | null) ?? null,
+        linkedinUrl: (body.linkedinUrl as string | null) ?? null,
+        githubUrl: (body.githubUrl as string | null) ?? null,
+        portfolioUrl: (body.portfolioUrl as string | null) ?? null,
+        bio: (body.bio as string | null) ?? null,
+        version: profile.version + 1,
+      };
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(profile),
       });
       return;
     }
@@ -159,7 +182,7 @@ async function setupStandaloneCandidateApi(page: Page) {
   });
 }
 
-test("creates Vietnamese multi-template CV, saves server draft, renders real PDF bytes and uploads to library", async ({ page }) => {
+test("creates Vietnamese full-screen CV with profile sync, saves draft, renders real PDF bytes and uploads to library", async ({ page }) => {
   const fontRequests: { url: string; status: number }[] = [];
   page.on("response", (res) => {
     if (res.url().includes("/fonts/noto-sans/")) {
@@ -177,20 +200,36 @@ test("creates Vietnamese multi-template CV, saves server draft, renders real PDF
   }
 
   await page.getByRole("button", { name: "Tạo CV theo mẫu" }).click();
-  await expect(page.getByRole("dialog", { name: "Trình tạo CV theo mẫu" })).toBeVisible();
+  await expect(page).toHaveURL(/\/candidate\/cv\/builder/);
+  await expect(page.getByRole("region", { name: "Trình tạo CV theo mẫu" })).toBeVisible();
+
+  // Verify auto-prefill from profile in standalone mode
+  await expect(page.getByLabel("Họ và tên", { exact: true })).toHaveValue("Nguyễn Minh An");
 
   await page.getByLabel("Tên bản CV").fill("CV Backend Tiếng Việt");
-  await page.getByLabel("Họ và tên").fill("Nguyễn Minh An");
   await page.getByLabel("Vị trí / tiêu đề nghề nghiệp").fill("Kỹ sư phần mềm Backend");
   await page.getByRole("textbox", { name: "Kỹ năng", exact: true }).fill("Java, Spring Boot, PostgreSQL, Tiếng Việt có dấu");
 
+  // Click directly on A4 preview to edit inline and verify left form updates
+  await page.getByTitle("Nhấp để sửa họ tên & chức danh").click();
+  await page.getByLabel("Sửa trực tiếp Họ và tên").fill("Nguyễn Minh An Senior");
+  await expect(page.getByLabel("Họ và tên", { exact: true })).toHaveValue("Nguyễn Minh An Senior");
+
+  // Sync changes back to Profile
+  await page.getByRole("button", { name: "Lưu về Hồ sơ" }).click();
+  await page.getByRole("button", { name: "Xác nhận đồng bộ về Hồ sơ" }).click();
+  await expect(page.getByText("Đã đồng bộ thông tin về Hồ sơ cá nhân.")).toBeVisible();
+
+  await page.getByRole("tab", { name: "Thiết kế" }).click();
   await page.getByRole("radio", { name: "Executive" }).click();
   await page.getByRole("radio", { name: "Modern" }).click();
   await page.getByRole("button", { name: "Màu Xanh navy" }).click();
-  await page.getByRole("button", { name: "Đưa mục Kỹ năng lên" }).click();
+
+  await page.getByRole("tab", { name: "Bố cục mục" }).click();
+  await page.getByLabel("Thanh công cụ thiết kế CV").getByRole("button", { name: "Đưa mục Kỹ năng lên" }).click();
   await expect(
-    page.getByRole("article", { name: "Bản xem nhanh CV Modern" }).getByLabel("Họ và tên"),
-  ).toHaveValue("Nguyễn Minh An");
+    page.getByRole("article", { name: "Bản xem nhanh CV Modern" }),
+  ).toContainText("Nguyễn Minh An Senior");
 
   await page.getByRole("button", { name: "↶ Hoàn tác" }).click();
   await page.getByRole("button", { name: "↷ Làm lại" }).click();
@@ -201,7 +240,7 @@ test("creates Vietnamese multi-template CV, saves server draft, renders real PDF
   await page.getByRole("button", { name: "Đóng trình tạo CV" }).click();
   await expect(page.getByText("Bản nháp CV tự tạo")).toBeVisible();
   await page.getByRole("button", { name: "Chỉnh sửa tiếp" }).first().click();
-  await expect(page.getByLabel("Họ và tên")).toHaveValue("Nguyễn Minh An");
+  await expect(page.getByLabel("Họ và tên", { exact: true })).toHaveValue("Nguyễn Minh An Senior");
 
   await page.getByRole("button", { name: "Tạo bản xem trước PDF" }).click();
   const iframe = page.getByTitle("Xem trước PDF Modern");
@@ -223,7 +262,7 @@ test("creates Vietnamese multi-template CV, saves server draft, renders real PDF
 
   await page.getByRole("button", { name: "Lưu vào thư viện CV" }).click();
   const uploadDialog = page.getByRole("dialog", { name: "Lưu CV vào thư viện" });
-  await uploadDialog.getByLabel("Cho phép dịch vụ AI bên ngoài hỗ trợ phân tích nội dung này").check();
+  await uploadDialog.getByLabel("Cho phép AI phân tích nội dung này").check();
   await uploadDialog.getByRole("button", { name: "Xác nhận lưu vào thư viện CV" }).click();
   await expect(page.getByText(/Đã lưu CV PDF vào thư viện CV/)).toBeVisible();
 

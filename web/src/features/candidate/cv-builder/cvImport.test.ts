@@ -58,6 +58,40 @@ it("profile prefill fills available display data without erasing typed fields wh
   expect(profile.displayName).toBe("Ứng viên mẫu");
 });
 
+it("supports attaching avatar data URL and optional overwrite mode in prefillCvProfile", () => {
+  const doc = {
+    ...createCvDocument(),
+    fullName: "Tên cũ",
+    headline: "Chức danh cũ",
+  };
+  const profile = {
+    displayName: "Nguyễn Mới",
+    headline: "Senior Engineer",
+    phoneNumber: "0909000111",
+    contactEmail: null,
+    bio: null,
+    locationText: null,
+    linkedinUrl: null,
+    githubUrl: null,
+    portfolioUrl: null,
+  } as CandidateProfile;
+
+  const nonDestructive = prefillCvProfile(doc, profile, {
+    photoDataUrl: "data:image/jpeg;base64,abc123",
+  });
+  expect(nonDestructive.fullName).toBe("Tên cũ");
+  expect(nonDestructive.phone).toBe("0909000111");
+  expect(nonDestructive.photoDataUrl).toBe("data:image/jpeg;base64,abc123");
+
+  const overwritten = prefillCvProfile(doc, profile, {
+    photoDataUrl: "data:image/jpeg;base64,xyz789",
+    overwriteExisting: true,
+  });
+  expect(overwritten.fullName).toBe("Nguyễn Mới");
+  expect(overwritten.headline).toBe("Senior Engineer");
+  expect(overwritten.photoDataUrl).toBe("data:image/jpeg;base64,xyz789");
+});
+
 it("throws CvImportLimitError with section detail when imported sections exceed cap", () => {
   const parsed = {
     skills: [],

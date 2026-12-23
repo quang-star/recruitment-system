@@ -54,7 +54,7 @@ describe("CvPreviewModal", () => {
       />
     );
 
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("dialog").parentElement?.parentElement).toBe(document.body);
     expect(screen.getByText("CV của Nguyễn Văn A")).toBeInTheDocument();
     expect(screen.getByText("custom-filename.pdf")).toBeInTheDocument();
     expect(screen.getByText("Đang tải tài liệu PDF…")).toBeInTheDocument();

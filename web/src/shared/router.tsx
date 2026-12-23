@@ -39,6 +39,8 @@ export const routes = {
     dashboard: "/candidate",
     profile: "/candidate/profile",
     cv: "/candidate/cv",
+    cvBuilder: "/candidate/cv/builder",
+    recommendations: "/candidate/recommendations",
     applications: "/candidate/applications",
     notifications: "/candidate/notifications",
     security: "/candidate/security"

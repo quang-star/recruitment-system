@@ -81,7 +81,7 @@ export function RecruiterDossierSplitDrawer({
         role="dialog"
         aria-modal="true"
         aria-label={`Đối chiếu hồ sơ ${candidateName}`}
-        className="flex h-full w-full max-w-6xl flex-col border-l border-border-subtle bg-slate-50 shadow-dialog outline-none"
+        className="flex h-full w-full max-w-[min(96vw,100rem)] flex-col border-l border-border-subtle bg-slate-50 shadow-dialog outline-none"
       >
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-white px-5 py-3.5 shrink-0">
           <div className="flex items-center gap-3 min-w-0">

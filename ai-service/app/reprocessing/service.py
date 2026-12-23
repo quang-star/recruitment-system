@@ -17,9 +17,9 @@ from app.cv.parser import parse_pdf
 from app.cv.repository import ParsedCvRevisionRepository
 from app.jd.parser import parse_jd
 from app.jd.repository import ParsedJdRevisionRepository
-from app.matching.algorithm import MatchResult, compute_match
+from app.matching.algorithm import ALGORITHM_VERSION, MatchResult, compute_match
 from app.matching.repository import MatchingResultRepository
-from app.matching.semantic import HybridComparison, compare_hybrid
+from app.matching.semantic import HybridComparison, apply_hybrid_match, compare_hybrid
 from app.matching.shadow import save_comparison, supported_job
 from app.outbox import enqueue
 from app.reprocessing.impact import digest, impact_items, target_config
@@ -43,6 +43,7 @@ class Prepared:
     parsed: dict | None = None
     match: MatchResult | None = None
     shadow: HybridComparison | None = None
+    algorithm_version: str = ALGORITHM_VERSION
 
 
 class ReprocessingService:
@@ -177,11 +178,19 @@ class ReprocessingService:
         with use_taxonomy(build_taxonomy(taxonomy_payload)):
             result = compute_match(cv, jd, as_of_month=claim.target["asOfMonth"])
         shadow = None
-        if claim.target["matchingMode"] == "shadow" and result.status != "INSUFFICIENT_DATA":
+        algo_version = ALGORITHM_VERSION
+        mode = claim.target["matchingMode"]
+        if mode == "shadow" and result.status != "INSUFFICIENT_DATA":
             shadow = await asyncio.to_thread(compare_hybrid, cv, jd, result.final_score,
                                             cache_directory=self.settings.semantic_cache_directory,
                                             max_chars=claim.target["semanticMaxInputChars"])
-        return Prepared(match=result, shadow=shadow)
+        elif mode == "hybrid" and result.status == "COMPLETED":
+            shadow = await asyncio.to_thread(compare_hybrid, cv, jd, result.final_score,
+                                            cache_directory=self.settings.semantic_cache_directory,
+                                            max_chars=claim.target["semanticMaxInputChars"],
+                                            active_status="HYBRID")
+            result, algo_version = apply_hybrid_match(result, shadow)
+        return Prepared(match=result, shadow=shadow, algorithm_version=algo_version)
 
     def _materialize(self, session: Session, claim: Claim, prepared: Prepared, correlation: UUID) -> int:
         if claim.operation != "MATCH_APPLICATION":
@@ -208,7 +217,8 @@ class ReprocessingService:
             as_of_month=claim.target["asOfMonth"], input_taxonomy_version=claim.snapshot["jdTaxonomyVersion"],
             input_taxonomy_versions={"cv": claim.snapshot["cvTaxonomyVersion"], "jd": claim.snapshot["jdTaxonomyVersion"]},
             reprocess_effect_key=claim.effect_key, expected_result_id=parse_id(claim.snapshot["priorResultId"]),
-            penalty=computed.penalty, penalty_version=computed.penalty_version, confidence=computed.confidence)
+            penalty=computed.penalty, penalty_version=computed.penalty_version, confidence=computed.confidence,
+            algorithm_version=prepared.algorithm_version)
         if prepared.shadow is not None:
             save_comparison(session, result, prepared.shadow)
         from app.worker import _matching_event

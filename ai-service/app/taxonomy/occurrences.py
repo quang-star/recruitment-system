@@ -21,7 +21,7 @@ from app.extraction.redaction import redact_contacts
 from app.shared.privacy import PrivacyTombstone, erased, lock_resource, require_live_cv
 from app.taxonomy.catalog import CATALOG_LIMIT, change, head
 from app.taxonomy.audit import catalog_projection
-from app.taxonomy.definitions import compatible_skill
+from app.taxonomy.definitions import compatible_skill, normalized_name
 from app.taxonomy.normalizer import _key
 
 SourceKind = Literal["CV", "JD"]
@@ -148,13 +148,14 @@ def _resolved_id(skills: list, identity: int) -> int:
 
 def _skill_id(session: Session, actor: int, term: str, kind: SourceKind, correlation_id: UUID | None) -> int:
     catalog = head(session, lock=True)
-    key = _key(term)
+    clean = " ".join(term.split()).strip()
+    candidate_keys = {_key(term), _key(clean), _key(normalized_name(clean))}
     for entry in catalog.skills:
         if entry["status"] not in ("ACTIVE", "PENDING", "DEFERRED", "MERGED"):
             continue
         terms = [entry["canonicalName"], entry["normalizedName"]]
         terms += [term for alias in entry.get("aliases", []) for term in (alias["value"], alias["normalized"])]
-        if key not in {_key(value) for value in terms}:
+        if not (candidate_keys & {_key(value) for value in terms}):
             continue
         return _resolved_id(catalog.skills, parse_id(entry["stableId"]))
     created = change(session, actor, catalog.version, action="PROPOSE", name=term,

@@ -130,7 +130,7 @@ test("Admin reviews deferred proposals with reasons, versioned definitions and i
   await admin.getByLabel("Lý do thay đổi").fill("Synthetic skill definition verified");
   const savedSkill = admin.waitForResponse((response) => response.request().method() === "POST"
     && new URL(response.url()).pathname === "/api/v2/taxonomy/skills");
-  await admin.getByRole("button", { name: "Thêm danh mục", exact: true }).click();
+  await admin.getByRole("button", { name: "Thêm kỹ năng", exact: true }).click();
   expect((await savedSkill).status()).toBe(200);
   await expect(admin.getByRole("option", { name: `${skillName} · Đang hoạt động`, exact: true })).toHaveCount(1);
   const catalog = await call(admin, "/api/v2/taxonomy/skills");
@@ -320,7 +320,7 @@ test("Admin skill sources deduplicate JD revisions and confirmations and disappe
     await expect(queue).toContainText("1 lần ghi nhận · 1 phiên bản nguồn");
     await queue.getByLabel("Nguồn đề xuất", { exact: true }).selectOption("CV");
     await expect(queue.getByRole("button", { name: term, exact: true })).toHaveCount(0);
-    await expect(queue).toContainText("Không có kỹ năng phù hợp bộ lọc.");
+    await expect(queue).toContainText("Không tìm thấy kỹ năng phù hợp");
   } finally {
     await recruiter.close(); await candidate.close(); await admin.close();
   }
@@ -404,19 +404,19 @@ test("Admin reviews read-only skill rankings and searches separate Core and AI a
     const suggestions = admin.getByRole("region", { name: "Gợi ý chuẩn hóa kỹ năng" });
     await expect(suggestions.getByText(canonicalName, { exact: true })).toBeVisible();
     await expect(suggestions).toContainText("Độ giống chữ");
-    await expect(suggestions).toContainText("Cosine semantic");
+    await expect(suggestions).toContainText("Độ tương đồng ngữ nghĩa (cosine)");
     await expect(suggestions).toContainText("Chưa tính");
-    await expect(suggestions.getByLabel("Tính thêm độ tương đồng semantic")).not.toBeChecked();
+    await expect(suggestions.getByLabel("So sánh thêm theo nghĩa")).not.toBeChecked();
     await admin.getByRole("tab", { name: "Thông tin và duyệt" }).click();
     await expect(admin.getByLabel("Tên", { exact: true })).toHaveValue(term);
-    await expect(admin.getByLabel("Gộp vào danh mục đã có", { exact: true })).toHaveValue("");
+    await expect(admin.getByLabel("Gộp vào kỹ năng đã có", { exact: true })).toHaveValue("");
     await admin.getByLabel("Lý do thay đổi").fill("Synthetic ranking reviewed without applying changes");
     await admin.getByRole("tab", { name: "Gợi ý chuẩn hóa" }).click();
     const semanticResponse = admin.waitForResponse((response) => {
       const url = new URL(response.url());
       return url.pathname === candidatePath && url.searchParams.get("semantic") === "true";
     });
-    await suggestions.getByLabel("Tính thêm độ tương đồng semantic").check();
+    await suggestions.getByLabel("So sánh thêm theo nghĩa").check();
     const semanticHttp = await semanticResponse;
     expect(semanticHttp.status()).toBe(200);
     const semantic = await semanticHttp.json();
@@ -428,12 +428,12 @@ test("Admin reviews read-only skill rankings and searches separate Core and AI a
     } else {
       expect(semantic.rankingMethod).toBe("FUZZY_RATIO");
       expect(semantic.candidates).toEqual(lexical.candidates);
-      await expect(suggestions).toContainText("Gợi ý so chữ vẫn dùng được");
+      await expect(suggestions).toContainText("Bạn vẫn có thể đối chiếu theo tên");
     }
     expect(await call(admin, "/api/v2/taxonomy/skills")).toEqual(beforeRanking);
     await admin.getByRole("tab", { name: "Thông tin và duyệt" }).click();
     await expect(admin.getByLabel("Tên", { exact: true })).toHaveValue(term);
-    await expect(admin.getByLabel("Gộp vào danh mục đã có", { exact: true })).toHaveValue("");
+    await expect(admin.getByLabel("Gộp vào kỹ năng đã có", { exact: true })).toHaveValue("");
     await expect(admin.getByLabel("Lý do thay đổi")).toHaveValue("Synthetic ranking reviewed without applying changes");
 
     await admin.getByRole("button", { name: "Nhật ký thay đổi", exact: true }).click();
@@ -520,7 +520,8 @@ test("real CV access is revoked per application, withdrawal revokes its grant an
   await candidate.reload();
   await openCandidateSection(candidate, "CV của tôi");
   const card = candidate.locator(".cv-item").filter({ hasText: title });
-  await card.getByRole("button", { name: "Xóa CV", exact: true }).click();
+  await card.getByRole("button", { name: /Thao tác khác/ }).click();
+  await card.getByRole("menuitem", { name: "Xóa CV", exact: true }).click();
   await expect(candidate.getByRole("dialog", { name: "Xóa CV" })).toBeVisible();
   await candidate.getByRole("button", { name: "Xác nhận xóa CV" }).click();
   await expect(card).toHaveCount(0);

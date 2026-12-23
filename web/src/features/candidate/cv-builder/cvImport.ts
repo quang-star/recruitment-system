@@ -1,26 +1,46 @@
 import type { CandidateProfile } from "../CandidateProfilePage";
 import type { ParsedCvPayload } from "../ParsedCvReview";
-import { createCvEntry, MAX_SECTION_ENTRIES, validateCvDocument, type CvDocument } from "./cvDocument";
+import {
+  createCvEntry,
+  isSafeCvPhotoDataUrl,
+  MAX_SECTION_ENTRIES,
+  validateCvDocument,
+  type CvDocument,
+} from "./cvDocument";
 
-function pickNonBlank(incoming: string | null | undefined, current: string): string {
-  return incoming && incoming.trim() ? incoming.trim() : current;
+function pickNonBlank(incoming: string | null | undefined, current: string, overwrite = false): string {
+  if (incoming && incoming.trim()) {
+    return overwrite || !current.trim() ? incoming.trim() : current;
+  }
+  return current;
 }
 
-/** Copy non-empty profile display fields only on request without blanking manual input. */
-export function prefillCvProfile(doc: CvDocument, profile: CandidateProfile): CvDocument {
+/** Copy non-empty profile display fields onto a CV document, optionally overwriting and attaching a photo data URL. */
+export function prefillCvProfile(
+  doc: CvDocument,
+  profile: CandidateProfile,
+  options?: { photoDataUrl?: string; overwriteExisting?: boolean },
+): CvDocument {
+  const overwrite = Boolean(options?.overwriteExisting);
   const profileLinks = [profile.linkedinUrl, profile.githubUrl, profile.portfolioUrl]
     .map(value => value?.trim())
     .filter(Boolean)
     .join("\n");
+  const nextPhoto =
+    options?.photoDataUrl && isSafeCvPhotoDataUrl(options.photoDataUrl) && (overwrite || !doc.photoDataUrl)
+      ? options.photoDataUrl
+      : doc.photoDataUrl;
+
   return validateCvDocument({
     ...doc,
-    fullName: pickNonBlank(profile.displayName, doc.fullName),
-    headline: pickNonBlank(profile.headline, doc.headline),
-    email: pickNonBlank(profile.contactEmail, doc.email),
-    phone: pickNonBlank(profile.phoneNumber, doc.phone),
-    location: pickNonBlank(profile.locationText, doc.location),
-    links: pickNonBlank(profileLinks, doc.links),
-    introduction: pickNonBlank(profile.bio, doc.introduction),
+    fullName: pickNonBlank(profile.displayName, doc.fullName, overwrite),
+    headline: pickNonBlank(profile.headline, doc.headline, overwrite),
+    email: pickNonBlank(profile.contactEmail, doc.email, overwrite),
+    phone: pickNonBlank(profile.phoneNumber, doc.phone, overwrite),
+    location: pickNonBlank(profile.locationText, doc.location, overwrite),
+    links: pickNonBlank(profileLinks, doc.links, overwrite),
+    introduction: pickNonBlank(profile.bio, doc.introduction, overwrite),
+    photoDataUrl: nextPhoto,
   });
 }
 

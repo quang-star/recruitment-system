@@ -8,3 +8,5 @@ export { EmptyState } from "./EmptyState";
 export { ErrorBanner, type BannerTone } from "./ErrorBanner";
 export { Tabs, type TabItem } from "./Tabs";
 export { Skeleton } from "./Skeleton";
+export { ActionMenu, type ActionMenuItem } from "./ActionMenu";
+export { getMonogramAvatarClass, getMonogramInitials } from "./avatarPalette";

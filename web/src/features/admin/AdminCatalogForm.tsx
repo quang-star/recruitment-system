@@ -282,12 +282,12 @@ export function AdminCatalogForm({
             />
           </label>
           <p className="text-xs text-ink-500 m-0">
-            Lý do được lưu cùng người thực hiện và phiên bản. Duyệt sẽ lưu các giá trị đang chỉnh sửa.
+            Lý do được lưu vào nhật ký. Khi duyệt, các chỉnh sửa hiện tại cũng sẽ được lưu.
           </p>
 
           <div role="group" aria-label="Thao tác danh mục" className="sticky bottom-0 z-10 -mx-2 flex flex-wrap items-center gap-2 border-t border-border-subtle bg-white/95 px-2 py-3 backdrop-blur-sm">
             <Button variant={current?.status === "PENDING" ? "secondary" : "primary"} size="md" disabled={needsReload || (!!selected && !active)} type="submit">
-              {selected ? "Lưu sửa đổi" : "Thêm danh mục"}
+              {selected ? "Lưu sửa đổi" : tab === "skills" ? "Thêm kỹ năng" : "Thêm danh mục"}
             </Button>
 
             {current?.status === "PENDING" && (
@@ -314,9 +314,9 @@ export function AdminCatalogForm({
           {active && (
             <div className="rounded-lg border border-border-subtle bg-slate-50/70 p-3.5 space-y-2.5">
               <label className={labelClass}>
-                Gộp vào danh mục đã có
+                {tab === "skills" ? "Gộp vào kỹ năng đã có" : "Gộp vào danh mục đã có"}
                 <select
-                  aria-label="Gộp vào danh mục đã có"
+                  aria-label={tab === "skills" ? "Gộp vào kỹ năng đã có" : "Gộp vào danh mục đã có"}
                   className={fieldClass}
                   value={target}
                   onChange={(e) => onTargetChange(e.target.value)}
@@ -335,7 +335,7 @@ export function AdminCatalogForm({
                 disabled={!target || needsReload}
                 onClick={() => onAction("MERGE")}
               >
-                Gộp danh mục
+                {tab === "skills" ? "Gộp kỹ năng" : "Gộp danh mục"}
               </Button>
             </div>
           )}

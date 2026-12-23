@@ -199,8 +199,8 @@ it("does not upload dropped images without company management permission", async
 it("separates company status from verificationStatus and switches company sub-tabs", async () => {
   render(<RecruiterWorkspace session={session} onLogout={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: /Example/ }));
-  expect(await screen.findByText(/Trạng thái: Đang hoạt động \(ACTIVE\)/)).toBeInTheDocument();
-  expect(screen.getByText(/Xác minh pháp lý: Chưa xác minh \(UNVERIFIED\)/)).toBeInTheDocument();
+  expect(await screen.findByText(/Trạng thái: Đang hoạt động$/)).toBeInTheDocument();
+  expect(screen.getByText(/Xác minh pháp lý: Chưa xác minh$/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Ứng viên" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Cài đặt" })).toBeInTheDocument();
 
@@ -225,7 +225,7 @@ it("omits the redundant top page heading banner across recruiter views", async (
   expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Cài đặt" }));
-  expect(await screen.findByRole("heading", { name: "Hồ sơ recruiter" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Hồ sơ nhà tuyển dụng" })).toBeInTheDocument();
   expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
 });
 
@@ -238,7 +238,8 @@ it("opens the sidebar Tài khoản popover to navigate to security and logout", 
 
   fireEvent.click(accountTrigger);
   expect(screen.getByText("Recruiter")).toBeInTheDocument();
-  expect(screen.getByText("Nhà tuyển dụng")).toBeInTheDocument();
+  const accountPanel = document.getElementById(accountTrigger.getAttribute("aria-controls")!);
+  expect(accountPanel).toHaveTextContent("Nhà tuyển dụng");
 
   fireEvent.click(screen.getByRole("button", { name: "Bảo mật tài khoản" }));
   expect(await screen.findByRole("button", { name: "Bảo mật tài khoản" })).toBeInTheDocument();

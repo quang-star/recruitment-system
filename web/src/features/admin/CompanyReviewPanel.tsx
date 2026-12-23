@@ -44,12 +44,13 @@ export function CompanyReviewPanel({ accessToken }: { accessToken: string }) {
   const [needsReload, setNeedsReload] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [history, setHistory] = useState<Review[]>([]);
+  const [history, setHistory] = useState<Review[] | null>(null);
+  const [historyAttempt, setHistoryAttempt] = useState(0);
   const [historyError, setHistoryError] = useState<string | null>(null);
-  const usersById = useAdminUserLookup(history.map((entry) => entry.actorUserId), accessToken);
+  const usersById = useAdminUserLookup(history?.map((entry) => entry.actorUserId) ?? [], accessToken);
 
   useEffect(() => {
-    setHistory([]);
+    setHistory(null);
     setHistoryError(null);
     if (!selected) return;
     const controller = new AbortController();
@@ -61,7 +62,7 @@ export function CompanyReviewPanel({ accessToken }: { accessToken: string }) {
       if (!controller.signal.aborted) setHistoryError("Không thể tải lịch sử duyệt công ty.");
     });
     return () => controller.abort();
-  }, [selected?.companyId, selected?.version, accessToken]);
+  }, [selected?.companyId, selected?.version, accessToken, historyAttempt]);
 
   function clearSelection() {
     setSelected(null);
@@ -123,11 +124,11 @@ export function CompanyReviewPanel({ accessToken }: { accessToken: string }) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-ink-900 m-0">Danh sách công ty</h2>
-            <p className="text-sm text-ink-600 mt-1 mb-0">Chỉ công ty đã được duyệt hoạt động mới được đăng tin và xuất hiện công khai.</p>
+            <p className="text-sm text-ink-600 mt-1 mb-0">Công ty cần được duyệt trước khi đăng tin và hiển thị công khai.</p>
           </div>
           <Button variant="secondary" size="sm" disabled={busy} onClick={() => { clearSelection(); results.refresh(); }}>Tải lại danh sách</Button>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 rounded-md border border-border-subtle bg-slate-50/70 p-3">
+        <div className="grid gap-3 sm:grid-cols-2 py-1">
           <label className={labelClass}>Tìm công ty
             <input className={fieldClass} placeholder="Tên hiển thị, tên pháp lý…" value={query} maxLength={200} disabled={busy}
               onChange={(event) => { clearSelection(); setQuery(event.target.value); }} />
@@ -146,7 +147,7 @@ export function CompanyReviewPanel({ accessToken }: { accessToken: string }) {
         ) : (
           <div className="overflow-x-auto rounded-lg border border-border-subtle bg-white">
             <table className="w-full text-sm text-left" aria-label="Danh sách công ty cần xét duyệt">
-              <thead className="bg-slate-50/90 border-b border-border-subtle text-xs font-semibold uppercase tracking-wider text-ink-500">
+              <thead className="bg-slate-50/90 border-b border-border-subtle text-xs font-semibold text-ink-500">
                 <tr>
                   <th className="px-4 py-2.5">Công ty</th>
                   <th className="w-48 px-4 py-2.5">Quốc gia / Mã ĐK</th>
@@ -198,13 +199,13 @@ export function CompanyReviewPanel({ accessToken }: { accessToken: string }) {
         closeDisabled={busy}
         size="lg"
         title={selected?.displayName}
-        description={selected ? `Mã định danh: ${selected.companyId} · Phiên bản ${selected.version}` : undefined}
+        description={selected ? `Mã công ty #${selected.companyId} · Phiên bản ${selected.version}` : undefined}
       >
         {selected && (
           <div className="space-y-4 pt-4">
             <div className="overflow-hidden rounded-lg border border-border-subtle bg-white">
               <div
-                className="relative h-32 sm:h-36 w-full bg-slate-900 bg-cover bg-center"
+                className="relative h-20 sm:h-24 w-full bg-slate-900 bg-cover bg-center"
                 style={{
                   backgroundImage: `linear-gradient(180deg, rgba(15, 23, 42, 0.14) 0%, rgba(15, 23, 42, 0.65) 100%), url("${getCompanyCover(selected.slug, selected.displayName, selected.coverImageUrl)}")`
                 }}
@@ -213,14 +214,15 @@ export function CompanyReviewPanel({ accessToken }: { accessToken: string }) {
                   <Badge tone={statusTones[selected.status] ?? "neutral"}>{statusLabels[selected.status]}</Badge>
                 </div>
               </div>
-              <div className="flex items-end gap-3.5 px-4 pb-3.5 -mt-8 relative z-10">
+              <div className="flex items-center gap-3.5 px-4 py-3.5">
                 <img
                   src={getCompanyLogo(selected.slug, selected.displayName, selected.logoUrl)}
                   alt={`Logo ${selected.displayName}`}
-                  className="h-16 w-16 shrink-0 rounded-lg border-2 border-white bg-white object-contain p-1 shadow-sm"
+                  className="h-16 w-16 shrink-0 rounded-lg border border-border-subtle bg-white object-contain p-1"
                 />
-                <div className="min-w-0 pt-9">
-                  <p className="text-sm font-bold text-ink-900 m-0 truncate">{selected.legalName}</p>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-ink-500 m-0">Tên pháp lý</p>
+                  <p className="text-sm font-semibold text-ink-900 m-0 break-words">{selected.legalName}</p>
                   <p className="text-xs text-ink-500 m-0">
                     {selected.logoUrl ? "Đã tải logo riêng" : "Đang dùng logo mặc định"} · {selected.coverImageUrl ? "Đã tải ảnh nền riêng" : "Đang dùng ảnh nền mặc định"}
                   </p>
@@ -229,10 +231,8 @@ export function CompanyReviewPanel({ accessToken }: { accessToken: string }) {
             </div>
             {notice && <ErrorBanner tone="success" message={notice} />}
             {error && <ErrorBanner message={error} />}
-            <dl className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3 rounded-lg border border-border-subtle bg-slate-50/70 p-3.5 text-sm m-0">
-              <div><dt className="text-xs font-semibold text-ink-500">Tên pháp lý</dt><dd className="ml-0 mt-0.5 font-semibold text-ink-900">{selected.legalName}</dd></div>
+            <dl className="grid sm:grid-cols-2 gap-3 text-sm m-0 break-words">
               <div><dt className="text-xs font-semibold text-ink-500">Quốc gia / mã đăng ký</dt><dd className="ml-0 mt-0.5 text-ink-800">{selected.countryCode} · {selected.registrationNumber || "Chưa cung cấp"}</dd></div>
-              <div><dt className="text-xs font-semibold text-ink-500">Trạng thái hoạt động</dt><dd className="ml-0 mt-0.5 text-ink-800">{statusLabels[selected.status]}</dd></div>
               <div><dt className="text-xs font-semibold text-ink-500">Xác minh pháp lý</dt><dd className="ml-0 mt-0.5 text-ink-800">{selected.verificationStatus === "VERIFIED" ? "Đã xác minh" : "Chưa xác minh"}</dd></div>
             </dl>
             {selected.description && (
@@ -279,11 +279,16 @@ export function CompanyReviewPanel({ accessToken }: { accessToken: string }) {
                 Công ty đã đóng; không còn hiển thị công khai hay tiếp nhận tin tuyển dụng mới.
               </p>
             )}
-            {historyError && <ErrorBanner message={historyError} />}
             <div className="space-y-2 border-t border-border-subtle pt-3">
               <h4 className="text-sm font-bold text-ink-900 m-0">Lịch sử duyệt gần nhất</h4>
-              {history.length === 0 ? <p className="text-sm text-ink-500 m-0">Chưa có lịch sử duyệt được ghi nhận.</p> : (
-                <ol className="space-y-2 text-sm pl-0 list-none m-0">{history.map((entry) => <li key={entry.id} className="rounded-lg border border-border-subtle bg-slate-50/70 p-3 space-y-1">
+              {historyError ? (
+                <ErrorBanner message={historyError} action={
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setHistoryAttempt((count) => count + 1)}>Thử lại</Button>
+                } />
+              ) : !history ? (
+                <p role="status" className="text-sm text-ink-500 m-0">Đang tải lịch sử duyệt…</p>
+              ) : history.length === 0 ? <p className="text-sm text-ink-500 m-0">Chưa có lần duyệt nào.</p> : (
+                <ol className="divide-y divide-border-subtle text-sm pl-0 list-none m-0">{history.map((entry) => <li key={entry.id} className="py-3 space-y-1">
                   <p className="m-0 text-xs font-semibold text-ink-800">
                     {entry.action && actionLabels[entry.action] ? `${actionLabels[entry.action]} · ` : ""}
                     {statusLabels[entry.fromStatus]} → {statusLabels[entry.toStatus]} · {new Date(entry.occurredAt).toLocaleString("vi-VN")}

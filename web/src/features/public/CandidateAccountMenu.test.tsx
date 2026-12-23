@@ -50,6 +50,16 @@ describe("CandidateAccountMenu", () => {
     expect(onLogout).toHaveBeenCalledOnce();
   });
 
+  it("keeps the menu open on the first click after hovering", () => {
+    render(<CandidateAccountMenu name="An" onNavigate={vi.fn()} onLogout={vi.fn()} />);
+    const trigger = screen.getByRole("button", { name: "Tài khoản An" });
+    fireEvent.mouseEnter(trigger);
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("closes after mouse leave with slight delay", async () => {
     render(<CandidateAccountMenu name="Trần Văn A" onNavigate={vi.fn()} onLogout={vi.fn()} />);
     const trigger = screen.getByRole("button", { name: "Tài khoản Trần Văn A" });

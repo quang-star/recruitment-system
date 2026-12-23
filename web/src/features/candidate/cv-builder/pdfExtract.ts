@@ -23,9 +23,9 @@ export function ensurePdfJsWorker(): void {
 
 const SECTION_HEADING_PATTERNS: { section: BodySection; re: RegExp }[] = [
   { section: "introduction", re: /^(?:mục tiêu nghề nghiệp|tóm tắt|giới thiệu|summary|career objective|objective|about me|profile)\b/i },
-  { section: "skills", re: /^(?:kỹ năng|các kỹ năng|chuyên môn|technical skills|core skills|skills)\b/i },
-  { section: "experiences", re: /^(?:kinh nghiệm làm việc|kinh nghiệm|quá trình làm việc|work experience|experience|employment)\b/i },
-  { section: "education", re: /^(?:học vấn|trình độ học vấn|quá trình học tập|education|academic)\b/i },
+  { section: "skills", re: /^(?:kỹ năng|các kỹ năng|chuyên môn|technical skills|technical expertise|core skills|key skills|professional skills|skills|technical competencies|tech stack)\b/i },
+  { section: "experiences", re: /^(?:kinh nghiệm làm việc|kinh nghiệm|quá trình làm việc|quá trình công tác|(?:work|working|professional|relevant|career|employment|project) experiences?|experiences?|employment|work history|career history)\b/i },
+  { section: "education", re: /^(?:học vấn|trình độ học vấn|quá trình học tập|trình độ đào tạo|education(?:al background)?|academic)\b/i },
   { section: "projects", re: /^(?:dự án|dự án tiêu biểu|dự án cá nhân|projects|key projects)\b/i },
   { section: "certificates", re: /^(?:chứng chỉ|bằng cấp|certificates|certifications)\b/i },
   { section: "languages", re: /^(?:ngoại ngữ|ngôn ngữ|languages)\b/i },
@@ -48,7 +48,7 @@ function toYearMonth(token: string): string {
 }
 
 function detectHeading(line: string): BodySection | null {
-  const clean = line.replace(/[:•\-|]+$/g, "").trim();
+  const clean = line.replace(/^(?:[•▪◆■]+|(?:\d{1,2}|[IVX]+)[.)-])\s*/i, "").replace(/[:•\-|]+$/g, "").trim();
   if (!clean || clean.length > 52) return null;
   for (const candidate of SECTION_HEADING_PATTERNS) {
     if (candidate.re.test(clean)) return candidate.section;
@@ -88,7 +88,7 @@ function parseEntriesFromLines(lines: string[], section: Section): CvEntry[] {
       current.startMonth = start;
       current.current = isNow;
       current.endMonth = isNow ? "" : toYearMonth(endRaw);
-      const stripped = line.replace(rangeMatch[0], "").replace(/[|–—-]+$/g, "").trim();
+      const stripped = line.replace(rangeMatch[0], "").trim().replace(/^[|–—-]+|[|–—-]+$/g, "").trim();
       current.title = stripped || (section === "education" ? "Chuyên ngành / Bằng cấp" : "Vị trí");
       continue;
     }
@@ -115,7 +115,7 @@ function parseEntriesFromLines(lines: string[], section: Section): CvEntry[] {
 
 /** Convert extracted visual PDF lines into a bounded CvDocument without losing user style choices. */
 export function extractCvDocumentFromLines(lines: string[], baseDoc: CvDocument = createCvDocument()): CvDocument {
-  const cleaned = lines.map(l => l.trim()).filter(Boolean);
+  const cleaned = lines.map(l => l.normalize("NFC").trim()).filter(Boolean);
   const fullText = cleaned.join("\n");
 
   const next = validateCvDocument({
@@ -137,10 +137,13 @@ export function extractCvDocumentFromLines(lines: string[], baseDoc: CvDocument 
   let activeSection: BodySection | null = null;
 
   for (const line of cleaned) {
-    const detected = detectHeading(line);
+    const colon = line.search(/[:：]/);
+    const detected = detectHeading(colon > 0 ? line.slice(0, colon) : line);
     if (detected) {
       activeSection = detected;
-      if (!buckets[activeSection]) buckets[activeSection] = [];
+      const bucket = buckets[activeSection] ??= [];
+      const inline = colon > 0 ? line.slice(colon + 1).trim() : "";
+      if (inline) bucket.push(inline);
       continue;
     }
     if (activeSection) {
@@ -191,6 +194,7 @@ export function extractCvDocumentFromLines(lines: string[], baseDoc: CvDocument 
 export type PdfExtractResult = {
   doc: CvDocument;
   pageCount: number;
+  pagesRead: number;
   extractedLines: number;
   likelyScanned: boolean;
 };
@@ -204,7 +208,7 @@ export async function extractCvFromPdfBytes(
   const loadingTask = pdfjsLib.getDocument({ data: bytes.slice() });
   const pdf = await loadingTask.promise;
   try {
-    const pagesToRead = Math.min(pdf.numPages, 8);
+    const pagesToRead = Math.min(pdf.numPages, 10);
     const allLines: string[] = [];
 
     for (let pageNum = 1; pageNum <= pagesToRead; pageNum++) {
@@ -240,6 +244,7 @@ export async function extractCvFromPdfBytes(
       return {
         doc: baseDoc,
         pageCount: pdf.numPages,
+        pagesRead: pagesToRead,
         extractedLines: allLines.length,
         likelyScanned: true,
       };
@@ -248,6 +253,7 @@ export async function extractCvFromPdfBytes(
     return {
       doc: extractCvDocumentFromLines(allLines, baseDoc),
       pageCount: pdf.numPages,
+      pagesRead: pagesToRead,
       extractedLines: allLines.length,
       likelyScanned: false,
     };

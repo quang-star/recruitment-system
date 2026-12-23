@@ -62,7 +62,7 @@ def test_method_components_reconstruct_saved_scores_without_model_or_private_sou
         assert round(sum(part["contribution"] for part in row["components"]), 2) == row["finalScore"]
         if variant == "hybrid":
             assert [part["weight"] for part in row["components"]] == (
-                [80, 20] if row["semanticAvailable"] else [100, 0])
+                [85, 15] if row["semanticAvailable"] else [100, 0])
             assert len(row["baselineComponents"]) == 6
             if not row["semanticAvailable"]:
                 assert row["status"] == "BASELINE_FALLBACK"
