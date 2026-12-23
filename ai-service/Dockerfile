@@ -10,6 +10,9 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY ai-service/pyproject.toml .
 COPY ai-service/requirements.lock .
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch \
+    && pip install --no-cache-dir --constraint requirements.lock "sentence-transformers>=5.6,<6" \
+    && python -c "from huggingface_hub import snapshot_download; snapshot_download('sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2', revision='e8f8c211226b894fcb81acc59f3b34ba3efd5f42', cache_dir='/app/model-cache', token=False)"
 COPY ai-service/app app
 COPY ai-service/alembic.ini .
 COPY ai-service/migrations migrations

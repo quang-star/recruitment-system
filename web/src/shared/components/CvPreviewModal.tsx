@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { apiDownload } from "../api/client";
 import { Button, ErrorBanner } from "../ui";
 import { useModalFocus } from "./useModalFocus";
@@ -82,9 +83,10 @@ export function CvPreviewModal({
 
   const displaySrc = blobUrl ? (page ? `${blobUrl}#page=${page}` : blobUrl) : null;
 
-  return (
+  // The preview can open above another dialog, including the application form.
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-3 sm:p-5"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-2 sm:p-5"
       role="presentation"
     >
       <section
@@ -93,20 +95,17 @@ export function CvPreviewModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="cv-preview-modal-title"
-        className="w-full max-w-5xl rounded-lg border border-border-subtle bg-white shadow-dialog overflow-hidden outline-none flex flex-col max-h-[92vh]"
+        className="w-full max-w-[88rem] rounded-lg border border-border-subtle bg-white shadow-dialog overflow-hidden outline-none flex flex-col max-h-[94dvh]"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-4 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle p-3 sm:px-5 bg-white">
           <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-brand-700 m-0">
-              XEM TRƯỚC TỆP CV
-            </p>
             <h2 id="cv-preview-modal-title" className="text-lg font-bold text-ink-900 m-0 truncate">
               {title}
             </h2>
             <small className="block text-xs text-ink-500 truncate">{resolvedFilename}</small>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             {blobUrl && (
               <>
                 <a
@@ -139,7 +138,7 @@ export function CvPreviewModal({
           </div>
         </div>
 
-        <div className="flex-1 overflow-auto bg-slate-50 p-4">
+        <div className="min-h-0 flex-1 overflow-auto bg-slate-50 sm:p-2">
           {loading && (
             <div className="flex items-center justify-center py-16 text-sm text-ink-600" role="status">
               <p className="m-0">Đang tải tài liệu PDF…</p>
@@ -164,11 +163,12 @@ export function CvPreviewModal({
             <iframe
               src={displaySrc}
               title={`Xem trước CV: ${resolvedFilename}`}
-              className="w-full h-[72vh] rounded-lg border border-border-subtle bg-white"
+              className="block w-full h-[80dvh] border-0 bg-white"
             />
           )}
         </div>
       </section>
-    </div>
+    </div>,
+    document.body
   );
 }

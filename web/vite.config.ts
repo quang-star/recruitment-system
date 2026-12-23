@@ -10,6 +10,12 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
+        assetFileNames(assetInfo) {
+          if (assetInfo.names.some((name) => name.endsWith(".mjs"))) {
+            return "assets/[name]-[hash].js";
+          }
+          return "assets/[name]-[hash].[ext]";
+        },
         manualChunks(id) {
           if (id.includes("node_modules/pdfjs-dist")) return "pdfjs";
           if (

@@ -8,6 +8,7 @@ import com.smartrecruitment.core.job.domain.JobCategorySnapshot;
 import com.smartrecruitment.core.shared.application.ObjectStorage;
 import com.smartrecruitment.core.shared.application.OutboxEventRepository;
 import com.smartrecruitment.core.job.domain.EmploymentType;
+import com.smartrecruitment.core.job.domain.JdProcessingStatus;
 import com.smartrecruitment.core.job.domain.Job;
 import com.smartrecruitment.core.job.domain.JobStatus;
 import com.smartrecruitment.core.job.domain.JobVersion;
@@ -209,10 +210,29 @@ public class JobService {
         if (existing.status() != JobStatus.DRAFT) {
             throw new JobStateException("Only draft jobs can be edited");
         }
-        JobVersion newVersion = version(existing.activeVersion().versionNumber() + 1, userId, title, description,
+        JobVersion existingVersion = existing.activeVersion();
+        JobCategorySnapshot resolvedCategory = resolveCategory(userId, categoryChoice, title);
+        boolean canReuseVersion = existing.jdProcessingStatus() != JdProcessingStatus.FAILED
+                && title != null && existingVersion.title().equals(title.trim())
+                && description != null && existingVersion.description().equals(description.trim())
+                && requirementsText != null && existingVersion.requirementsText().equals(requirementsText.trim())
+                && existingVersion.externalAiConsent().equals(consent)
+                && existingVersion.category().equals(resolvedCategory);
+        if (canReuseVersion) {
+            JobVersion metadataVersion = new JobVersion(
+                    existingVersion.id(), existingVersion.versionNumber(),
+                    existingVersion.title(), existingVersion.description(), existingVersion.requirementsText(),
+                    benefitsText, locationText, countryCode, workMode, employmentType, seniorityLevel,
+                    openings, salaryMin, salaryMax, salaryCurrency, salaryPeriod, salaryNegotiable,
+                    applicationDeadline, existingVersion.sourceHash(), existingVersion.createdByUserId(),
+                    existingVersion.externalAiConsent(), existingVersion.category(), province);
+            return jobs.updateDraftMetadata(existing, metadataVersion, expectedVersion, userId)
+                    .orElseThrow(JobConflictException::new);
+        }
+        JobVersion newVersion = version(existingVersion.versionNumber() + 1, userId, title, description,
                 requirementsText, benefitsText, locationText, countryCode, workMode, employmentType, seniorityLevel,
                 openings, salaryMin, salaryMax, salaryCurrency, salaryPeriod, salaryNegotiable, applicationDeadline,
-                consent, resolveCategory(userId, categoryChoice, title), province);
+                consent, resolvedCategory, province);
         Job saved = jobs.updateDraft(existing, newVersion, expectedVersion, userId)
                 .orElseThrow(JobConflictException::new);
         submitForParsing(saved, correlationId);
@@ -260,6 +280,27 @@ public class JobService {
         return jobs.analyticsForMember(jobId, userId).orElseThrow(JobNotFoundException::new);
     }
 
+    @Transactional(readOnly = true)
+    public List<MatchableJobVersion> findMatchablePublished(MatchableJobFilter filter) {
+        return jobs.findMatchablePublished(filter);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Job> findPublishedByIds(List<Long> jobIds) {
+        if (jobIds == null || jobIds.isEmpty()) {
+            throw new IllegalArgumentException("ids must not be empty");
+        }
+        if (jobIds.size() > 50) {
+            throw new IllegalArgumentException("ids must contain at most 50 items");
+        }
+        for (Long id : jobIds) {
+            if (id == null || id <= 0) {
+                throw new IllegalArgumentException("ids must contain positive business identifiers");
+            }
+        }
+        return jobs.findPublishedByIds(jobIds);
+    }
+
     @Transactional
     public Job close(Long userId, Long jobId, long expectedVersion) {
         Job existing = getMine(userId, jobId);
@@ -285,11 +326,12 @@ public class JobService {
     }
 
     private JobCategorySnapshot resolveCategory(Long actor, CategoryChoice choice, String title) {
+        String cleanTitle = title == null ? null : title.trim();
         if (categories == null) {
             if (choice != null) throw new IllegalStateException("Category service is unavailable");
-            return JobCategorySnapshot.legacyIt(title);
+            return JobCategorySnapshot.legacyIt(cleanTitle);
         }
-        return categories.resolve(actor, choice, title);
+        return categories.resolve(actor, choice, cleanTitle);
     }
 
     private void ensureCanRecruit(Long companyId, Long userId) {

@@ -19,5 +19,5 @@ export const BRAND_CONFIG = {
    */
   defaultPortalLabel: "",
   defaultCandidateLabel: "Không gian Ứng viên",
-  defaultRecruiterLabel: "Quản trị Tuyển dụng",
+  defaultRecruiterLabel: "Nhà tuyển dụng",
 } as const;

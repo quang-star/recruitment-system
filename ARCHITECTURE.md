@@ -134,7 +134,7 @@ transient job-local claim IDs use the upper half so they cannot alias catalog ID
 6. Failed records use bounded retries followed by a dead-letter topic named `<topic>.dlq`; raw CV/JD, PII and tokens must not appear in error metadata.
 7. Producers commit business state and outbox records in one database transaction. An outbox relay publishes to Kafka without coupling domain code to Kafka clients.
 
-## Verification
+## External extraction
 
 External CV/JD extraction uses `ExtractionProvider` with provider-neutral
 grounding/schema validation in `SourceExtractor` and Groq/Gemini transports.
@@ -148,79 +148,23 @@ data and direct transports; they are outside the worker budget path.
 Groq is the current default provider selection; provider enablement remains off
 by default and the model is configurable for later comparison. No live provider
 quality claim follows from mock transport tests.
-The verified B1 snapshot has Auth Flyway V1–V4, Core V1–V21 and AI Alembic 0001–0015.
-Core V16 persists consent, V17–V20 add category/snapshot/privacy behavior; AI
-0010–0014 add budgets, skill catalog, tombstones, shadow and taxonomy payloads.
-The isolated QA reports cover these migrations and 85 Core tests, 323 AI tests
-(one optional NumPy skip covered separately on the host), 62 Web tests and 15
-Chromium scenarios. A later scoped provider/policy run passed 63 tests. These
-are earlier functional verification results, not tests rerun for documentation
-synchronization or proof of accuracy, SLA, public readiness or a clean-machine
-handoff. See the current status table in docs/34-current-status-and-traceability.md;
-ignored docs/evidence must be included in the separate handoff backup.
 
-The subsequent 2026-10-02 hardening run moved CV privacy and erasure SQL into
-persistence adapters behind application ports. New submissions lock the owned
-active CV before reading a snapshot, using the same parent-first lock order as
-erasure. Erasure timestamps preserve existing lifecycle ordering when clocks
-differ. AI task persistence normalizes domain timestamps to UTC while preserving
-legacy SQLite local wall-time storage. Python and PowerShell architecture gates,
-130 Java tests (105 Core, 21 Auth, 4 Gateway), 331 AI/contract tests and 62 Web tests
-passed; Java/Web builds and scoped Python typing also passed. Whole-AI typing and
-E2E have separate limitations documented in
-docs/35-architecture-privacy-hardening-2026-10-02.md; no live extraction provider
-or recruitment accuracy was evaluated in this run.
+## Privacy and review invariants
 
-The following A1 run fixed the remaining 23 AI mypy errors. Full mypy passed
-for 53 source files using the existing import-checking flags and typed Pydantic
-constructor plugin; Ruff and 352 AI/contracts tests on isolated PostgreSQL passed
-without skips. Required settings and revision status validation remain enforced.
-See docs/37-ai-typecheck-completion-2026-10-02.md for scope and evidence.
-The subsequent A2 baseline passed 15 Chromium scenarios without skips/retries
-and verified physical PDF/AI cleanup; see docs/38-e2e-baseline-2026-10-02.md.
+Application submission locks the active CV before reading its snapshot, using
+the same parent-first order as erasure. Erasure preserves lifecycle ordering
+across clock differences. AI persistence normalizes domain timestamps to UTC
+and preserves legacy SQLite wall-time storage.
 
-B1 added deferred review, required mutation reasons and nullable legacy audit
-metadata in Core V21/AI 0015. Deferred names/aliases remain reserved; proposal
-creation under a deferred category parent preserves the manual Job workflow.
-Core kind/parent remain immutable. AI validates ACTIVE relation targets,
-hierarchy/supersession cycles and aliases; RELATED is not constrained as a DAG.
-Core 117, isolated PostgreSQL AI/contracts 388 and Web 68 tests passed; full
-mypy passed for 54 source files, with Ruff, TypeScript/Vite and Core/AI/Web
-image builds passing. The final B1 Chromium run passed 15 scenarios with no
-failures/skips/retries, and PDF/AI erasure checks passed for three cumulative
-synthetic CV versions. See docs/39-admin-review-b1-2026-10-02.md. This historical
-B1 run did not cover the subsequent B2/B3/B4/C1 implementation; see docs/40–43
-and the current release report rather than interpreting B1 as current scope.
+Deferred taxonomy names and aliases remain reserved. Proposals under deferred
+parents preserve manual job review. Core kind and parent remain immutable.
+AI validates active targets, aliases and hierarchy or supersession cycles.
+RELATED edges may form cycles. Review mutations require a reason.
 
-The 2026-10-07 release checks passed architecture, 177 Java tests (21 Auth,
-4 Gateway, 152 Core), 616 guarded AI/contracts tests on disposable PostgreSQL
-(no skips), Ruff, full AI mypy (74 source files), 121 Web tests, TypeScript and
-Java/Web packaging. Web has no configured lint script. Explicitly authorized
-isolated QA passed 18 Chromium scenarios without skips/retries, 14 controlled
-reprocessing checks and physical PDF/AI erasure verification. Candidate and
-Recruiter PDF endpoints now stream synchronously through InputStreamResource
-to avoid the reproduced async response/header failure. See docs/48 for scope
-and evidence; no production readiness or clean-machine claim is made. A local-only
-baseline-v5/semantic/hybrid comparison completed on 20 synthetic CVs and four
-IT JDs (80 pairs, 64 test pairs). Its model-authored reference labels are
-diagnostic only; agreement is not reported as independent human evidence,
-and public scoring remains baseline-v5. The local model loader resolves the
-pinned cache snapshot before initializing the tokenizer. No external provider
-or real-document quality evaluation was performed. See docs/45 for artifacts,
-protocol and remaining gates; ignored documents/evidence require separate backup.
+## Verification
 
-The 2026-10-14 parser update is rules-v0.5.4: additional Vietnamese/English
-section headings, responsibility/title separation and whole-word role matching
-preserve raw engineering titles without substring canonicalization. Predominantly
-CJK documents retain unknown language under the existing contract. Current checks
-passed 638 AI/contracts tests on disposable PostgreSQL, 177 Java and 121 Web
-tests, 18 Chromium scenarios without skips/retries, Ruff, mypy, TypeScript and
-build/package gates. A frozen local 200-PDF pool (150 dev/50 test) produced 150
-embedded-text and 50 OCR schema-valid payloads with no dangling evidence IDs;
-this is coverage, not independently labeled extraction accuracy. The 1,000-pair
-annotation kit remains unlabeled. Reprocessing and physical erasure passed on
-the initial QA run; the final follow-up was blocked, then QA was observed
-stopped. See docs/49 for exact verification scope and remaining product gates.
+See [README.md](README.md#kiểm-thử) for current checks. Historical run results
+are kept separately in the local handoff file `docs/verification-history.md`.
 
 Run:
 

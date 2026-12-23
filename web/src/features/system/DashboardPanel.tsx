@@ -15,6 +15,7 @@ import {
 } from "../../shared/components/Icon";
 import { Badge, Button, Card, ErrorBanner, Skeleton } from "../../shared/ui";
 import { workModeLabel } from "../public/jobPresentation";
+import { ApplicationStatusDonut, JobStatusBarChart, StatusSegment } from "./DashboardCharts";
 
 type Dashboard = {
   audience: "CANDIDATE" | "RECRUITER";
@@ -166,10 +167,25 @@ export function DashboardPanel({ session, companyId, onLogout, onNavigate, onOpe
   const rejected = metrics.rejected ?? 0;
   const withdrawn = metrics.withdrawn ?? 0;
   const reachedShortlisted = metrics.reachedShortlisted ?? shortlisted + interview + offered + hired;
+  const totalJobs = metrics.jobs ?? 0;
+  const publishedJobs = metrics.publishedJobs ?? 0;
   const draftJobs = metrics.draftJobs ?? 0;
+  const closedJobs = metrics.closedJobs ?? 0;
+  const openJobRate = pct(publishedJobs, totalJobs);
   const pendingCount = submitted + underReview;
   const conversionRate = pct(reachedShortlisted, totalApps);
   const processedRate = totalApps > 0 ? pct(totalApps - submitted, totalApps) : 100;
+
+  const statusSegments: StatusSegment[] = [
+    { name: "Mới nộp", val: submitted, color: "#2d65f2", barClass: "bg-brand-600" },
+    { name: "Đang xem xét", val: underReview, color: "#60a5fa", barClass: "bg-brand-400" },
+    { name: "Shortlist", val: shortlisted, color: "#059669", barClass: "bg-emerald-600" },
+    ...(interview > 0 ? [{ name: "Phỏng vấn", val: interview, color: "#0284c7", barClass: "bg-sky-600" }] : []),
+    ...(offered > 0 ? [{ name: "Đề nghị tuyển", val: offered, color: "#d97706", barClass: "bg-amber-600" }] : []),
+    ...(hired > 0 ? [{ name: "Đã tuyển dụng", val: hired, color: "#047857", barClass: "bg-emerald-700" }] : []),
+    { name: "Đã từ chối", val: rejected, color: "#94a3b8", barClass: "bg-slate-400" },
+    { name: "Đã rút", val: withdrawn, color: "#64748b", barClass: "bg-slate-500" }
+  ];
 
   return (
     <div className="space-y-6">
@@ -199,14 +215,9 @@ export function DashboardPanel({ session, companyId, onLogout, onNavigate, onOpe
       {isCandidate && (
         <Card as="section" padding="lg" aria-labelledby="dashboard-title">
           <div className="mb-4 flex items-center justify-between gap-2">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-brand-700 m-0">
-                {dashboard?.audience ?? "Dashboard"}
-              </p>
-              <h3 id="dashboard-title" className="text-lg font-bold text-ink-900 m-0 mt-0.5">
-                Tổng quan nhanh
-              </h3>
-            </div>
+            <h3 id="dashboard-title" className="text-lg font-bold text-ink-900 m-0">
+              Tổng quan nhanh
+            </h3>
           </div>
 
           {dashboard && (
@@ -232,14 +243,14 @@ export function DashboardPanel({ session, companyId, onLogout, onNavigate, onOpe
         <section className="space-y-4">
           {error && <ErrorBanner tone="error" message={error} />}
           {dashboard && (
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-px lg:grid-cols-4 overflow-hidden rounded-lg border border-border-subtle bg-border-subtle">
               {[
                 { label: "Tin đang đăng", value: metrics.publishedJobs ?? 0, note: `Trên tổng ${metrics.jobs ?? 0} tin` },
-                { label: "Bản nháp", value: metrics.draftJobs ?? 0, note: "Chờ hoàn thiện / xác nhận JD" },
-                { label: "Mới nộp (SUBMITTED)", value: submitted, note: "Đang chờ sơ loại" },
-                { label: "Đang xem xét", value: underReview, note: "Đang trong quy trình lọc" }
+                { label: "Bản nháp", value: metrics.draftJobs ?? 0, note: "Chưa đăng" },
+                { label: "Hồ sơ mới nộp", value: submitted, note: "Đang chờ sơ loại" },
+                { label: "Đang xem xét", value: underReview, note: "Chờ quyết định" }
               ].map((kpi) => (
-                <div key={kpi.label} className="rounded-lg border border-border-subtle bg-white p-4">
+                <div key={kpi.label} className="bg-white p-4">
                   <span className="block text-xs font-medium text-ink-500">{kpi.label}</span>
                   <strong className="mt-1.5 block text-2xl font-semibold text-ink-900 tabular-nums-kpi">{kpi.value}</strong>
                   <span className="mt-1 block text-xs text-ink-500">{kpi.note}</span>
@@ -251,222 +262,99 @@ export function DashboardPanel({ session, companyId, onLogout, onNavigate, onOpe
       )}
 
       {isCandidate && (
-        <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
-          <div className="space-y-6">
-            <Card padding="lg" className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-brand-700 m-0">Cơ hội việc làm</p>
-                  <h3 className="text-base font-bold text-ink-900 m-0 mt-0.5">Việc làm IT gợi ý phù hợp</h3>
-                </div>
-                {onNavigate && (
-                  <Button variant="ghost" size="sm" onClick={() => onNavigate("jobs")}>
-                    Xem tất cả việc làm →
-                  </Button>
-                )}
-              </div>
-
-              {recentJobs.length === 0 ? (
-                <p className="text-sm text-ink-500 m-0">Chưa có tin tuyển dụng nào đang mở.</p>
-              ) : (
-                <div className="space-y-3">
-                  {recentJobs.map((job) => (
-                    <div
-                      key={job.jobId}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border-subtle bg-slate-50/50 p-3.5"
-                    >
-                      <div className="space-y-1">
-                        <strong className="block text-sm font-semibold text-ink-900">{job.title}</strong>
-                        <small className="block text-xs text-ink-500">
-                          {job.locationText ?? "Linh hoạt"} · {workModeLabel(job.workMode)}
-                        </small>
-                        <div className="flex flex-wrap gap-1.5 pt-1">
-                          {extractSkills(`${job.title} ${job.requirementsText}`)
-                            .slice(0, 4)
-                            .map((tech) => (
-                              <Badge key={tech} tone="neutral">
-                                {tech}
-                              </Badge>
-                            ))}
-                        </div>
-                      </div>
-                      {onNavigate && (
-                        <Button variant="secondary" size="sm" onClick={() => onNavigate("jobs")}>
-                          Xem & Ứng tuyển
-                        </Button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
-
-            <Card padding="md" className="border-brand-200/70 bg-brand-50/40 space-y-2">
-              <div className="flex items-start gap-2.5">
-                <CvIcon size={17} className="text-brand-700 shrink-0 mt-0.5" aria-hidden="true" />
-                <div>
-                  <h4 className="text-sm font-bold text-ink-900 m-0">Đối chiếu CV kèm trích dẫn nguồn</h4>
-                  <small className="text-xs text-ink-600">Hỗ trợ xem kỹ năng phù hợp và bằng chứng từ CV cho vị trí IT</small>
-                </div>
-              </div>
-              <p className="text-sm text-ink-600 m-0 leading-relaxed">
-                Khi bạn nộp CV vào vị trí CNTT, hệ thống phân tích kỹ năng, kinh nghiệm và trích dẫn vị trí trong tệp PDF để hỗ trợ nhà tuyển dụng xem xét hồ sơ.
-              </p>
-            </Card>
-          </div>
-
-          <div className="space-y-6">
-            <Card padding="lg" className="space-y-4">
-              <h3 className="text-base font-bold text-ink-900 m-0">Trạng thái hồ sơ</h3>
-              <div className="space-y-3">
-                <ul className="space-y-2 pl-0 list-none m-0 text-sm text-ink-600">
-                  <li className="flex items-center gap-2">
-                    <CheckCircleIcon size={14} className={candidateName ? "text-emerald-600 shrink-0" : "text-ink-400 shrink-0"} />{" "}
-                    {candidateName ? "Đã cập nhật tên hiển thị" : "Chưa cập nhật tên hiển thị"}
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircleIcon size={14} className={(metrics.cvs ?? 0) > 0 ? "text-emerald-600 shrink-0" : "text-ink-400 shrink-0"} />{" "}
-                    {(metrics.cvs ?? 0) > 0 ? `Đã có ${metrics.cvs} CV trong thư viện` : "Chưa tải lên CV nào"}
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircleIcon size={14} className={totalApps > 0 ? "text-emerald-600 shrink-0" : "text-ink-400 shrink-0"} />{" "}
-                    {totalApps > 0 ? `Đã gửi ${totalApps} hồ sơ ứng tuyển` : "Chưa gửi hồ sơ ứng tuyển nào"}
-                  </li>
-                </ul>
-                {onNavigate && (
-                  <Button variant="secondary" size="sm" className="w-full" onClick={() => onNavigate("profile")}>
-                    <ProfileIcon size={15} /> Cập nhật hồ sơ
-                  </Button>
-                )}
-              </div>
-            </Card>
-
-            <Card padding="lg" className="space-y-3">
-              <h3 className="text-base font-bold text-ink-900 m-0">Kỹ năng phổ biến</h3>
-              <div className="flex flex-wrap gap-1.5">
-                {commonTechs.map((skill) => (
-                  <Badge key={skill} tone="neutral">
-                    {skill}
-                  </Badge>
-                ))}
-              </div>
-            </Card>
-          </div>
-        </div>
-      )}
-
-      {isRecruiter && (
         <div className="space-y-6">
-          <div className="grid gap-5 lg:grid-cols-2 items-start">
-            <Card padding="lg" className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-semibold text-ink-900 m-0">Cần xử lý ngay</h3>
-                  <p className="text-xs text-ink-500 m-0 mt-0.5">Theo dữ liệu hiện tại</p>
-                </div>
-                {pendingCount > 0 ? (
-                  <Badge tone="warning">{pendingCount} việc cần xử lý</Badge>
-                ) : (
-                  <Badge tone="success">Đã xử lý hết</Badge>
-                )}
-              </div>
+          <Card padding="lg" className="space-y-4">
+            <h3 className="text-base font-bold text-ink-900 m-0">Trạng thái hồ sơ</h3>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <ul className="space-y-2 pl-0 list-none m-0 text-sm text-ink-600">
+                <li className="flex items-center gap-2">
+                  <CheckCircleIcon size={14} className={candidateName ? "text-emerald-600 shrink-0" : "text-ink-400 shrink-0"} />{" "}
+                  {candidateName ? "Đã cập nhật tên hiển thị" : "Chưa cập nhật tên hiển thị"}
+                </li>
+                <li className="flex items-center gap-2">
+                  <CheckCircleIcon size={14} className={(metrics.cvs ?? 0) > 0 ? "text-emerald-600 shrink-0" : "text-ink-400 shrink-0"} />{" "}
+                  {(metrics.cvs ?? 0) > 0 ? `Đã có ${metrics.cvs} CV trong thư viện` : "Chưa tải lên CV nào"}
+                </li>
+                <li className="flex items-center gap-2">
+                  <CheckCircleIcon size={14} className={totalApps > 0 ? "text-emerald-600 shrink-0" : "text-ink-400 shrink-0"} />{" "}
+                  {totalApps > 0 ? `Đã gửi ${totalApps} hồ sơ ứng tuyển` : "Chưa gửi hồ sơ ứng tuyển nào"}
+                </li>
+              </ul>
+              {onNavigate && (
+                <Button variant="secondary" size="sm" onClick={() => onNavigate("profile")}>
+                  <ProfileIcon size={15} /> Cập nhật hồ sơ
+                </Button>
+              )}
+            </div>
+          </Card>
 
+          <Card padding="lg" className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-ink-900 m-0">Việc làm IT gợi ý phù hợp</h3>
+              {onNavigate && (
+                <Button variant="ghost" size="sm" onClick={() => onNavigate("jobs")}>
+                  Xem tất cả việc làm →
+                </Button>
+              )}
+            </div>
+
+            {recentJobs.length === 0 ? (
+              <p className="text-sm text-ink-500 m-0">Chưa có tin tuyển dụng nào đang mở.</p>
+            ) : (
               <div className="space-y-3">
-                {pendingCount > 0 ? (
-                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-amber-200 bg-amber-50/60 p-4">
-                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                      <ProfileIcon size={18} className="text-amber-800 shrink-0 mt-0.5" aria-hidden="true" />
-                      <div className="space-y-1">
-                        <strong className="block text-sm font-semibold text-ink-900">
-                          {submitted > 0 && underReview > 0
-                            ? `${submitted} hồ sơ mới nộp, ${underReview} hồ sơ đang xem xét`
-                            : submitted > 0
-                              ? `${submitted} hồ sơ mới nộp chờ sơ loại`
-                              : `${underReview} hồ sơ đang xem xét`}
-                        </strong>
-                        <p className="text-xs text-ink-700 m-0 leading-relaxed">
-                          {dashboard?.pendingJobTitle
-                            ? `Ưu tiên xử lý vị trí: "${dashboard.pendingJobTitle}".`
-                            : "Ứng viên mới nộp hồ sơ cần được đối soát và cập nhật trạng thái."}
-                        </p>
-                      </div>
-                    </div>
-                    {onNavigate && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => {
-                          const targetJobId = dashboard?.pendingJobId ?? recentJobs[0]?.jobId;
-                          if (targetJobId && onOpenJob) {
-                            onOpenJob(targetJobId);
-                          } else {
-                            onNavigate("candidates");
-                          }
-                        }}
-                      >
-                        {dashboard?.pendingJobTitle ? "Xử lý vị trí này →" : "Xử lý hồ sơ →"}
-                      </Button>
-                    )}
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-emerald-200 bg-emerald-50/50 p-4">
-                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                      <CheckCircleIcon size={18} className="text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
-                      <div className="space-y-1">
-                        <strong className="block text-sm font-semibold text-ink-900">Không có hồ sơ nào đang chờ sơ loại</strong>
-                        <p className="text-xs text-ink-600 m-0">
-                          Tất cả ứng viên đã được xử lý.
-                        </p>
+                {recentJobs.map((job) => (
+                  <div
+                    key={job.jobId}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border-subtle bg-slate-50/50 p-3.5"
+                  >
+                    <div className="space-y-1">
+                      <strong className="block text-sm font-semibold text-ink-900">{job.title}</strong>
+                      <small className="block text-xs text-ink-500">
+                        {job.locationText ?? "Linh hoạt"} · {workModeLabel(job.workMode)}
+                      </small>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {extractSkills(`${job.title} ${job.requirementsText}`)
+                          .slice(0, 4)
+                          .map((tech) => (
+                            <Badge key={tech} tone="neutral">
+                              {tech}
+                            </Badge>
+                          ))}
                       </div>
                     </div>
                     {onNavigate && (
                       <Button variant="secondary" size="sm" onClick={() => onNavigate("jobs")}>
-                        Quản lý JD →
+                        Xem & Ứng tuyển
                       </Button>
                     )}
                   </div>
-                )}
-
-                {draftJobs > 0 && (
-                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border-subtle bg-slate-50/70 p-4">
-                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                      <JobsIcon size={18} className="text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
-                      <div className="space-y-1">
-                        <strong className="block text-sm font-semibold text-ink-900">
-                          {draftJobs} tin tuyển dụng ở trạng thái bản nháp
-                        </strong>
-                        <p className="text-xs text-ink-600 m-0">
-                          Hoàn thiện nội dung để công bố tin tuyển dụng tới ứng viên.
-                        </p>
-                      </div>
-                    </div>
-                    {onNavigate && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => {
-                          const draftJob = recentJobs.find((job) => job.status === "DRAFT");
-                          if (draftJobs === 1 && draftJob && onEditJob) {
-                            onEditJob(draftJob.jobId);
-                          } else {
-                            onNavigate("jobs?status=DRAFT");
-                          }
-                        }}
-                      >
-                        Đăng tin →
-                      </Button>
-                    )}
-                  </div>
-                )}
+                ))}
               </div>
-            </Card>
+            )}
+          </Card>
 
-            <Card padding="lg" className="space-y-4">
+          <Card padding="lg" className="space-y-3">
+            <h3 className="text-base font-bold text-ink-900 m-0">Kỹ năng phổ biến</h3>
+            <div className="flex flex-wrap gap-1.5">
+              {commonTechs.map((skill) => (
+                <Badge key={skill} tone="neutral">
+                  {skill}
+                </Badge>
+              ))}
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {isRecruiter && (
+        <div className="space-y-5">
+          <div className="grid gap-5 lg:grid-cols-12 items-stretch">
+            <Card padding="lg" className="lg:col-span-7 flex flex-col justify-between gap-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-semibold text-ink-900 m-0">Phân bố trạng thái hồ sơ</h3>
                   <p className="text-xs text-ink-500 m-0 mt-0.5">
-                    {daysRange ? `Trong ${daysRange} ngày gần nhất` : "Toàn bộ thời gian"} · Tổng {totalApps} hồ sơ · Đạt Shortlist+: {reachedShortlisted}/{totalApps} ({conversionRate}%)
+                    {daysRange ? `Trong ${daysRange} ngày gần nhất` : "Toàn bộ thời gian"} · Tổng {totalApps} hồ sơ
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -486,109 +374,216 @@ export function DashboardPanel({ session, companyId, onLogout, onNavigate, onOpe
                       Tất cả
                     </button>
                   </div>
-                  <Badge tone="success">Shortlist {conversionRate}%</Badge>
-                  <Badge tone="neutral">{processedRate}% đã xử lý</Badge>
                 </div>
               </div>
 
-              <div className="space-y-2.5">
-                {[
-                  { num: 1, name: "Mới nộp", val: submitted, rate: pct(submitted, totalApps) },
-                  { num: 2, name: "Đang xem xét", val: underReview, rate: pct(underReview, totalApps) },
-                  { num: 3, name: "Shortlist", val: shortlisted, rate: pct(shortlisted, totalApps) },
-                  { num: 4, name: "Phỏng vấn", val: interview, rate: pct(interview, totalApps) },
-                  { num: 5, name: "Đề nghị tuyển", val: offered, rate: pct(offered, totalApps) },
-                  { num: 6, name: "Đã tuyển dụng", val: hired, rate: pct(hired, totalApps) },
-                  { num: 7, name: "Đã từ chối", val: rejected, rate: pct(rejected, totalApps) },
-                  { num: 8, name: "Đã rút", val: withdrawn, rate: pct(withdrawn, totalApps) }
-                ].map((step) => (
-                  <div key={step.num} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-ink-700">{step.name}</span>
-                      <span className="tabular-nums-kpi text-ink-500">
-                        {step.val} ({step.rate}%)
-                      </span>
-                    </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div className="h-full rounded-full bg-brand-600" style={{ width: `${step.val > 0 ? Math.max(step.rate, 3) : 0}%` }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <ApplicationStatusDonut totalApps={totalApps} segments={statusSegments} />
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3 text-xs text-ink-600">
                 <span>
                   Đã xử lý: <strong className="text-ink-900 tabular-nums-kpi">{processedRate}%</strong> hồ sơ
                 </span>
                 <span>
-                  Tỷ lệ vào Shortlist:{" "}
-                  <strong className="text-emerald-700 tabular-nums-kpi">{conversionRate}%</strong>
+                  Đã qua sơ loại:{" "}
+                  <strong className="text-emerald-700 tabular-nums-kpi">
+                    {reachedShortlisted}/{totalApps} ({conversionRate}%)
+                  </strong>
+                </span>
+              </div>
+            </Card>
+
+            <Card padding="lg" className="lg:col-span-5 flex flex-col justify-between gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-ink-900 m-0">Cơ cấu tin tuyển dụng</h3>
+                  <p className="text-xs text-ink-500 m-0 mt-0.5">Tổng {totalJobs} tin tuyển dụng</p>
+                </div>
+                <Badge tone="neutral">{openJobRate}% đang mở</Badge>
+              </div>
+
+              <JobStatusBarChart
+                publishedJobs={publishedJobs}
+                draftJobs={draftJobs}
+                closedJobs={closedJobs}
+                totalJobs={totalJobs}
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3 text-xs text-ink-600">
+                <span>
+                  Đang mở:{" "}
+                  <strong className="text-ink-900 tabular-nums-kpi">
+                    {publishedJobs}/{totalJobs}
+                  </strong>{" "}
+                  tin
+                </span>
+                <span>
+                  Chờ công bố: <strong className="text-ink-900 tabular-nums-kpi">{draftJobs}</strong> tin
                 </span>
               </div>
             </Card>
           </div>
 
-          <Card padding="lg" className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <h3 className="text-sm font-semibold text-ink-900 m-0">Tin tuyển dụng gần đây</h3>
-                <span className="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-slate-50 px-2 py-0.5 text-xs text-ink-600">
-                  <span>Đã đóng</span>
-                  <strong className="tabular-nums-kpi text-ink-900">{metrics.closedJobs ?? 0}</strong>
-                </span>
+          <div className="grid gap-5 lg:grid-cols-12 items-start">
+            <Card padding="lg" className="lg:col-span-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-ink-900 m-0">Hồ sơ và bản nháp</h3>
+                {pendingCount > 0 ? (
+                  <Badge tone="warning">{pendingCount} hồ sơ cần xử lý</Badge>
+                ) : (
+                  <Badge tone="success">Đã sơ loại hết</Badge>
+                )}
               </div>
-              {onNavigate && (
-                <Button variant="ghost" size="sm" onClick={() => onNavigate("jobs")}>
-                  Xem tất cả JD →
-                </Button>
-              )}
-            </div>
 
-            {recentJobs.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border-strong bg-slate-50/70 p-6 text-center space-y-3">
-                <p className="text-sm text-ink-500 m-0">Công ty chưa có tin tuyển dụng nào đang mở.</p>
+              <div className="divide-y divide-border-subtle">
+                {pendingCount > 0 ? (
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between py-4 first:pt-0 last:pb-0">
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <ProfileIcon size={18} className="text-amber-800 shrink-0 mt-0.5" aria-hidden="true" />
+                      <div className="space-y-1">
+                        <strong className="block text-sm font-semibold text-ink-900">
+                          {submitted > 0 && underReview > 0
+                            ? `${submitted} hồ sơ mới nộp, ${underReview} hồ sơ đang xem xét`
+                            : submitted > 0
+                              ? `${submitted} hồ sơ mới nộp chờ sơ loại`
+                              : `${underReview} hồ sơ đang xem xét`}
+                        </strong>
+                        <p className="text-xs text-ink-700 m-0 leading-relaxed">
+                          {dashboard?.pendingJobTitle
+                            ? dashboard.pendingJobTitle
+                            : "Mở danh sách để xem từng hồ sơ."}
+                        </p>
+                      </div>
+                    </div>
+                    {onNavigate && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="shrink-0 self-start sm:self-center"
+                        onClick={() => {
+                          const targetJobId = dashboard?.pendingJobId ?? recentJobs[0]?.jobId;
+                          if (targetJobId && onOpenJob) {
+                            onOpenJob(targetJobId);
+                          } else {
+                            onNavigate("candidates");
+                          }
+                        }}
+                      >
+                        {dashboard?.pendingJobTitle ? "Xử lý vị trí này →" : "Xử lý hồ sơ →"}
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between py-4 first:pt-0 last:pb-0">
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <CheckCircleIcon size={18} className="text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
+                      <div className="space-y-1">
+                        <strong className="block text-sm font-semibold text-ink-900">Không có hồ sơ nào đang chờ sơ loại</strong>
+                      </div>
+                    </div>
+                    {onNavigate && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="shrink-0 self-start sm:self-center"
+                        onClick={() => onNavigate("jobs")}
+                      >
+                        Quản lý tin
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                {draftJobs > 0 && (
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between py-4 first:pt-0 last:pb-0">
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <JobsIcon size={18} className="text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+                      <div className="space-y-1">
+                        <strong className="block text-sm font-semibold text-ink-900">
+                          {draftJobs} tin nháp
+                        </strong>
+                        <p className="text-xs text-ink-600 m-0">
+                          Tiếp tục soạn để đăng tin.
+                        </p>
+                      </div>
+                    </div>
+                    {onNavigate && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="shrink-0 self-start sm:self-center"
+                        onClick={() => {
+                          const draftJob = recentJobs.find((job) => job.status === "DRAFT");
+                          if (draftJobs === 1 && draftJob && onEditJob) {
+                            onEditJob(draftJob.jobId);
+                          } else {
+                            onNavigate("jobs?status=DRAFT");
+                          }
+                        }}
+                      >
+                        Đăng tin →
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </Card>
+
+            <Card padding="lg" className="lg:col-span-7 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-ink-900 m-0">Tin tuyển dụng gần đây</h3>
                 {onNavigate && (
-                  <Button variant="secondary" size="sm" onClick={() => onNavigate("jobs")}>
-                    + Tạo JD mới ngay
+                  <Button variant="ghost" size="sm" onClick={() => onNavigate("jobs")}>
+                    Xem tất cả JD →
                   </Button>
                 )}
               </div>
-            ) : (
-              <div className="divide-y divide-border-subtle rounded-lg border border-border-subtle">
-                {recentJobs.map((job) => {
-                  const statusLabel =
-                    job.status === "PUBLISHED" ? "Đang đăng" : job.status === "CLOSED" ? "Đã đóng" : "Bản nháp";
-                  const statusTone =
-                    job.status === "PUBLISHED" ? "success" : job.status === "CLOSED" ? "neutral" : "warning";
-                  return (
-                    <div
-                      key={job.jobId}
-                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50/70"
-                    >
-                      <div className="space-y-1 min-w-0 flex-1">
-                        <strong className="block text-sm font-semibold text-ink-900 truncate">{job.title}</strong>
-                        <small className="block text-xs text-ink-500">
-                          {job.locationText ?? "Linh hoạt"} · {workModeLabel(job.workMode)} · {job.openings} chỉ tiêu
-                        </small>
+
+              {recentJobs.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-border-strong bg-slate-50/70 p-6 text-center space-y-3">
+                  <p className="text-sm text-ink-500 m-0">Công ty chưa có tin tuyển dụng nào đang mở.</p>
+                  {onNavigate && (
+                    <Button variant="secondary" size="sm" onClick={() => onNavigate("jobs")}>
+                      + Tạo JD mới ngay
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <div className="divide-y divide-border-subtle rounded-lg border border-border-subtle">
+                  {recentJobs.map((job) => {
+                    const statusLabel =
+                      job.status === "PUBLISHED" ? "Đang đăng" : job.status === "CLOSED" ? "Đã đóng" : "Bản nháp";
+                    const statusTone =
+                      job.status === "PUBLISHED" ? "success" : job.status === "CLOSED" ? "neutral" : "warning";
+                    return (
+                      <div
+                        key={job.jobId}
+                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50/70"
+                      >
+                        <div className="space-y-1 min-w-0 flex-1">
+                          <strong className="block text-sm font-semibold text-ink-900 truncate">{job.title}</strong>
+                          <small className="block text-xs text-ink-500">
+                            {job.locationText ?? "Linh hoạt"} · {workModeLabel(job.workMode)} · {job.openings} chỉ tiêu
+                          </small>
+                        </div>
+                        <div className="flex items-center gap-2.5">
+                          <Badge tone={statusTone}>{statusLabel}</Badge>
+                          {onNavigate && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => (onOpenJob ? onOpenJob(job.jobId) : onNavigate("candidates"))}
+                            >
+                              Xem ứng viên <ArrowRightIcon size={14} />
+                            </Button>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2.5">
-                        <Badge tone={statusTone}>{statusLabel}</Badge>
-                        {onNavigate && (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => (onOpenJob ? onOpenJob(job.jobId) : onNavigate("candidates"))}
-                          >
-                            Xem ứng viên <ArrowRightIcon size={14} />
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </Card>
+                    );
+                  })}
+                </div>
+              )}
+            </Card>
+          </div>
         </div>
       )}
     </div>

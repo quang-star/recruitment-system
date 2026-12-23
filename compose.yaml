@@ -212,6 +212,9 @@ services:
       AI_OCR_ENABLED: ${AI_OCR_ENABLED:-true}
       AI_OCR_MAX_PAGES: ${AI_OCR_MAX_PAGES:-5}
       AI_OCR_TIMEOUT_SECONDS: ${AI_OCR_TIMEOUT_SECONDS:-60}
+      AI_MATCHING_MODE: ${AI_MATCHING_MODE:-hybrid}
+      AI_SEMANTIC_CACHE_DIRECTORY: ${AI_SEMANTIC_CACHE_DIRECTORY:-/app/model-cache}
+      HF_HUB_OFFLINE: "1"
     depends_on:
       postgres:
         condition: service_healthy

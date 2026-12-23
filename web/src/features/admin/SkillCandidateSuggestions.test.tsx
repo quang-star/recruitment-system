@@ -18,8 +18,8 @@ it("loads lexical suggestions with separate similarity values and no write contr
     { accessToken: "synthetic-admin" });
   expect(screen.getByText("0.6500")).toBeInTheDocument();
   expect(screen.getByText("Chưa tính")).toBeInTheDocument();
-  expect(screen.getByText("Gợi ý cần được kiểm tra thủ công.")).toBeInTheDocument();
-  expect(screen.getByLabelText("Tính thêm độ tương đồng semantic")).not.toBeChecked();
+  expect(screen.getByText("Cần kiểm tra")).toBeInTheDocument();
+  expect(screen.getByLabelText("So sánh thêm theo nghĩa")).not.toBeChecked();
   expect(screen.queryByRole("button", { name: /Duyệt|Gộp|Chọn/ })).not.toBeInTheDocument();
   expect(vi.mocked(apiRequest).mock.calls.every(([, options]) => !options?.method && !options?.body)).toBe(true);
 });
@@ -29,8 +29,8 @@ it("only requests semantic after opting in and keeps lexical review available wh
   await screen.findByText("CanonicalX");
   vi.mocked(apiRequest).mockResolvedValueOnce({ ...result, semanticStatus: "MODEL_UNAVAILABLE",
     modelId: "local-model", modelRevision: "pinned-revision" });
-  fireEvent.click(screen.getByLabelText("Tính thêm độ tương đồng semantic"));
-  await screen.findByText("Mô hình semantic chưa sẵn sàng. Gợi ý so chữ vẫn dùng được.");
+  fireEvent.click(screen.getByLabelText("So sánh thêm theo nghĩa"));
+  await screen.findByText("Chưa thể so sánh theo nghĩa. Bạn vẫn có thể đối chiếu theo tên.");
   expect(apiRequest).toHaveBeenLastCalledWith("/api/v2/taxonomy/pending-skills/proposal-id/candidates?semantic=true&limit=5",
     { accessToken: "synthetic-admin" });
   expect(screen.getByText("CanonicalX")).toBeInTheDocument();
@@ -44,7 +44,7 @@ it("preserves negative semantic cosine separately from fuzzy similarity", async 
   await screen.findByText("CanonicalX");
   vi.mocked(apiRequest).mockResolvedValueOnce({ ...result, semanticStatus: "AVAILABLE", rankingMethod: "SEMANTIC_COSINE",
     candidates: [{ ...result.candidates[0], fuzzyScore: 0.2, semanticScore: -0.4 }] });
-  fireEvent.click(screen.getByLabelText("Tính thêm độ tương đồng semantic"));
+  fireEvent.click(screen.getByLabelText("So sánh thêm theo nghĩa"));
   await screen.findByText("-0.4000");
   const scores = within(screen.getByRole("region", { name: "Gợi ý chuẩn hóa kỹ năng" }));
   expect(scores.getByText("0.2000")).toBeInTheDocument();
@@ -56,7 +56,7 @@ it("reports exact alias resolution without applying a catalog mutation", async (
   vi.mocked(apiRequest).mockResolvedValue({ ...result, resolution: "EXACT_ALIAS", requiresReview: false,
     semanticStatus: "NOT_NEEDED", rankingMethod: "EXACT_ALIAS" });
   render(<SkillCandidateSuggestions {...props} />);
-  await screen.findByText("Có kỹ năng khớp tên hoặc alias.");
+  await screen.findByText("Trùng tên hoặc tên gọi khác");
   expect(vi.mocked(apiRequest).mock.calls.every(([, options]) => !options?.method)).toBe(true);
 });
 

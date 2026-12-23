@@ -22,7 +22,8 @@ public final class JobApiModels {
                               BigDecimal salaryMin, BigDecimal salaryMax, String salaryCurrency, String salaryPeriod,
                               boolean salaryNegotiable, OffsetDateTime applicationDeadline, String sourceHash,
                               boolean externalAiConsent, String externalAiPolicyVersion,
-                              com.smartrecruitment.core.job.domain.JobCategorySnapshot category, boolean matchingSupported) {
+                              com.smartrecruitment.core.job.domain.JobCategorySnapshot category, boolean matchingSupported,
+                              String jdProcessingStatus) {
         public static JobResponse from(Job job) {
             JobVersion v = job.activeVersion();
             return new JobResponse(job.id(), job.companyId(), job.createdByUserId(), job.status().name(),
@@ -31,7 +32,8 @@ public final class JobApiModels {
                     v.workMode() == null ? null : v.workMode().name(),
                     v.employmentType() == null ? null : v.employmentType().name(), v.seniorityLevel(), v.openings(),
                     v.salaryMin(), v.salaryMax(), v.salaryCurrency(), v.salaryPeriod(), v.salaryNegotiable(),
-                    v.applicationDeadline(), v.sourceHash(), v.externalAiConsent().granted(), v.externalAiConsent().policyVersion(), v.category(), v.category().supportsMatching());
+                    v.applicationDeadline(), v.sourceHash(), v.externalAiConsent().granted(), v.externalAiConsent().policyVersion(),
+                    v.category(), v.category().supportsMatching(), job.jdProcessingStatus().name());
         }
     }
 

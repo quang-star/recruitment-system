@@ -41,6 +41,18 @@ describe("pdfExtract & pdfOverlayExport", () => {
     expect(doc.hobbies).toHaveLength(1);
   });
 
+  it("keeps inline text and recognizes numbered headings in Vietnamese and English", () => {
+    const doc = extractCvDocumentFromLines([
+      "1. KỸ NĂNG: Java, SQL".normalize("NFD"),
+      "II. Professional Experience",
+      "01/2023 - Present | Backend Engineer",
+      "Educational Background：Computer Science"
+    ]);
+    expect(doc.skills).toBe("Java, SQL");
+    expect(doc.experiences[0].title).toBe("Backend Engineer");
+    expect(doc.education[0].title).toBe("Computer Science");
+  });
+
   it("leaves extracted text empty when no text lines are present", () => {
     const empty = extractCvDocumentFromLines(["   ", ""], createCvDocument());
     expect(empty.fullName).toBe("");

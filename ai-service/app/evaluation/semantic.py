@@ -13,8 +13,8 @@ from app.matching.algorithm import ALGORITHM_VERSION, compute_match
 MODEL_ID = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 MODEL_REVISION = "e8f8c211226b894fcb81acc59f3b34ba3efd5f42"
 SEMANTIC_VERSION = "minilm-mean-chunks-v1"
-HYBRID_VERSION = "hybrid-baseline-v7-minilm-v1"
-SEMANTIC_WEIGHT = 0.2  # Prespecified research hypothesis, not tuned on test labels.
+HYBRID_VERSION = "hybrid-baseline-v7-minilm-85-15-v1"
+SEMANTIC_WEIGHT = 0.15  # 85/15 design based on diagnostic ablation, pending independent human labels.
 MISSING_TEXT_POLICY = "semantic=0; hybrid=baseline"
 
 
@@ -52,6 +52,7 @@ def embed_documents(model, texts):
 
     vectors = []
     chunk_counts = []
+    windows = []
     # Token windows avoid silently losing all text after the model's 128-token limit.
     size = model.max_seq_length - model.tokenizer.num_special_tokens_to_add(pair=False)
     if size <= 0:
@@ -61,12 +62,21 @@ def embed_documents(model, texts):
         chunks = [model.tokenizer.decode(tokens[i:i + size], skip_special_tokens=True)
                   for i in range(0, len(tokens), size)]
         chunk_counts.append(len(chunks))
-        if not chunks:
+        windows.extend(chunks)
+    # Encode across documents, then pool only the windows of each original document.
+    if not windows:
+        return [None] * len(chunk_counts), chunk_counts
+    encoded = model.encode(windows, batch_size=16, normalize_embeddings=True,
+                           show_progress_bar=False, convert_to_numpy=True)
+    if len(encoded) != len(windows):
+        raise ValueError("Unexpected embedding count")
+    start = 0
+    for count in chunk_counts:
+        if not count:
             vectors.append(None)
             continue
-        encoded = model.encode(chunks, batch_size=16, normalize_embeddings=True,
-                               show_progress_bar=False, convert_to_numpy=True)
-        vector = np.mean(encoded, axis=0)
+        vector = np.mean(encoded[start:start + count], axis=0)
+        start += count
         norm = np.linalg.norm(vector)
         if not np.isfinite(norm) or norm == 0:
             raise ValueError("Model produced an invalid embedding")

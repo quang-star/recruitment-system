@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { AuthSession } from "../../../shared/auth/session";
 import { PdfOverlayEditor } from "./PdfOverlayEditor";
@@ -49,6 +49,28 @@ async function setupWithOverlay() {
   const overlay = within(stage).getByText("Nội dung mới").parentElement!;
   return { stage, overlay };
 }
+
+it("offers just the file picker before a PDF is open", () => {
+  render(<PdfOverlayEditor session={session} onClose={vi.fn()} />);
+  expect(screen.getByLabelText("Chọn file PDF để sửa trực tiếp")).toBeEnabled();
+  expect(screen.queryByRole("group", { name: "Công cụ sửa PDF" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Thuộc tính lớp phủ")).not.toBeInTheDocument();
+});
+
+it("preserves edits on cancel and resets them only after confirming another PDF", async () => {
+  await setupWithOverlay();
+  const choose = () => fireEvent.change(screen.getByLabelText("Chọn file PDF để sửa trực tiếp"), {
+    target: { files: [{ name: "Demo.pdf", size: validPdfBytes.length, arrayBuffer: async () => validPdfBytes.buffer }] }
+  });
+  choose();
+  fireEvent.click(await screen.findByRole("button", { name: "Tiếp tục sửa" }));
+  expect(screen.getByLabelText("Nội dung chữ")).toHaveValue("Nội dung mới");
+  choose();
+  fireEvent.click(await screen.findByRole("button", { name: "Bỏ thay đổi và mở PDF" }));
+  expect(screen.getByLabelText("Tên file PDF xuất")).toHaveValue("Demo (đã chỉnh sửa)");
+  expect(screen.queryByLabelText("Nội dung chữ")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "↶ Hoàn tác" })).toBeDisabled();
+});
 
 it("does not push an undo snapshot when clicking an overlay without dragging", async () => {
   const { stage, overlay } = await setupWithOverlay();
@@ -118,4 +140,18 @@ it("keeps whiteout privacy warning visible when opaqueBg item exists, batches co
   expect(within(modal).getByText(/Vùng che nền trắng chỉ phủ lớp trắng/)).toBeInTheDocument();
   fireEvent.click(within(modal).getByRole("button", { name: "Xác nhận lưu PDF mới" }));
   expect(await within(modal).findByText(/Chưa lưu được PDF lên thư viện CV/)).toBeInTheDocument();
+});
+
+it("re-renders the PDF canvas when returning from a child modal", async () => {
+  const { getDocument } = await import("pdfjs-dist");
+  render(<PdfOverlayEditor session={session} initialBytes={validPdfBytes} onClose={vi.fn()} />);
+  await screen.findByText("Trang 1 / 1");
+  expect(vi.mocked(getDocument)).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole("button", { name: "Lưu vào thư viện CV" }));
+  const uploadDialog = await screen.findByRole("dialog", { name: "Lưu PDF đã chỉnh sửa vào thư viện" });
+  fireEvent.click(within(uploadDialog).getByRole("button", { name: "Hủy" }));
+
+  await screen.findByRole("dialog", { name: "Sửa nhanh trực tiếp trên PDF gốc" });
+  await waitFor(() => expect(vi.mocked(getDocument)).toHaveBeenCalledTimes(2));
 });

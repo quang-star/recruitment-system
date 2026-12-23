@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -109,6 +109,34 @@ it("requests fresh sharing consent after closing and reopening an application", 
   await user.click(trigger);
   expect(screen.getByRole("checkbox", { name: /Tôi đồng ý chia sẻ CV/ })).not.toBeChecked();
   expect(vi.mocked(apiRequest).mock.calls.some(([, options]) => options?.method === "POST")).toBe(false);
+});
+
+it.each([
+  ["Rút hồ sơ", "Xác nhận rút hồ sơ", "withdraw", "POST"],
+  ["Thu hồi quyền xem CV", "Xác nhận thu hồi", "cv-access?version=3", "DELETE"]
+])("shows a failed %s request inside the active dialog and allows retry", async (action, confirm, suffix, method) => {
+  const user = userEvent.setup();
+  const endpoint = `/api/v2/candidate/applications/57/${suffix}`;
+  let attempts = 0;
+  vi.mocked(apiRequest).mockImplementation(async (path) => {
+    if (path.includes("/applications?")) return { items: [{ applicationId: "57", jobId: "9", jobTitle: "Java QA",
+      companyName: "Demo", status: "INTERVIEW", appliedAt: "2026-11-01T00:00:00Z", version: 3,
+      matchingSupported: false }], total: 1, page: 0, size: 8 };
+    if (path === endpoint && ++attempts === 1) throw new Error("offline");
+    return [];
+  });
+  render(<CandidateJobsPanel session={session} applicationsOnly />);
+  await user.click(await screen.findByRole("button", { name: "Thao tác khác cho Java QA" }));
+  await user.click(screen.getByRole("menuitem", { name: action }));
+  const modal = within(screen.getByRole("dialog"));
+  if (method === "POST") await user.type(modal.getByRole("textbox"), "Đã nhận việc");
+  await user.click(modal.getByRole("button", { name: confirm }));
+  expect(await modal.findByRole("alert")).toBeVisible();
+  if (method === "POST") expect(modal.getByRole("textbox")).toHaveValue("Đã nhận việc");
+  await user.click(modal.getByRole("button", { name: confirm }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(attempts).toBe(2);
+  expect(apiRequest).toHaveBeenCalledWith(endpoint, expect.objectContaining({ method }));
 });
 
 it("shows the submitted job title and company and follows exact notification application filters", async () => {

@@ -59,6 +59,7 @@ export function GoogleSignIn({
     let active = true;
     let processing = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let buttonResize: ResizeObserver | undefined;
     setStatus("loading");
     setError(null);
     setNativeClientId("");
@@ -129,15 +130,27 @@ export function GoogleSignIn({
               });
           }
         });
-        container.current.replaceChildren();
-        google.renderButton(container.current, {
-          type: "standard",
-          theme: "outline",
-          size: "large",
-          text: "continue_with",
-          locale: "vi",
-          width: Math.max(200, Math.min(container.current.parentElement?.clientWidth || 280, 400))
-        });
+        const host = container.current;
+        let renderedWidth = 0;
+        const renderButton = () => {
+          // The Vietnamese Google button needs 310px even when given a smaller width.
+          const width = Math.min(host.parentElement?.clientWidth || 280, 400);
+          if (!active || width === renderedWidth) return;
+          renderedWidth = width;
+          host.replaceChildren();
+          google.renderButton(host, {
+            ...(width < 310 ? { type: "icon" as const } : { type: "standard" as const, width }),
+            theme: "outline",
+            size: "large",
+            text: "continue_with",
+            locale: "vi"
+          });
+        };
+        renderButton();
+        if (typeof ResizeObserver !== "undefined" && host.parentElement) {
+          buttonResize = new ResizeObserver(renderButton);
+          buttonResize.observe(host.parentElement);
+        }
         setStatus("ready");
         // Renew an unused challenge before expiry; a stale popup callback is ignored after cleanup.
         timer = setTimeout(() => {
@@ -154,6 +167,7 @@ export function GoogleSignIn({
     void prepare();
     return () => {
       active = false;
+      buttonResize?.disconnect();
       clearTimeout(timer);
     };
   }, [attempt, mode]);

@@ -130,4 +130,29 @@ describe("MatchBreakdown", () => {
     expect(screen.getByText(/ghi nhận bán phần từ: Spring Boot/)).toBeInTheDocument();
     expect(screen.getByText(/Có kỹ năng được ghi nhận bán phần qua công nghệ liên quan/)).toBeInTheDocument();
   });
+
+  it("renders hybrid 85/15 breakdown callout and semantic component label", () => {
+    render(<MatchBreakdown match={{
+      status: "COMPLETED",
+      finalScore: 73.5,
+      algorithmVersion: "hybrid-baseline-v7-minilm-85-15-v1",
+      taxonomyVersion: "1.0.0",
+      qualityFlags: [],
+      explanation: {
+        components: [
+          { name: "REQUIRED_SKILLS", weight: 45, score: 0.8, contribution: 36, details: {} },
+          {
+            name: "SEMANTIC_SIMILARITY",
+            weight: 15,
+            score: 0.85,
+            contribution: 12.75,
+            details: { baselineWeight: 85, semanticWeight: 15, baselineScore: 71.5, semanticScore: 85.0, hybridScore: 73.5 }
+          }
+        ],
+        claims: []
+      }
+    }} />);
+    expect(screen.getByText("Tương đồng ngữ nghĩa (Embedding)")).toBeInTheDocument();
+    expect(screen.getByText(/Điểm kết hợp Hybrid \(85% tiêu chí cấu trúc \+ 15% ngữ nghĩa\): rule-based 71\.5 · embedding 85\.0 → tổng 73\.5\./)).toBeInTheDocument();
+  });
 });

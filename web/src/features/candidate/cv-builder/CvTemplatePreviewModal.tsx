@@ -14,6 +14,7 @@ import {
   type TemplateId,
 } from "./cvDocument";
 import { CvImportLimitError, importParsedCv, prefillCvProfile } from "./cvImport";
+import { fetchProfileAvatarAsDataUrl } from "./cvProfileSync";
 import { CvLivePreview } from "./CvLivePreview";
 import { cloneDraftToTemplate, createSampleCvDocument, CV_TEMPLATE_CATALOG } from "./cvTemplates";
 
@@ -130,7 +131,11 @@ export function CvTemplatePreviewModal({
           signal: controller.signal,
         });
         if (!mountedRef.current || controller.signal.aborted) return;
-        onCreate(prefillCvProfile(baseDoc, profile));
+        const avatarDataUrl = profile.avatarUrl
+          ? await fetchProfileAvatarAsDataUrl(profile, session.accessToken, controller.signal)
+          : "";
+        if (!mountedRef.current || controller.signal.aborted) return;
+        onCreate(prefillCvProfile(baseDoc, profile, { photoDataUrl: avatarDataUrl || undefined }));
         return;
       }
 
@@ -173,12 +178,12 @@ export function CvTemplatePreviewModal({
       title={`Mẫu CV ${templateMeta.title}`}
       eyebrow={templateMeta.subtitle}
       description={templateMeta.description}
-      size="full"
+      size="lg"
       closeDisabled={busy}
       closeLabel="Đóng xem trước mẫu CV"
     >
-      <div className="grid min-w-0 gap-6 py-4 lg:grid-cols-12">
-        <div className="space-y-3 lg:col-span-7">
+      <div className="space-y-5 py-4">
+        <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-subtle bg-slate-50 px-3.5 py-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-ink-700">Thử màu nhấn:</span>
@@ -214,17 +219,16 @@ export function CvTemplatePreviewModal({
             </div>
           </div>
 
-          <div className="max-h-[64vh] overflow-y-auto rounded-lg border border-border-subtle bg-slate-100 p-3">
+          <div className="max-h-[48vh] overflow-y-auto rounded-lg border border-border-subtle bg-slate-100 p-3">
             <CvLivePreview doc={sampleDoc} />
           </div>
         </div>
 
-        <aside className="flex flex-col justify-between gap-4 rounded-lg border border-border-subtle bg-slate-50/70 p-4 lg:col-span-5">
-          <div className="space-y-3">
-            <h3 className="m-0 text-base font-bold text-brand-700">Bạn muốn tạo CV từ?</h3>
-            {error && <ErrorBanner message={error} />}
+        <div className="space-y-3 border-t border-border-subtle pt-4">
+          <h3 className="m-0 text-base font-bold text-brand-700">Bạn muốn tạo CV từ?</h3>
+          {error && <ErrorBanner message={error} />}
 
-            <div className="space-y-2.5" role="radiogroup" aria-label="Bạn muốn tạo CV từ?">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5" role="radiogroup" aria-label="Bạn muốn tạo CV từ?">
               <label
                 className={`block rounded-lg border bg-white p-3.5 transition cursor-pointer ${
                   source === "sample" ? "border-brand-600 ring-1 ring-brand-600" : "border-border-subtle hover:border-border-strong"
@@ -344,18 +348,17 @@ export function CvTemplatePreviewModal({
                   </div>
                 </div>
               </label>
-            </div>
           </div>
+        </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle pt-3">
-            <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>
-              Đóng
-            </Button>
-            <Button type="button" variant="primary" disabled={busy} onClick={() => void handleCreate()}>
-              {busy ? "Đang chuẩn bị CV…" : "Tạo CV"}
-            </Button>
-          </div>
-        </aside>
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle pt-3">
+          <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>
+            Đóng
+          </Button>
+          <Button type="button" variant="primary" disabled={busy} onClick={() => void handleCreate()}>
+            {busy ? "Đang chuẩn bị CV…" : "Tạo CV"}
+          </Button>
+        </div>
       </div>
     </Modal>
   );

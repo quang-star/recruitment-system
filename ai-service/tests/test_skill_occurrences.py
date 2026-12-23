@@ -491,6 +491,18 @@ def test_admin_queue_and_source_routes_are_bounded_and_do_not_grant_raw_cv_acces
             assert client.get(f"/api/v2/taxonomy/pending-skills/{skill_id}/occurrences").status_code == 403
 
 
+def test_punctuation_variant_reuses_existing_skill_instead_of_alias_conflict(session):
+    first = store(session, "CV", payload("CV", names=("MVC", "PHP OOP")))
+    session.commit()
+    second = store(session, "CV", payload("CV", names=("MVC)", "PHP (OOP")))
+    session.commit()
+
+    assert int(entry(session, "MVC")["stableId"]) > 0
+    assert detail(session, int(entry(session, "MVC")["stableId"]))["occurrenceCount"] == 2
+    assert detail(session, int(entry(session, "PHP OOP")["stableId"]))["occurrenceCount"] == 2
+    assert first.cv_version_id != second.cv_version_id
+
+
 def test_postgresql_queue_and_cv_cleanup_serialize_against_source_recording():
     # The harness sets this only to its newly migrated, disposable QA database.
     url = os.getenv("WORKER_TEST_DB_URL")

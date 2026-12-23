@@ -1,7 +1,7 @@
 export const externalAiPolicyVersion = "external-ai/1.0";
 
-export function ExternalAiConsent({ checked, disabled, onChange }: {
-  checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void;
+export function ExternalAiConsent({ checked, disabled, description, onChange }: {
+  checked: boolean; disabled?: boolean; description?: string; onChange: (checked: boolean) => void;
 }) {
   return (
     <div className="rounded-lg border border-brand-200 bg-brand-50/70 p-3.5">
@@ -15,6 +15,9 @@ export function ExternalAiConsent({ checked, disabled, onChange }: {
         />
         <span>Cho phép AI phân tích nội dung này</span>
       </label>
+      {description && (
+        <p className="mt-1.5 pl-6 text-xs text-ink-600 m-0 leading-relaxed">{description}</p>
+      )}
     </div>
   );
 }

@@ -16,7 +16,8 @@ it("uses real empty CV state and directs the candidate to upload", async () => {
   const navigate = vi.fn();
   render(<CandidateDashboard session={session} profile={null} onNavigate={navigate} onOpenJob={vi.fn()} />);
   expect(await screen.findByText("Bắt đầu với CV của bạn")).toBeInTheDocument();
-  expect(screen.getByText("0 CV sẵn sàng ứng tuyển")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /CV sẵn sàng/ })).toHaveTextContent("0");
+  expect(screen.queryByText("Chuẩn bị hồ sơ")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Tải CV lên →" }));
   expect(navigate).toHaveBeenCalledWith("cv");
   expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
@@ -100,4 +101,21 @@ it("navigates to the selected recent application deep link when clicked", async 
   const row = await screen.findByRole("button", { name: /Staff Platform Engineer/ });
   fireEvent.click(row);
   expect(screen.getByTestId("location")).toHaveTextContent("/candidate/applications?application=app-42");
+});
+
+it("navigates to CV job recommendations when a confirmed CV is ready", async () => {
+  vi.mocked(apiRequest).mockImplementation(async (path) => {
+    if (path === "/api/v2/cvs") {
+      return [{ cvId: "cv-1", title: "Ready CV", status: "ACTIVE", activeVersion: { processingStatus: "CONFIRMED" } }];
+    }
+    if (path === "/api/v2/dashboard") return { metrics: { applications: 0, underReview: 0, shortlisted: 0 } };
+    return { items: [], total: 0, page: 0, size: 4 };
+  });
+
+  const navigate = vi.fn();
+  render(<CandidateDashboard session={session} profile={null} onNavigate={navigate} onOpenJob={vi.fn()} />);
+  const buttons = await screen.findAllByRole("button", { name: "Gợi ý việc làm từ CV →" });
+  expect(buttons.length).toBeGreaterThanOrEqual(1);
+  fireEvent.click(buttons[0]);
+  expect(navigate).toHaveBeenCalledWith("recommendations");
 });

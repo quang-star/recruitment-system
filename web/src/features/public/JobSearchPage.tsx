@@ -10,8 +10,6 @@ import { CatalogCategoryEntry, PublicCategoryPicker } from "./PublicCategoryPick
 import { PublicJobListCard } from "./PublicJobListCard";
 import { JobDiscovery, PublicJob } from "./types";
 
-const QUICK_KEYWORDS = ["Java", "React", "TypeScript", "Kubernetes", "Python"];
-
 type Props = {
   discovery: JobDiscovery;
   onSelectJob: (job: PublicJob) => void;
@@ -147,20 +145,21 @@ export function JobSearchPage({ discovery, onSelectJob, restoreFocusJobId, onFoc
         </div>
 
         <Card padding="md" className="space-y-3.5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+          <div className="grid grid-cols-2 lg:grid-cols-12 gap-2 sm:gap-3">
             <form
+              id="public-job-search"
               role="search"
               onSubmit={(event) => {
                 event.preventDefault();
                 updateFilter("q", draftKeyword);
               }}
-              className="sm:col-span-2 lg:col-span-6 flex items-center gap-2"
+              className="col-span-2 lg:col-span-4 flex items-center gap-2"
             >
               <div className="relative flex-1 min-w-0">
                 <SearchIcon size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-400 pointer-events-none" aria-hidden="true" />
                 <input
                   aria-label="Tìm kiếm việc làm"
-                  placeholder="Vị trí, kỹ năng hoặc tên công ty"
+                  placeholder="Vị trí, kỹ năng, công ty"
                   value={draftKeyword}
                   maxLength={200}
                   onChange={(event) => setDraftKeyword(event.target.value)}
@@ -177,9 +176,6 @@ export function JobSearchPage({ discovery, onSelectJob, restoreFocusJobId, onFoc
                   </button>
                 )}
               </div>
-              <Button type="submit" variant="primary" size="md" className="h-10 shrink-0 px-4">
-                Tìm kiếm
-              </Button>
             </form>
 
             <div className="lg:col-span-3">
@@ -214,37 +210,12 @@ export function JobSearchPage({ discovery, onSelectJob, restoreFocusJobId, onFoc
                 ))}
               </select>
             </div>
+            <Button type="submit" form="public-job-search" variant="primary" size="md" className="col-span-2 h-10">
+              Tìm kiếm
+            </Button>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5" aria-label="Gợi ý từ khóa nhanh">
-              <span className="text-xs font-medium text-ink-500 mr-0.5">Phổ biến:</span>
-              {QUICK_KEYWORDS.map((tag) => {
-                const isSelected = keyword.trim().toLowerCase() === tag.toLowerCase();
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => {
-                      if (isSelected) {
-                        clearKeyword();
-                      } else {
-                        setDraftKeyword(tag);
-                        updateFilter("q", tag);
-                      }
-                    }}
-                    className={`rounded-sm border px-2.5 py-0.5 text-xs font-medium transition-colors cursor-pointer ${
-                      isSelected
-                        ? "border-brand-500 bg-brand-600 text-white"
-                        : "border-border-subtle bg-slate-50 text-ink-600 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
-                    }`}
-                  >
-                    {tag}
-                  </button>
-                );
-              })}
-            </div>
-
+          <div className="sm:hidden flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
               aria-expanded={showAdvancedMobile}

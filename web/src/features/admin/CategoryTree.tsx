@@ -370,9 +370,13 @@ export function CategoryTree({
                   </td>
 
                   <td className={cn("px-3 py-2.5 whitespace-nowrap", node.isContextOnly && "opacity-60")}>
-                    <Badge tone={statusBadgeTone(entry.status)}>
-                      {catalogStatusLabel[entry.status] ?? entry.status}
-                    </Badge>
+                    {entry.status === "ACTIVE" ? (
+                      <span className="text-xs text-ink-600">{catalogStatusLabel[entry.status]}</span>
+                    ) : (
+                      <Badge tone={statusBadgeTone(entry.status)}>
+                        {catalogStatusLabel[entry.status] ?? entry.status}
+                      </Badge>
+                    )}
                   </td>
 
                   <td className="px-4 py-2.5 text-right whitespace-nowrap">

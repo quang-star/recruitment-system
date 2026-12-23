@@ -57,11 +57,23 @@ public class CategoryService {
                 ? active(choice.specializationId(), CategoryKind.SPECIALIZATION, industry.id())
                 : propose(actor, CategoryKind.SPECIALIZATION, industry.id(),
                     choice.specializationName() == null || choice.specializationName().isBlank() ? "Khác" : choice.specializationName());
-        CategoryEntry position = choice.positionId() != null ? active(choice.positionId(), CategoryKind.POSITION, specialization.id())
-                : propose(actor, CategoryKind.POSITION, specialization.id(), choice.positionName());
+        Long positionId = null;
+        String positionName;
+        if (choice.positionId() != null) {
+            CategoryEntry position = active(choice.positionId(), CategoryKind.POSITION, specialization.id());
+            positionId = approvedId(position);
+            positionName = position.name();
+        } else if (choice.positionName() == null || choice.positionName().isBlank()) {
+            String fallbackTitle = title == null ? "" : title.trim();
+            positionName = fallbackTitle.length() > 240 ? fallbackTitle.substring(0, 240) : fallbackTitle;
+        } else {
+            CategoryEntry position = propose(actor, CategoryKind.POSITION, specialization.id(), choice.positionName());
+            positionId = approvedId(position);
+            positionName = position.name();
+        }
         boolean it = CategoryEntry.IT_INDUSTRY_ID.equals(industry.id());
         return new JobCategorySnapshot(approvedId(industry), industry.name(), approvedId(specialization), specialization.name(),
-                approvedId(position), position.name(), it ? JobCategorySnapshot.MatchingDomain.IT : JobCategorySnapshot.MatchingDomain.OUTSIDE_IT);
+                positionId, positionName, it ? JobCategorySnapshot.MatchingDomain.IT : JobCategorySnapshot.MatchingDomain.OUTSIDE_IT);
     }
 
     private static Long approvedId(CategoryEntry entry) { return "ACTIVE".equals(entry.status()) ? entry.id() : null; }

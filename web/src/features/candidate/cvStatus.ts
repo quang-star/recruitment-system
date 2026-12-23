@@ -1,3 +1,9 @@
+export function formatCvFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KiB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+}
+
 export const cvStatusLabels: Record<string, string> = {
   UPLOADED: "Đã tải lên", QUEUED: "Đang chờ phân tích", PROCESSING: "AI đang phân tích",
   PARSED: "Cần kiểm tra", NEEDS_REVIEW: "Cần kiểm tra", CONFIRMED: "Sẵn sàng ứng tuyển",

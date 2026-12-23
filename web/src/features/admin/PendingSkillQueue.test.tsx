@@ -74,7 +74,7 @@ it("explains partial ledger coverage when new unmapped terms exceed catalog capa
   await screen.findByRole("button", { name: "SyntheticX" });
   const status = screen.getByRole("status");
   expect(status).toHaveTextContent("1000/1000");
-  expect(status).toHaveTextContent("Thuật ngữ mới chưa map có thể chưa xuất hiện");
+  expect(status).toHaveTextContent("Một số thuật ngữ mới chưa được liên kết có thể chưa xuất hiện");
   expect(status).toHaveTextContent("nguồn đã ghi nhận");
   expect(screen.getByRole("cell", { name: "3 lần ghi nhận · 2 phiên bản nguồn" })).toBeInTheDocument();
 });

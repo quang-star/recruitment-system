@@ -1,8 +1,9 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiClientError, apiRequest } from "../../../shared/api/client";
 import type { AuthSession } from "../../../shared/auth/session";
 import type { CandidateCvRecord } from "../CandidateCvPanel";
+import type { CandidateProfile } from "../CandidateProfilePage";
 import CvBuilder from "./CvBuilder";
 import { BODY_SECTIONS, createCvDocument, type CvDraftRecord } from "./cvDocument";
 import { renderCvPdf } from "./ClassicCvDocument";
@@ -10,6 +11,7 @@ import { renderCvPdf } from "./ClassicCvDocument";
 vi.mock("../../../shared/api/client", async original => ({
   ...await original<typeof import("../../../shared/api/client")>(),
   apiRequest: vi.fn(),
+  apiDownload: vi.fn(),
 }));
 vi.mock("./ClassicCvDocument", () => ({ renderCvPdf: vi.fn() }));
 
@@ -49,11 +51,15 @@ function fill() {
   fireEvent.change(screen.getByLabelText("Kỹ năng"), { target: { value: "Java, SQL" } });
 }
 
-it("requires useful content and guards closing an unsaved editable draft", async () => {
+it("renders as a full-screen studio without an outer modal dialog and guards closing an unsaved draft", async () => {
   setup();
+  expect(screen.getByRole("region", { name: "Trình tạo CV theo mẫu" })).toBeInTheDocument();
+  expect(screen.queryByRole("dialog", { name: "Trình tạo CV theo mẫu" })).not.toBeInTheDocument();
+
   fireEvent.click(screen.getByRole("button", { name: "Tạo bản xem trước PDF" }));
   expect(screen.getByRole("alert")).toHaveTextContent("nhập họ tên");
   expect(renderCvPdf).not.toHaveBeenCalled();
+
   fill();
   fireEvent.click(screen.getByRole("button", { name: "Đóng trình tạo CV" }));
   expect(screen.getByRole("dialog", { name: "Đóng bản CV đang chỉnh sửa?" })).toBeVisible();
@@ -62,12 +68,97 @@ it("requires useful content and guards closing an unsaved editable draft", async
   expect(onClose).not.toHaveBeenCalled();
 });
 
+it("auto-prefills profile fields cleanly without marking draft dirty and supports syncing back to profile", async () => {
+  const profile: CandidateProfile = {
+    candidateProfileId: "prof-1",
+    userId: "100",
+    displayName: "Lê Minh Khoa",
+    headline: "Senior Backend Engineer",
+    locationText: "TP. Hồ Chí Minh",
+    visibility: "APPLICATION_ONLY",
+    version: 2,
+    phoneNumber: "0909123456",
+    contactEmail: "khoa.le@example.invalid",
+    linkedinUrl: "https://linkedin.com/in/leminhkhoa",
+    githubUrl: "https://github.com/leminhkhoa",
+    portfolioUrl: "https://khoa.dev",
+    avatarUrl: null,
+    bio: "Thiết kế hệ thống phân tán với Java và Kafka.",
+  };
+
+  const onProfileUpdated = vi.fn();
+  const updatedProfile: CandidateProfile = {
+    ...profile,
+    headline: "Principal Engineer",
+    version: 3,
+  };
+
+  vi.mocked(apiRequest)
+    .mockResolvedValueOnce(profile)
+    .mockResolvedValueOnce(updatedProfile);
+
+  setup({ profile, autoPrefillProfile: true, onProfileUpdated });
+
+  expect(screen.getByLabelText("Họ và tên")).toHaveValue("Lê Minh Khoa");
+  expect(screen.getByLabelText("Email liên hệ")).toHaveValue("khoa.le@example.invalid");
+  expect(screen.getByLabelText("LinkedIn URL")).toHaveValue("https://linkedin.com/in/leminhkhoa");
+  expect(screen.getByLabelText("GitHub URL")).toHaveValue("https://github.com/leminhkhoa");
+  expect(screen.getByLabelText("Portfolio / Website")).toHaveValue("https://khoa.dev");
+  expect(screen.getByLabelText("Giới thiệu")).toHaveValue("Thiết kế hệ thống phân tán với Java và Kafka.");
+
+  // Closing immediately after auto-prefill does not trigger an unsaved-changes dialog.
+  fireEvent.click(screen.getByRole("button", { name: "Đóng trình tạo CV" }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+
+  fireEvent.change(screen.getByLabelText("Vị trí / tiêu đề nghề nghiệp"), { target: { value: "Principal Engineer" } });
+  fireEvent.click(screen.getByRole("button", { name: "Lưu về Hồ sơ" }));
+  expect(await screen.findByRole("dialog", { name: "Đồng bộ thông tin về Hồ sơ cá nhân" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Xác nhận đồng bộ về Hồ sơ" }));
+
+  await waitFor(() =>
+    expect(apiRequest).toHaveBeenCalledWith(
+      "/api/v2/candidates/me",
+      expect.objectContaining({
+        method: "PUT",
+        body: expect.stringContaining('"headline":"Principal Engineer"'),
+      }),
+    ),
+  );
+  expect(onProfileUpdated).toHaveBeenCalledWith(updatedProfile);
+  expect(await screen.findByText("Đã đồng bộ thông tin về Hồ sơ cá nhân.")).toBeInTheDocument();
+});
+
+it("supports dual-mode editing: form edits update preview and clicking preview edits form live", async () => {
+  setup();
+  fireEvent.change(screen.getByLabelText("Họ và tên"), { target: { value: "Trần Quốc Bảo" } });
+  const previewArticle = screen.getByRole("article", { name: "Bản xem nhanh CV Modern" });
+  expect(previewArticle).toHaveTextContent("Trần Quốc Bảo");
+
+  // Click directly on the identity header on the A4 preview to edit inline.
+  fireEvent.click(screen.getByTitle("Nhấp để sửa họ tên & chức danh"));
+  const inlineName = await screen.findByLabelText("Sửa trực tiếp Họ và tên");
+  fireEvent.change(inlineName, { target: { value: "Trần Quốc Bảo Pro" } });
+
+  // Left form immediately reflects the inline preview edit.
+  expect(screen.getByLabelText("Họ và tên")).toHaveValue("Trần Quốc Bảo Pro");
+
+  // Skill tags & month picker in left form work cleanly.
+  fireEvent.change(screen.getByLabelText("Thêm nhanh kỹ năng"), { target: { value: "Docker" } });
+  fireEvent.keyDown(screen.getByLabelText("Thêm nhanh kỹ năng"), { key: "Enter" });
+  expect(screen.getByLabelText("Kỹ năng")).toHaveValue("Docker");
+
+  fireEvent.click(screen.getByRole("button", { name: "+ Thêm dòng kinh nghiệm làm việc" }));
+  fireEvent.change(screen.getByLabelText("Kinh nghiệm làm việc 1 - Bắt đầu"), { target: { value: "2024-01" } });
+  expect(screen.getByLabelText("Kinh nghiệm làm việc 1 - Bắt đầu")).toHaveValue("2024-01");
+});
+
 it("updates live WYSIWYG canvas across templates, styling, section order and undo/redo, then generates and downloads PDF", { timeout: 15000 }, async () => {
   setup();
   expect(screen.getByRole("article", { name: "Bản xem nhanh CV Modern" })).toBeInTheDocument();
   fill();
   expect(screen.getByLabelText("Họ và tên")).toHaveValue("Nguyễn Minh An");
 
+  fireEvent.click(screen.getByRole("tab", { name: "Thiết kế" }));
   fireEvent.click(screen.getByRole("radio", { name: "Executive" }));
   expect(screen.getByRole("article", { name: "Bản xem nhanh CV Executive" })).toBeInTheDocument();
 
@@ -80,7 +171,10 @@ it("updates live WYSIWYG canvas across templates, styling, section order and und
   fireEvent.click(screen.getByRole("button", { name: "English" }));
   fireEvent.click(screen.getByRole("button", { name: "Nhỏ" }));
   fireEvent.click(screen.getByRole("button", { name: "Thoáng" }));
-  fireEvent.click(screen.getByRole("button", { name: "Đưa mục Kỹ năng lên" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Bố cục mục" }));
+  fireEvent.click(
+    within(screen.getByLabelText("Thanh công cụ thiết kế CV")).getByRole("button", { name: "Đưa mục Kỹ năng lên" }),
+  );
 
   fireEvent.click(screen.getByRole("button", { name: "Tạo bản xem trước PDF" }));
   const link = await screen.findByRole("link", { name: "Tải PDF" });
@@ -112,6 +206,7 @@ it("updates live WYSIWYG canvas across templates, styling, section order and und
   fireEvent.click(screen.getByRole("button", { name: "Tải xuống PDF" }));
   await waitFor(() => expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1));
 
+  fireEvent.click(screen.getByRole("tab", { name: "Nội dung" }));
   fireEvent.change(screen.getByLabelText("Họ và tên"), { target: { value: "Tên mới" } });
   expect(screen.queryByRole("link", { name: "Tải PDF" })).not.toBeInTheDocument();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:synthetic-cv");
@@ -256,12 +351,16 @@ it("keeps edits until source replacement is explicitly confirmed and shows speci
     expect.objectContaining({ accessToken: "synthetic-test" }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Hủy" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Nội dung" }));
   expect(screen.getByLabelText("Kỹ năng")).toHaveValue("Java, SQL");
 
+  fireEvent.click(screen.getByRole("tab", { name: "Gợi ý & Nhập" }));
   fireEvent.click(screen.getByRole("button", { name: "Nhập nội dung CV cũ" }));
   fireEvent.click(await screen.findByRole("button", { name: "Áp dụng dữ liệu" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Nội dung" }));
   expect(screen.getByLabelText("Kỹ năng")).toHaveValue("Python");
 
+  fireEvent.click(screen.getByRole("tab", { name: "Gợi ý & Nhập" }));
   fireEvent.click(screen.getByRole("button", { name: "Nhập nội dung CV cũ" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("vượt giới hạn tối đa 20 mục");
 });
@@ -269,6 +368,7 @@ it("keeps edits until source replacement is explicitly confirmed and shows speci
 it("applies writing suggestions, hides/shows sections and calculates completeness score", () => {
   setup();
   fireEvent.click(screen.getByRole("tab", { name: "Gợi ý & Nhập" }));
+  expect(screen.getByText("Mức độ hoàn thiện CV")).toBeInTheDocument();
   fireEvent.click(screen.getAllByRole("button", { name: "+ Chèn" })[0]);
   expect(screen.getByLabelText("Giới thiệu")).not.toHaveValue("");
 
@@ -280,9 +380,6 @@ it("applies writing suggestions, hides/shows sections and calculates completenes
   expect(certToggle).not.toBeChecked();
   fireEvent.click(certToggle);
   expect(screen.getByRole("button", { name: "Ẩn mục Chứng chỉ" })).toBeInTheDocument();
-
-  fireEvent.click(screen.getByRole("tab", { name: /Hoàn thiện/ }));
-  expect(screen.getByText("Mức độ hoàn thiện CV")).toBeInTheDocument();
 });
 
 it("ignores PDF completion after unmount and prevents editing while generating", async () => {
@@ -301,15 +398,18 @@ it("ignores PDF completion after unmount and prevents editing while generating",
 it("rejects invalid draft JSON without replacing current content", async () => {
   setup();
   fill();
+  fireEvent.click(screen.getByRole("tab", { name: "Thiết kế" }));
   const file = new File(["{}"], "invalid.json", { type: "application/json" });
   Object.assign(file, { text: async () => "{}" });
   fireEvent.change(screen.getByLabelText("Mở file nháp"), { target: { files: [file] } });
   expect(await screen.findByRole("alert")).toHaveTextContent("không hợp lệ");
+  fireEvent.click(screen.getByRole("tab", { name: "Nội dung" }));
   expect(screen.getByLabelText("Họ và tên")).toHaveValue("Nguyễn Minh An");
 });
 
 it("opens a valid draft only after confirmation and saves incomplete local drafts explicitly", async () => {
   setup();
+  fireEvent.click(screen.getByRole("tab", { name: "Thiết kế" }));
   fireEvent.click(screen.getByRole("button", { name: "Tải file nháp" }));
   expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
   const draft = { ...createCvDocument(), fullName: "Người dùng file nháp" };
@@ -318,6 +418,7 @@ it("opens a valid draft only after confirmation and saves incomplete local draft
   Object.assign(file, { text: async () => json });
   fireEvent.change(screen.getByLabelText("Mở file nháp"), { target: { files: [file] } });
   fireEvent.click(await screen.findByRole("button", { name: "Áp dụng dữ liệu" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Nội dung" }));
   expect(screen.getByLabelText("Họ và tên")).toHaveValue(draft.fullName);
   fireEvent.click(screen.getByRole("button", { name: "Đóng trình tạo CV" }));
   expect(onClose).toHaveBeenCalledTimes(1);
@@ -338,6 +439,7 @@ it("keeps form data when source fetch fails and filters unconfirmed CVs", async 
   fireEvent.change(screen.getByLabelText("CV nguồn"), { target: { value: "200" } });
   fireEvent.click(screen.getByRole("button", { name: "Nhập nội dung CV cũ" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Không lấy được dữ liệu");
+  fireEvent.click(screen.getByRole("tab", { name: "Nội dung" }));
   expect(screen.getByLabelText("Kỹ năng")).toHaveValue("Java, SQL");
 });
 
@@ -372,6 +474,7 @@ it("reorders blocks via drag-and-drop and canvas controls, and switches template
   fireEvent.click(screen.getByRole("button", { name: "Chọn màu Xanh navy cho mẫu Ấn Tượng · Minimal" }));
   fireEvent.click(screen.getByRole("button", { name: "Xem trước mẫu Ấn Tượng · Minimal" }));
 
+  fireEvent.click(screen.getByRole("tab", { name: "Nội dung" }));
   expect(screen.getByLabelText("Họ và tên")).toHaveValue("Nguyễn Minh An");
   expect(screen.getByRole("article", { name: "Bản xem nhanh CV Minimal" })).toBeInTheDocument();
 
@@ -429,12 +532,13 @@ it("supports font family, custom color, editable section heading, Phase-2 sectio
   render(<CvBuilder session={session} cvs={cvs} onDraftSaved={onDraftSaved} onClose={onClose} />);
   fill();
 
-  fireEvent.click(screen.getByRole("button", { name: "Noto Serif (Cổ điển)" }));
-  fireEvent.change(screen.getByLabelText("Màu chủ đạo tùy chỉnh"), { target: { value: "#9333ea" } });
-
   fireEvent.click(screen.getByRole("button", { name: "+ Thêm mục giải thưởng" }));
   fireEvent.change(screen.getByLabelText("Tiêu đề mục Giải thưởng"), { target: { value: "THÀNH TÍCH NỔI BẬT" } });
   fireEvent.change(screen.getByLabelText("THÀNH TÍCH NỔI BẬT 1 - Tiêu đề"), { target: { value: "Giải Nhất CodeFest" } });
+
+  fireEvent.click(screen.getByRole("tab", { name: "Thiết kế" }));
+  fireEvent.click(screen.getByRole("button", { name: "Noto Serif (Cổ điển)" }));
+  fireEvent.change(screen.getByLabelText("Màu chủ đạo tùy chỉnh"), { target: { value: "#9333ea" } });
 
   fireEvent.keyDown(window, { key: "s", ctrlKey: true });
 
@@ -450,8 +554,8 @@ it("supports font family, custom color, editable section heading, Phase-2 sectio
   expect(onDraftSaved).toHaveBeenCalledWith(savedDraft);
 });
 
-it("prevents manual save from racing with an in-flight debounced auto-save", async () => {
-  const initialDraft: CvDraftRecord = {
+function draftForAutosave(): CvDraftRecord {
+  return {
     draftId: "draft-lock-1",
     candidateUserId: "100",
     title: "Nguyễn Minh An",
@@ -477,6 +581,34 @@ it("prevents manual save from racing with an in-flight debounced auto-save", asy
     updatedAt: "2026-11-14T00:00:00Z",
     version: 1,
   };
+}
+
+it("saves the restored content when undo happens during an autosave", async () => {
+  const initialDraft = draftForAutosave();
+  let finish!: (saved: CvDraftRecord) => void;
+  const request = new Promise<CvDraftRecord>(resolve => { finish = resolve; });
+  vi.mocked(apiRequest).mockReturnValueOnce(request).mockResolvedValueOnce({ ...initialDraft, version: 3 });
+  vi.useFakeTimers();
+  try {
+    render(<CvBuilder session={session} cvs={cvs} initialDraft={initialDraft} onClose={onClose} />);
+    fireEvent.change(screen.getByLabelText("Họ và tên"), { target: { value: "Edited" } });
+    await act(async () => { vi.advanceTimersByTime(2500); });
+    fireEvent.click(screen.getByRole("button", { name: /Hoàn tác/ }));
+    await act(async () => {
+      finish({ ...initialDraft, version: 2, payload: { ...initialDraft.payload, fullName: "Edited" } });
+    });
+    await act(async () => { vi.advanceTimersByTime(2500); });
+    expect(apiRequest).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(vi.mocked(apiRequest).mock.calls[1][1]?.body))).toMatchObject({
+      expectedVersion: 2, payload: { fullName: initialDraft.payload.fullName }
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("prevents manual save from racing with an in-flight debounced auto-save", async () => {
+  const initialDraft = draftForAutosave();
   const savedV2: CvDraftRecord = { ...initialDraft, title: "Tên sau auto-save", version: 2, payload: { ...initialDraft.payload, fullName: "Tên sau auto-save" } };
   const savedV3: CvDraftRecord = { ...initialDraft, title: "Tên sau lưu tay", version: 3, payload: { ...initialDraft.payload, fullName: "Tên sau lưu tay" } };
 

@@ -1,10 +1,9 @@
-import { useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import {
   createCvEntry,
   getSectionLabel,
   isSafeCvPhotoDataUrl,
   MAX_SECTION_TITLE_LENGTH,
-  moveSectionOrder,
   optionalScalarLimits,
   reorderArray,
   reorderSectionOrder,
@@ -23,17 +22,23 @@ import {
 } from "./cvDocument";
 import { applyRichFormatToText, parseRichTextLines, type RichFormatAction } from "./cvRichText";
 
+type SectionKey = BodySection | "header";
+
 type Props = {
   doc: CvDocument;
   editable?: boolean;
   disabled?: boolean;
-  onChangeDoc?: (next: CvDocument) => void;
+  activeSection?: SectionKey | null;
+  onFocusSection?: (section: SectionKey) => void;
+  onChangeDoc?: (next: CvDocument, coalesceKey?: string) => void;
   onReorderSection?: (fromIndex: number, toIndex: number) => void;
   onMoveSection?: (index: number, direction: -1 | 1) => void;
   onUploadAvatar?: (file: File) => void;
   onRemoveAvatar?: () => void;
   onRequestSuggestion?: (section: BodySection) => void;
 };
+
+const OPTIONAL_SECTIONS = new Set<BodySection>(["awards", "activities", "hobbies"]);
 
 const FONT_FAMILY_CSS: Record<CvFontFamily, string> = {
   sans: '"Noto Sans", ui-sans-serif, system-ui, sans-serif',
@@ -66,6 +71,14 @@ function hasSectionContent(doc: CvDocument, section: BodySection): boolean {
   if (section === "introduction") return doc.introduction.trim().length > 0;
   if (section === "skills") return doc.skills.trim().length > 0;
   return doc[section as Section].some(hasContent);
+}
+
+function splitLinkLines(raw: string): string[] {
+  if (!raw.trim()) return [];
+  const parts = raw.includes("\n") || raw.includes("\r")
+    ? raw.split(/\r?\n/)
+    : raw.split(/\s+·\s+/);
+  return parts.map(item => item.trim()).filter(Boolean);
 }
 
 function ContactGlyph({ kind, color }: { kind: "email" | "phone" | "location" | "link"; color: string }) {
@@ -188,7 +201,7 @@ function AvatarSlot({
 }
 
 const inlineFieldBase =
-  "w-full rounded border border-transparent bg-transparent px-1 -mx-1 transition hover:border-dashed hover:border-slate-300 focus:border-solid focus:border-brand-600 focus:bg-white/95 focus:text-ink-900 focus:outline-none";
+  "w-full rounded border border-brand-500 bg-white/95 px-1.5 py-0.5 text-ink-900 focus:outline-none focus:ring-2 focus:ring-brand-500/20";
 
 function RichHtmlText({ text, fontSize, lineHeight }: { text: string; fontSize: string; lineHeight: string }) {
   const lines = parseRichTextLines(text);
@@ -226,6 +239,7 @@ function RichInlineTextarea({
   rows,
   fontSize,
   lineHeight,
+  autoFocus,
   onChangeValue,
 }: {
   ariaLabel: string;
@@ -235,9 +249,16 @@ function RichInlineTextarea({
   rows: number;
   fontSize: string;
   lineHeight: string;
+  autoFocus?: boolean;
   onChangeValue: (next: string) => void;
 }) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (autoFocus && ref.current) {
+      ref.current.focus();
+    }
+  }, [autoFocus]);
 
   const handleFormat = (action: RichFormatAction) => {
     const el = ref.current;
@@ -253,8 +274,8 @@ function RichInlineTextarea({
   };
 
   return (
-    <div className="group/rich relative">
-      <div className="mb-0.5 flex items-center justify-end gap-1 opacity-0 transition group-focus-within/rich:opacity-100 group-hover/rich:opacity-100">
+    <div className="space-y-1">
+      <div className="flex items-center justify-end gap-1">
         <button
           type="button"
           title="In đậm (**text**)"
@@ -295,7 +316,7 @@ function RichInlineTextarea({
         placeholder={placeholder}
         onChange={e => onChangeValue(e.target.value)}
         style={{ fontSize, lineHeight }}
-        className={`${inlineFieldBase} resize-y text-ink-800 placeholder:text-ink-400`}
+        className={`${inlineFieldBase} resize-y placeholder:text-ink-400`}
       />
     </div>
   );
@@ -350,10 +371,14 @@ function SectionBlock({
   sidebar = false,
   editable = false,
   interactive,
+  editingKey,
+  onSetEditingKey,
+  onFocusSection,
   orderIndex,
   totalSections,
   isDragged,
   isDropTarget,
+  isActiveSection,
   onChangeDoc,
   onDragStart,
   onDragOver,
@@ -369,11 +394,15 @@ function SectionBlock({
   sidebar?: boolean;
   editable?: boolean;
   interactive: boolean;
+  editingKey: string | null;
+  onSetEditingKey: (key: string | null) => void;
+  onFocusSection?: (section: SectionKey) => void;
   orderIndex: number;
   totalSections: number;
   isDragged: boolean;
   isDropTarget: boolean;
-  onChangeDoc?: (next: CvDocument) => void;
+  isActiveSection: boolean;
+  onChangeDoc?: (next: CvDocument, coalesceKey?: string) => void;
   onDragStart?: (index: number) => (event: DragEvent<HTMLElement>) => void;
   onDragOver?: (index: number) => (event: DragEvent<HTMLElement>) => void;
   onDrop?: (index: number) => (event: DragEvent<HTMLElement>) => void;
@@ -381,7 +410,9 @@ function SectionBlock({
   onMoveSection?: (index: number, direction: -1 | 1) => void;
   onRequestSuggestion?: (section: BodySection) => void;
 }) {
-  if (!editable && !hasSectionContent(doc, section)) return null;
+  const hasContentNow = hasSectionContent(doc, section);
+  if (!editable && !hasContentNow) return null;
+  if (editable && OPTIONAL_SECTIONS.has(section) && doc[section as Section].length === 0) return null;
 
   const typo = FONT_SIZE_CSS[doc.fontSize];
   const lineHeight = LINE_HEIGHT_CSS[doc.lineSpacing];
@@ -396,7 +427,9 @@ function SectionBlock({
           ? "opacity-50"
           : isDropTarget
             ? "bg-brand-50/50 ring-2 ring-brand-500"
-            : "hover:bg-slate-50/75 hover:ring-1 hover:ring-slate-300"
+            : isActiveSection
+              ? "ring-1 ring-brand-400/70 bg-brand-50/20"
+              : "hover:bg-slate-50/75 hover:ring-1 hover:ring-slate-300"
       }`
     : "";
 
@@ -411,7 +444,10 @@ function SectionBlock({
 
   function addEntryToSection(target: Section) {
     if (!onChangeDoc) return;
-    onChangeDoc({ ...doc, [target]: [...doc[target], createCvEntry()] });
+    const entry = createCvEntry();
+    onChangeDoc({ ...doc, [target]: [...doc[target], entry] });
+    onFocusSection?.(target);
+    onSetEditingKey(`entry:${target}:${entry.id}`);
   }
 
   function hideSection() {
@@ -419,15 +455,37 @@ function SectionBlock({
     onChangeDoc({ ...doc, hiddenSections: toggleSectionVisibility(doc.hiddenSections, section) });
   }
 
+  const handleContainerBlur = (key: string) => (event: FocusEvent<HTMLElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      if (editingKey === key) onSetEditingKey(null);
+    }
+  };
+
+  const handleEscapeKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      onSetEditingKey(null);
+    }
+  };
+
+  const headingKey = `heading:${section}`;
+  const isEditingHeading = editable && editingKey === headingKey;
+  const introKey = "intro";
+  const isEditingIntro = editable && editingKey === introKey;
+  const skillsKey = "skills";
+  const isEditingSkills = editable && editingKey === skillsKey;
+
   return (
-    <section className={`space-y-1.5 ${wrapperClass}`} {...dragProps}>
+    <section
+      className={`space-y-1.5 ${wrapperClass}`}
+      onClick={() => {
+        if (editable) onFocusSection?.(section);
+      }}
+      {...dragProps}
+    >
       {interactive && (
         <div
-          className={`flex flex-wrap items-center gap-0.5 rounded-md border border-border-subtle bg-white/95 px-1.5 py-0.5 text-[10px] text-ink-700 shadow-xs transition ${
-            editable
-              ? "mb-1 justify-end opacity-90 group-hover/sec:opacity-100 group-focus-within/sec:opacity-100"
-              : "absolute right-1.5 top-1 z-10 opacity-0 group-hover/sec:opacity-100 group-focus-within/sec:opacity-100"
-          }`}
+          className="absolute right-1.5 top-1 z-10 flex flex-wrap items-center gap-0.5 rounded-md border border-border-subtle bg-white/95 px-1.5 py-0.5 text-[10px] text-ink-700 shadow-xs opacity-0 transition group-hover/sec:opacity-100 group-focus-within/sec:opacity-100"
         >
           <span
             draggable
@@ -444,7 +502,10 @@ function SectionBlock({
                 type="button"
                 disabled={orderIndex === 0}
                 aria-label={`Đưa mục ${stableLabel} lên`}
-                onClick={() => onMoveSection(orderIndex, -1)}
+                onClick={e => {
+                  e.stopPropagation();
+                  onMoveSection(orderIndex, -1);
+                }}
                 className="cursor-pointer rounded px-1 py-0.5 font-semibold hover:bg-slate-100 disabled:opacity-35"
               >
                 ↑
@@ -453,7 +514,10 @@ function SectionBlock({
                 type="button"
                 disabled={orderIndex === totalSections - 1}
                 aria-label={`Đưa mục ${stableLabel} xuống`}
-                onClick={() => onMoveSection(orderIndex, 1)}
+                onClick={e => {
+                  e.stopPropagation();
+                  onMoveSection(orderIndex, 1);
+                }}
                 className="cursor-pointer rounded px-1 py-0.5 font-semibold hover:bg-slate-100 disabled:opacity-35"
               >
                 ↓
@@ -463,7 +527,10 @@ function SectionBlock({
           {editable && isEntrySection && onChangeDoc && (
             <button
               type="button"
-              onClick={() => addEntryToSection(section as Section)}
+              onClick={e => {
+                e.stopPropagation();
+                addEntryToSection(section as Section);
+              }}
               className="cursor-pointer rounded px-1.5 py-0.5 font-semibold text-brand-700 hover:bg-brand-50"
             >
               + Thêm
@@ -472,7 +539,10 @@ function SectionBlock({
           {editable && onRequestSuggestion && (section === "introduction" || section === "skills" || section === "experiences" || section === "projects") && (
             <button
               type="button"
-              onClick={() => onRequestSuggestion(section)}
+              onClick={e => {
+                e.stopPropagation();
+                onRequestSuggestion(section);
+              }}
               className="cursor-pointer rounded px-1.5 py-0.5 font-medium text-ink-600 hover:bg-slate-100"
             >
               Gợi ý
@@ -482,7 +552,10 @@ function SectionBlock({
             <button
               type="button"
               aria-label={`Ẩn mục ${stableLabel}`}
-              onClick={hideSection}
+              onClick={e => {
+                e.stopPropagation();
+                hideSection();
+              }}
               className="cursor-pointer rounded px-1.5 py-0.5 font-medium text-ink-500 hover:bg-rose-50 hover:text-rose-700"
             >
               Ẩn
@@ -502,29 +575,64 @@ function SectionBlock({
             style={{ backgroundColor: accent }}
           />
         )}
-        {editable && onChangeDoc ? (
-          <input
-            type="text"
-            aria-label={`Tiêu đề mục ${stableLabel}`}
-            maxLength={MAX_SECTION_TITLE_LENGTH}
-            value={doc.sectionTitles[section] ?? ""}
-            placeholder={SECTION_LABELS_BY_LANG[doc.language][section]}
-            onChange={e =>
-              onChangeDoc({
-                ...doc,
-                sectionTitles: {
-                  ...doc.sectionTitles,
-                  [section]: e.target.value,
-                },
-              })
-            }
+        {isEditingHeading && onChangeDoc ? (
+          <div
+            className="flex flex-1 items-center gap-1"
+            onBlur={handleContainerBlur(headingKey)}
+            onKeyDown={handleEscapeKey}
+          >
+            <input
+              type="text"
+              autoFocus
+              aria-label={`Sửa trực tiếp Tiêu đề mục ${stableLabel}`}
+              maxLength={MAX_SECTION_TITLE_LENGTH}
+              value={doc.sectionTitles[section] ?? ""}
+              placeholder={SECTION_LABELS_BY_LANG[doc.language][section]}
+              onChange={e =>
+                onChangeDoc(
+                  {
+                    ...doc,
+                    sectionTitles: {
+                      ...doc.sectionTitles,
+                      [section]: e.target.value,
+                    },
+                  },
+                  `preview:title:${section}`,
+                )
+              }
+              style={{
+                color: minimal ? "#0f172a" : accent,
+                fontSize: typo.heading,
+                letterSpacing: minimal ? "0.06em" : undefined,
+              }}
+              className={`${inlineFieldBase} font-bold ${minimal ? "uppercase" : ""}`}
+            />
+            <button
+              type="button"
+              onClick={() => onSetEditingKey(null)}
+              className="cursor-pointer rounded bg-brand-600 px-1.5 py-0.5 text-[10px] font-semibold text-white"
+            >
+              Xong
+            </button>
+          </div>
+        ) : editable && onChangeDoc ? (
+          <button
+            type="button"
+            title="Nhấp để đổi tiêu đề mục"
+            onClick={e => {
+              e.stopPropagation();
+              onFocusSection?.(section);
+              onSetEditingKey(headingKey);
+            }}
             style={{
               color: minimal ? "#0f172a" : accent,
               fontSize: typo.heading,
               letterSpacing: minimal ? "0.06em" : undefined,
             }}
-            className={`${inlineFieldBase} font-bold placeholder:opacity-100 ${minimal ? "uppercase" : ""}`}
-          />
+            className={`cursor-text rounded border-0 bg-transparent p-0 text-left font-bold hover:underline ${minimal ? "uppercase" : ""}`}
+          >
+            {label}
+          </button>
         ) : (
           <h4
             style={{
@@ -540,160 +648,247 @@ function SectionBlock({
       </div>
 
       {section === "introduction" && (
-        editable && onChangeDoc ? (
-          <RichInlineTextarea
-            ariaLabel="Giới thiệu"
-            rows={Math.max(3, Math.min(8, doc.introduction.split("\n").length + 1))}
-            maxLength={scalarLimits.introduction}
-            value={doc.introduction}
-            placeholder={
-              doc.language === "en"
-                ? "Click to summarize your experience, core strengths and career goals..."
-                : "Nhấp để viết mục tiêu nghề nghiệp, thế mạnh chuyên môn và giá trị bạn mang lại..."
-            }
-            fontSize={typo.body}
-            lineHeight={lineHeight}
-            onChangeValue={next => onChangeDoc({ ...doc, introduction: next })}
-          />
+        isEditingIntro && onChangeDoc ? (
+          <div
+            className="space-y-1 rounded border border-brand-200 bg-white/95 p-1.5"
+            onBlur={handleContainerBlur(introKey)}
+            onKeyDown={handleEscapeKey}
+          >
+            <RichInlineTextarea
+              ariaLabel="Sửa trực tiếp Giới thiệu"
+              autoFocus
+              rows={Math.max(3, Math.min(8, doc.introduction.split("\n").length + 1))}
+              maxLength={scalarLimits.introduction}
+              value={doc.introduction}
+              placeholder={
+                doc.language === "en"
+                  ? "Summarize your experience, core strengths and career goals..."
+                  : "Viết mục tiêu nghề nghiệp, thế mạnh chuyên môn và giá trị bạn mang lại..."
+              }
+              fontSize={typo.body}
+              lineHeight={lineHeight}
+              onChangeValue={next => onChangeDoc({ ...doc, introduction: next }, "preview:intro")}
+            />
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => onSetEditingKey(null)}
+                className="cursor-pointer rounded bg-brand-600 px-2 py-0.5 text-[10px] font-semibold text-white"
+              >
+                Xong
+              </button>
+            </div>
+          </div>
+        ) : editable && onChangeDoc ? (
+          <div
+            role="button"
+            tabIndex={0}
+            title="Nhấp để sửa trực tiếp"
+            onClick={e => {
+              e.stopPropagation();
+              onFocusSection?.("introduction");
+              onSetEditingKey(introKey);
+            }}
+            onKeyDown={e => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onFocusSection?.("introduction");
+                onSetEditingKey(introKey);
+              }
+            }}
+            className="cursor-text rounded p-1 -mx-1 transition hover:ring-1 hover:ring-brand-400/70"
+          >
+            {doc.introduction.trim() ? (
+              <RichHtmlText text={doc.introduction.trim()} fontSize={typo.body} lineHeight={lineHeight} />
+            ) : (
+              <p className="m-0 rounded border border-dashed border-slate-300 bg-slate-50/70 px-2.5 py-2 text-[11px] text-ink-400">
+                Nhấp để viết mục tiêu nghề nghiệp…
+              </p>
+            )}
+          </div>
         ) : (
           <RichHtmlText text={doc.introduction.trim()} fontSize={typo.body} lineHeight={lineHeight} />
         )
       )}
 
       {section === "skills" && (
-        editable && onChangeDoc ? (
-          <textarea
-            aria-label="Kỹ năng"
-            rows={Math.max(3, Math.min(8, doc.skills.split("\n").length + 1))}
-            maxLength={scalarLimits.skills}
-            value={doc.skills}
-            placeholder={
-              doc.language === "en"
-                ? "Click to enter skills (comma-separated tags or grouped lines)..."
-                : "Nhấp để nhập kỹ năng chuyên môn (phân cách bằng dấu phẩy hoặc theo từng dòng)..."
-            }
-            onChange={event => onChangeDoc({ ...doc, skills: event.target.value })}
-            style={{ fontSize: typo.body, lineHeight }}
-            className={`${inlineFieldBase} resize-y text-ink-800 placeholder:text-ink-400`}
-          />
+        isEditingSkills && onChangeDoc ? (
+          <div
+            className="space-y-1 rounded border border-brand-200 bg-white/95 p-1.5"
+            onBlur={handleContainerBlur(skillsKey)}
+            onKeyDown={handleEscapeKey}
+          >
+            <textarea
+              autoFocus
+              aria-label="Sửa trực tiếp Kỹ năng"
+              rows={Math.max(3, Math.min(8, doc.skills.split("\n").length + 1))}
+              maxLength={scalarLimits.skills}
+              value={doc.skills}
+              placeholder={
+                doc.language === "en"
+                  ? "Enter skills (comma-separated tags or grouped lines)..."
+                  : "Nhập kỹ năng chuyên môn (phân cách bằng dấu phẩy hoặc theo từng dòng)..."
+              }
+              onChange={event => onChangeDoc({ ...doc, skills: event.target.value }, "preview:skills")}
+              style={{ fontSize: typo.body, lineHeight }}
+              className={`${inlineFieldBase} resize-y placeholder:text-ink-400`}
+            />
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => onSetEditingKey(null)}
+                className="cursor-pointer rounded bg-brand-600 px-2 py-0.5 text-[10px] font-semibold text-white"
+              >
+                Xong
+              </button>
+            </div>
+          </div>
         ) : (
           (() => {
             const raw = doc.skills.trim();
             const lines = raw.split(/\r?\n/).map(item => item.trim()).filter(Boolean);
             const isTagList = lines.length === 1 && raw.includes(",") && raw.length <= 220;
-            if (isTagList && !sidebar) {
-              return (
-                <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  {raw.split(",").map(s => s.trim()).filter(Boolean).slice(0, 24).map((tag, i) => (
-                    <span
-                      key={i}
-                      style={{ borderColor: accent, fontSize: typo.meta }}
-                      className="rounded border bg-slate-50 px-2 py-0.5 font-medium text-ink-800"
-                    >
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              );
-            }
-            return (
+            const rendered = !raw ? (
+              <p className="m-0 rounded border border-dashed border-slate-300 bg-slate-50/70 px-2.5 py-2 text-[11px] text-ink-400">
+                Nhấp để nhập kỹ năng chuyên môn…
+              </p>
+            ) : isTagList ? (
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {raw.split(",").map(s => s.trim()).filter(Boolean).slice(0, 24).map((tag, i) => (
+                  <span
+                    key={i}
+                    style={{ borderColor: accent, fontSize: typo.meta }}
+                    className={`rounded border bg-slate-50 font-medium text-ink-800 ${
+                      sidebar ? "px-1.5 py-0.5" : "px-2 py-0.5"
+                    }`}
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            ) : (
               <p style={{ fontSize: typo.body, lineHeight }} className="m-0 whitespace-pre-line text-ink-800">
                 {raw}
               </p>
             );
+
+            if (editable && onChangeDoc) {
+              return (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  title="Nhấp để sửa trực tiếp"
+                  onClick={e => {
+                    e.stopPropagation();
+                    onFocusSection?.("skills");
+                    onSetEditingKey(skillsKey);
+                  }}
+                  onKeyDown={e => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onFocusSection?.("skills");
+                      onSetEditingKey(skillsKey);
+                    }
+                  }}
+                  className="cursor-text rounded p-1 -mx-1 transition hover:ring-1 hover:ring-brand-400/70"
+                >
+                  {rendered}
+                </div>
+              );
+            }
+            return rendered;
           })()
         )
       )}
 
       {isEntrySection && (
         <div className="space-y-2.5 pt-0.5">
-          {editable && onChangeDoc ? (
-            <>
-              {(doc[section as Section]).length === 0 ? (
-                <button
-                  type="button"
-                  onClick={() => addEntryToSection(section as Section)}
-                  className="w-full cursor-pointer rounded-lg border border-dashed border-slate-300 bg-slate-50/70 px-3 py-2 text-left text-xs font-medium text-ink-500 transition hover:border-brand-600 hover:bg-brand-50/40 hover:text-brand-700"
-                >
-                  + Thêm mục {label.toLowerCase()}
-                </button>
-              ) : (
-                doc[section as Section].map((entry, idx, arr) => {
-                  const ph = entryPlaceholder(section as Section, doc.language);
-                  const updateEntry = (patch: Partial<CvEntry>) =>
-                    onChangeDoc({
-                      ...doc,
-                      [section]: arr.map(item => (item.id === entry.id ? { ...item, ...patch } : item)),
-                    });
-                  const moveEntry = (dir: -1 | 1) =>
-                    onChangeDoc({
-                      ...doc,
-                      [section]: reorderArray(arr, idx, idx + dir),
-                    });
-                  const removeEntry = () =>
-                    onChangeDoc({
-                      ...doc,
-                      [section]: arr.filter(item => item.id !== entry.id),
-                    });
+          {editable && onChangeDoc && doc[section as Section].length === 0 ? (
+            <button
+              type="button"
+              onClick={e => {
+                e.stopPropagation();
+                addEntryToSection(section as Section);
+              }}
+              className="w-full cursor-pointer rounded-lg border border-dashed border-slate-300 bg-slate-50/70 px-3 py-2 text-left text-xs font-medium text-ink-500 transition hover:border-brand-600 hover:bg-brand-50/40 hover:text-brand-700"
+            >
+              + Thêm mục {label.toLowerCase()}
+            </button>
+          ) : (
+            doc[section as Section]
+              .filter(entry => editable || hasContent(entry))
+              .map((entry, idx, arr) => {
+                const entryKey = `entry:${section}:${entry.id}`;
+                const isEditingEntry = editable && onChangeDoc && editingKey === entryKey;
+                const ph = entryPlaceholder(section as Section, doc.language);
+                const period = formatDates(entry, doc.language);
 
+                const updateEntry = (patch: Partial<CvEntry>, coalesceField?: string) =>
+                  onChangeDoc?.(
+                    {
+                      ...doc,
+                      [section]: doc[section as Section].map(item =>
+                        item.id === entry.id ? { ...item, ...patch } : item,
+                      ),
+                    },
+                    coalesceField ? `preview:${section}:${entry.id}:${coalesceField}` : undefined,
+                  );
+
+                if (isEditingEntry) {
                   return (
                     <div
                       key={entry.id}
-                      className={`group/entry relative space-y-1 rounded-md p-1.5 -mx-1.5 transition hover:bg-slate-50/90 ${
-                        isTimeline ? "border-l-2 border-slate-200 pl-3 ml-0" : ""
+                      onBlur={handleContainerBlur(entryKey)}
+                      onKeyDown={handleEscapeKey}
+                      className={`space-y-1.5 rounded-md border border-brand-400 bg-white/95 p-2 shadow-2xs ${
+                        isTimeline ? "border-l-2 border-l-brand-600" : ""
                       }`}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="min-w-0 flex-1 space-y-1">
                           <input
                             type="text"
-                            aria-label={`${label} ${idx + 1} - Tiêu đề`}
+                            autoFocus
+                            aria-label={`Sửa trực tiếp ${label} ${idx + 1} - Tiêu đề`}
                             value={entry.title}
                             maxLength={240}
                             placeholder={ph.title}
-                            onChange={e => updateEntry({ title: e.target.value })}
+                            onChange={e => updateEntry({ title: e.target.value }, "title")}
                             style={{ fontSize: typo.title }}
-                            className={`${inlineFieldBase} font-bold text-ink-900 placeholder:font-normal placeholder:text-ink-400`}
+                            className={`${inlineFieldBase} font-bold`}
                           />
                           <input
                             type="text"
-                            aria-label={`${label} ${idx + 1} - Tổ chức`}
+                            aria-label={`Sửa trực tiếp ${label} ${idx + 1} - Tổ chức`}
                             value={entry.subtitle}
                             maxLength={240}
                             placeholder={ph.subtitle}
-                            onChange={e => updateEntry({ subtitle: e.target.value })}
+                            onChange={e => updateEntry({ subtitle: e.target.value }, "subtitle")}
                             style={{ fontSize: typo.subtitle }}
-                            className={`${inlineFieldBase} font-medium text-ink-600 placeholder:text-ink-400`}
+                            className={`${inlineFieldBase} font-medium text-ink-700`}
                           />
                         </div>
-                        {section !== "languages" && (
-                          <div className="flex flex-wrap items-center gap-1 text-[10px] text-ink-600">
+                        {section !== "languages" && section !== "hobbies" && (
+                          <div className="flex flex-wrap items-center gap-1 text-[10px] text-ink-700">
                             <input
-                              type="text"
-                              aria-label={`${label} ${idx + 1} - Bắt đầu`}
-                              placeholder="YYYY-MM"
-                              maxLength={7}
+                              type="month"
+                              aria-label={`Sửa trực tiếp ${label} ${idx + 1} - Bắt đầu`}
                               value={entry.startMonth}
                               onChange={e => updateEntry({ startMonth: e.target.value })}
-                              className="w-16 rounded border border-transparent bg-transparent px-1 py-0.5 text-right hover:border-dashed hover:border-slate-300 focus:border-brand-600 focus:bg-white focus:outline-none"
+                              className="rounded border border-border-strong bg-white px-1 py-0.5 text-[10px]"
                             />
                             <span>–</span>
-                            {entry.current ? (
-                              <span className="px-1 font-medium text-ink-700">
-                                {doc.language === "en" ? "Present" : "Hiện tại"}
-                              </span>
-                            ) : (
+                            {!entry.current && (
                               <input
-                                type="text"
-                                aria-label={`${label} ${idx + 1} - Kết thúc`}
-                                placeholder="YYYY-MM"
-                                maxLength={7}
+                                type="month"
+                                aria-label={`Sửa trực tiếp ${label} ${idx + 1} - Kết thúc`}
+                                min={entry.startMonth || undefined}
                                 value={entry.endMonth}
                                 onChange={e => updateEntry({ endMonth: e.target.value })}
-                                className="w-16 rounded border border-transparent bg-transparent px-1 py-0.5 text-right hover:border-dashed hover:border-slate-300 focus:border-brand-600 focus:bg-white focus:outline-none"
+                                className="rounded border border-border-strong bg-white px-1 py-0.5 text-[10px]"
                               />
                             )}
-                            <label className="inline-flex cursor-pointer items-center gap-1 rounded px-1 text-[10px] text-ink-500 hover:bg-slate-100">
+                            <label className="inline-flex cursor-pointer items-center gap-1 rounded px-1 text-[10px]">
                               <input
                                 type="checkbox"
                                 checked={entry.current}
@@ -704,14 +899,14 @@ function SectionBlock({
                                   })
                                 }
                               />
-                              <span>{doc.language === "en" ? "Now" : "Nay"}</span>
+                              <span>{doc.language === "en" ? "Now" : "Hiện tại"}</span>
                             </label>
                           </div>
                         )}
                       </div>
 
                       <RichInlineTextarea
-                        ariaLabel={`${label} ${idx + 1} - Mô tả`}
+                        ariaLabel={`Sửa trực tiếp ${label} ${idx + 1} - Mô tả`}
                         rows={Math.max(2, Math.min(6, (entry.description || "").split("\n").length))}
                         maxLength={8000}
                         value={entry.description}
@@ -722,70 +917,115 @@ function SectionBlock({
                         }
                         fontSize={typo.body}
                         lineHeight={lineHeight}
-                        onChangeValue={nextVal => updateEntry({ description: nextVal })}
+                        onChangeValue={nextVal => updateEntry({ description: nextVal }, "description")}
                       />
 
-                      <div className="flex items-center justify-end gap-1 opacity-0 transition group-hover/entry:opacity-100 group-focus-within/entry:opacity-100">
+                      <div className="flex items-center justify-between gap-1 pt-0.5">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() =>
+                              onChangeDoc({
+                                ...doc,
+                                [section]: reorderArray(doc[section as Section], idx, idx - 1),
+                              })
+                            }
+                            className="cursor-pointer rounded border border-border-subtle bg-white px-1.5 py-0.5 text-[10px] text-ink-600 hover:bg-slate-100 disabled:opacity-35"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === arr.length - 1}
+                            onClick={() =>
+                              onChangeDoc({
+                                ...doc,
+                                [section]: reorderArray(doc[section as Section], idx, idx + 1),
+                              })
+                            }
+                            className="cursor-pointer rounded border border-border-subtle bg-white px-1.5 py-0.5 text-[10px] text-ink-600 hover:bg-slate-100 disabled:opacity-35"
+                          >
+                            ↓
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onChangeDoc({
+                                ...doc,
+                                [section]: doc[section as Section].filter(item => item.id !== entry.id),
+                              });
+                              onSetEditingKey(null);
+                            }}
+                            className="cursor-pointer rounded border border-rose-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-rose-700 hover:bg-rose-50"
+                          >
+                            Xóa
+                          </button>
+                        </div>
                         <button
                           type="button"
-                          disabled={idx === 0}
-                          onClick={() => moveEntry(-1)}
-                          className="cursor-pointer rounded border border-border-subtle bg-white px-1.5 py-0.5 text-[10px] text-ink-600 hover:bg-slate-100 disabled:opacity-35"
+                          onClick={() => onSetEditingKey(null)}
+                          className="cursor-pointer rounded bg-brand-600 px-2 py-0.5 text-[10px] font-semibold text-white"
                         >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === arr.length - 1}
-                          onClick={() => moveEntry(1)}
-                          className="cursor-pointer rounded border border-border-subtle bg-white px-1.5 py-0.5 text-[10px] text-ink-600 hover:bg-slate-100 disabled:opacity-35"
-                        >
-                          ↓
-                        </button>
-                        <button
-                          type="button"
-                          onClick={removeEntry}
-                          className="cursor-pointer rounded border border-rose-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-rose-700 hover:bg-rose-50"
-                        >
-                          Xóa
+                          Xong
                         </button>
                       </div>
                     </div>
                   );
-                })
-              )}
-            </>
-          ) : (
-            doc[section as Section].filter(hasContent).map(entry => {
-              const period = formatDates(entry, doc.language);
-              return (
-                <div
-                  key={entry.id}
-                  className={`space-y-0.5 ${isTimeline ? "border-l-2 border-slate-200 pl-3" : ""}`}
-                >
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-                    {entry.title.trim() && (
-                      <div style={{ fontSize: typo.title }} className="font-bold text-ink-900">
-                        {entry.title.trim()}
+                }
+
+                const entryContent = (
+                  <div
+                    key={entry.id}
+                    role={editable ? "button" : undefined}
+                    tabIndex={editable ? 0 : undefined}
+                    title={editable ? "Nhấp để sửa trực tiếp" : undefined}
+                    onClick={editable ? e => {
+                      e.stopPropagation();
+                      onFocusSection?.(section);
+                      onSetEditingKey(entryKey);
+                    } : undefined}
+                    onKeyDown={editable ? e => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onFocusSection?.(section);
+                        onSetEditingKey(entryKey);
+                      }
+                    } : undefined}
+                    className={`space-y-0.5 ${isTimeline ? "border-l-2 border-slate-200 pl-3" : ""} ${
+                      editable ? "cursor-text rounded p-1 -mx-1 transition hover:ring-1 hover:ring-brand-400/70" : ""
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                      <div
+                        style={{ fontSize: typo.title }}
+                        className={`font-bold ${entry.title.trim() ? "text-ink-900" : "text-ink-400 italic"}`}
+                      >
+                        {entry.title.trim() || ph.title}
                       </div>
-                    )}
-                    {period && (
-                      <div style={{ fontSize: typo.meta }} className="font-medium text-ink-500">
-                        {period}
+                      {period && (
+                        <div style={{ fontSize: typo.meta }} className="font-medium text-ink-500">
+                          {period}
+                        </div>
+                      )}
+                    </div>
+                    {entry.subtitle.trim() ? (
+                      <div style={{ fontSize: typo.subtitle }} className="font-medium text-ink-600">
+                        {entry.subtitle.trim()}
                       </div>
+                    ) : editable ? (
+                      <div style={{ fontSize: typo.subtitle }} className="text-ink-400 italic">
+                        {ph.subtitle}
+                      </div>
+                    ) : null}
+                    {entry.description.trim() && (
+                      <RichHtmlText text={entry.description.trim()} fontSize={typo.body} lineHeight={lineHeight} />
                     )}
                   </div>
-                  {entry.subtitle.trim() && (
-                    <div style={{ fontSize: typo.subtitle }} className="font-medium text-ink-600">
-                      {entry.subtitle.trim()}
-                    </div>
-                  )}
-                  {entry.description.trim() && (
-                    <RichHtmlText text={entry.description.trim()} fontSize={typo.body} lineHeight={lineHeight} />
-                  )}
-                </div>
-              );
-            })
+                );
+
+                return entryContent;
+              })
           )}
         </div>
       )}
@@ -797,6 +1037,8 @@ export function CvLivePreview({
   doc,
   editable = false,
   disabled = false,
+  activeSection = null,
+  onFocusSection,
   onChangeDoc,
   onReorderSection,
   onMoveSection,
@@ -806,6 +1048,13 @@ export function CvLivePreview({
 }: Props) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!editable || disabled) {
+      setEditingKey(null);
+    }
+  }, [editable, disabled]);
 
   const interactive = Boolean(editable || onReorderSection || onMoveSection);
   const accent = doc.accentColor;
@@ -823,14 +1072,15 @@ export function CvLivePreview({
     }
   };
 
-  const handleMoveVisible = (visibleIdx: number, direction: -1 | 1) => {
-    const targetVisibleIdx = visibleIdx + direction;
-    if (visibleIdx < 0 || targetVisibleIdx < 0 || targetVisibleIdx >= visibleSections.length) return;
-    const fromFull = doc.sectionOrder.indexOf(visibleSections[visibleIdx]);
-    const toFull = doc.sectionOrder.indexOf(visibleSections[targetVisibleIdx]);
-    if (onMoveSection && fromFull >= 0 && Math.abs(fromFull - toFull) === 1) {
+  const handleMoveInList = (list: BodySection[], listIdx: number, direction: -1 | 1) => {
+    const targetIdx = listIdx + direction;
+    if (listIdx < 0 || targetIdx < 0 || targetIdx >= list.length) return;
+    const fromFull = doc.sectionOrder.indexOf(list[listIdx]);
+    const toFull = doc.sectionOrder.indexOf(list[targetIdx]);
+    if (fromFull < 0 || toFull < 0) return;
+    if (list === visibleSections && onMoveSection && Math.abs(fromFull - toFull) === 1) {
       onMoveSection(fromFull, fromFull < toFull ? 1 : -1);
-    } else if (fromFull >= 0 && toFull >= 0) {
+    } else {
       handleReorder(fromFull, toFull);
     }
   };
@@ -864,9 +1114,26 @@ export function CvLivePreview({
     setDropIndex(null);
   };
 
-  const renderSection = (section: BodySection, opts: { minimal?: boolean; sidebar?: boolean } = {}) => {
+  const handleContainerBlur = (key: string) => (event: FocusEvent<HTMLElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      if (editingKey === key) setEditingKey(null);
+    }
+  };
+
+  const handleEscapeKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      setEditingKey(null);
+    }
+  };
+
+  const renderSection = (
+    section: BodySection,
+    opts: { minimal?: boolean; sidebar?: boolean; columnSections?: BodySection[] } = {},
+  ) => {
+    const columnList = opts.columnSections ?? visibleSections;
     const fullIndex = doc.sectionOrder.indexOf(section);
-    const visibleIndex = visibleSections.indexOf(section);
+    const columnIndex = columnList.indexOf(section);
     return (
       <SectionBlock
         key={section}
@@ -877,98 +1144,108 @@ export function CvLivePreview({
         sidebar={opts.sidebar}
         editable={editable}
         interactive={interactive}
-        orderIndex={visibleIndex}
-        totalSections={visibleSections.length}
+        editingKey={editingKey}
+        onSetEditingKey={setEditingKey}
+        onFocusSection={onFocusSection}
+        orderIndex={columnIndex}
+        totalSections={columnList.length}
         isDragged={dragIndex === fullIndex}
         isDropTarget={dropIndex === fullIndex && dragIndex !== fullIndex}
+        isActiveSection={editable && activeSection === section}
         onChangeDoc={onChangeDoc}
         onDragStart={() => makeDragStart(fullIndex)}
         onDragOver={() => makeDragOver(fullIndex)}
         onDrop={() => makeDrop(fullIndex)}
         onDragEnd={clearDrag}
-        onMoveSection={handleMoveVisible}
+        onMoveSection={(idx, dir) => handleMoveInList(columnList, idx, dir)}
         onRequestSuggestion={onRequestSuggestion}
       />
     );
   };
 
   const renderContactFields = (iconColor: string, textClass: string, stacked = true) => {
-    if (editable && onChangeDoc) {
+    const isEditingContact = editable && onChangeDoc && editingKey === "contact";
+
+    if (isEditingContact) {
       return (
-        <div className={stacked ? "space-y-1.5" : "grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2"}>
-          <label className="flex items-center gap-1.5">
-            <ContactGlyph kind="email" color={iconColor} />
+        <div
+          onBlur={handleContainerBlur("contact")}
+          onKeyDown={handleEscapeKey}
+          className="space-y-1.5 rounded-md border border-brand-400 bg-white/95 p-2 text-ink-900 shadow-2xs"
+        >
+          <div className={stacked ? "space-y-1.5" : "grid grid-cols-1 gap-1.5 sm:grid-cols-2"}>
             <input
               type="email"
-              aria-label="Email liên hệ"
+              autoFocus
+              aria-label="Sửa trực tiếp Email liên hệ"
               maxLength={scalarLimits.email}
               value={doc.email}
               placeholder="email@example.com"
-              onChange={e => onChangeDoc({ ...doc, email: e.target.value })}
+              onChange={e => onChangeDoc({ ...doc, email: e.target.value }, "preview:email")}
               style={{ fontSize: typo.meta }}
-              className={`${inlineFieldBase} ${textClass} placeholder:text-ink-400`}
+              className={inlineFieldBase}
             />
-          </label>
-          <label className="flex items-center gap-1.5">
-            <ContactGlyph kind="phone" color={iconColor} />
             <input
               type="text"
-              aria-label="Số điện thoại"
+              aria-label="Sửa trực tiếp Số điện thoại"
               maxLength={scalarLimits.phone}
               value={doc.phone}
               placeholder="09xx xxx xxx"
-              onChange={e => onChangeDoc({ ...doc, phone: e.target.value })}
+              onChange={e => onChangeDoc({ ...doc, phone: e.target.value }, "preview:phone")}
               style={{ fontSize: typo.meta }}
-              className={`${inlineFieldBase} ${textClass} placeholder:text-ink-400`}
+              className={inlineFieldBase}
             />
-          </label>
-          <label className="flex items-center gap-1.5">
-            <ContactGlyph kind="location" color={iconColor} />
             <input
               type="text"
-              aria-label="Địa điểm"
+              aria-label="Sửa trực tiếp Địa điểm"
               maxLength={scalarLimits.location}
               value={doc.location}
               placeholder={doc.language === "en" ? "City, Country" : "Quận/Huyện, Tỉnh/Thành phố"}
-              onChange={e => onChangeDoc({ ...doc, location: e.target.value })}
+              onChange={e => onChangeDoc({ ...doc, location: e.target.value }, "preview:location")}
               style={{ fontSize: typo.meta }}
-              className={`${inlineFieldBase} ${textClass} placeholder:text-ink-400`}
+              className={inlineFieldBase}
             />
-          </label>
-          <label className="flex items-start gap-1.5">
-            <ContactGlyph kind="link" color={iconColor} />
-            <input
-              type="text"
-              aria-label="Liên kết cá nhân"
+            <div className="grid grid-cols-2 gap-1.5">
+              <input
+                type="text"
+                aria-label="Sửa trực tiếp Ngày sinh"
+                maxLength={optionalScalarLimits.dateOfBirth}
+                value={doc.dateOfBirth}
+                placeholder={doc.language === "en" ? "DOB" : "Ngày sinh"}
+                onChange={e => onChangeDoc({ ...doc, dateOfBirth: e.target.value }, "preview:dob")}
+                style={{ fontSize: typo.meta }}
+                className={inlineFieldBase}
+              />
+              <input
+                type="text"
+                aria-label="Sửa trực tiếp Giới tính"
+                maxLength={optionalScalarLimits.gender}
+                value={doc.gender}
+                placeholder={doc.language === "en" ? "Gender" : "Giới tính"}
+                onChange={e => onChangeDoc({ ...doc, gender: e.target.value }, "preview:gender")}
+                style={{ fontSize: typo.meta }}
+                className={inlineFieldBase}
+              />
+            </div>
+            <textarea
+              rows={2}
+              aria-label="Sửa trực tiếp Liên kết cá nhân"
               maxLength={scalarLimits.links}
               value={doc.links}
-              placeholder="github.com/... · linkedin.com/in/..."
-              onChange={e => onChangeDoc({ ...doc, links: e.target.value })}
+              placeholder="https://linkedin.com/in/...&#10;https://github.com/..."
+              onChange={e => onChangeDoc({ ...doc, links: e.target.value }, "preview:links")}
               style={{ fontSize: typo.meta }}
-              className={`${inlineFieldBase} ${textClass} placeholder:text-ink-400`}
+              className={`${inlineFieldBase} resize-y ${stacked ? "" : "sm:col-span-2"}`}
             />
-          </label>
-          <div className="grid grid-cols-2 gap-2 pt-0.5">
-            <input
-              type="text"
-              aria-label="Ngày sinh"
-              maxLength={optionalScalarLimits.dateOfBirth}
-              value={doc.dateOfBirth}
-              placeholder={doc.language === "en" ? "DOB (optional)" : "Ngày sinh (DD/MM/YYYY)"}
-              onChange={e => onChangeDoc({ ...doc, dateOfBirth: e.target.value })}
-              style={{ fontSize: typo.meta }}
-              className={`${inlineFieldBase} ${textClass} placeholder:text-ink-400`}
-            />
-            <input
-              type="text"
-              aria-label="Giới tính"
-              maxLength={optionalScalarLimits.gender}
-              value={doc.gender}
-              placeholder={doc.language === "en" ? "Gender (optional)" : "Giới tính"}
-              onChange={e => onChangeDoc({ ...doc, gender: e.target.value })}
-              style={{ fontSize: typo.meta }}
-              className={`${inlineFieldBase} ${textClass} placeholder:text-ink-400`}
-            />
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setEditingKey(null)}
+              className="cursor-pointer rounded bg-brand-600 px-2 py-0.5 text-[10px] font-semibold text-white"
+            >
+              Xong
+            </button>
           </div>
         </div>
       );
@@ -978,16 +1255,34 @@ export function CvLivePreview({
     if (doc.email.trim()) items.push({ kind: "email", value: doc.email.trim() });
     if (doc.phone.trim()) items.push({ kind: "phone", value: doc.phone.trim() });
     if (doc.location.trim()) items.push({ kind: "location", value: doc.location.trim() });
-    if (doc.links.trim()) items.push({ kind: "link", value: doc.links.trim() });
+    for (const link of splitLinkLines(doc.links)) {
+      items.push({ kind: "link", value: link });
+    }
     const personal = [doc.dateOfBirth.trim(), doc.gender.trim()].filter(Boolean).join(" · ");
-    if (items.length === 0 && !personal) return null;
 
-    return (
+    if (items.length === 0 && !personal) {
+      if (!editable) return null;
+      return (
+        <button
+          type="button"
+          onClick={e => {
+            e.stopPropagation();
+            onFocusSection?.("header");
+            setEditingKey("contact");
+          }}
+          className="w-full cursor-text rounded border border-dashed border-slate-300 bg-slate-50/70 px-2 py-1.5 text-left text-[11px] text-ink-400 hover:border-brand-400"
+        >
+          Nhấp để thêm email, SĐT, địa điểm, liên kết…
+        </button>
+      );
+    }
+
+    const body = (
       <div className={stacked ? "space-y-1.5" : "flex flex-wrap gap-x-4 gap-y-1"}>
         {items.map((item, i) => (
           <div key={i} style={{ fontSize: typo.meta }} className={`flex items-start gap-1.5 break-words ${textClass}`}>
             <ContactGlyph kind={item.kind} color={iconColor} />
-            <span className="whitespace-pre-line">{item.value}</span>
+            <span className="break-all">{item.value}</span>
           </div>
         ))}
         {personal && (
@@ -997,51 +1292,128 @@ export function CvLivePreview({
         )}
       </div>
     );
+
+    if (editable && onChangeDoc) {
+      return (
+        <div
+          role="button"
+          tabIndex={0}
+          title="Nhấp để sửa thông tin liên hệ"
+          onClick={e => {
+            e.stopPropagation();
+            onFocusSection?.("header");
+            setEditingKey("contact");
+          }}
+          onKeyDown={e => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onFocusSection?.("header");
+              setEditingKey("contact");
+            }
+          }}
+          className="cursor-text rounded p-1 -mx-1 transition hover:ring-1 hover:ring-brand-400/70"
+        >
+          {body}
+        </div>
+      );
+    }
+
+    return body;
   };
 
-  const renderIdentityHeader = (inverted = false, centered = false) => (
-    <div className={`min-w-0 flex-1 ${centered ? "text-center" : ""}`}>
-      {editable && onChangeDoc ? (
-        <>
+  const renderIdentityHeader = (inverted = false, centered = false) => {
+    const isEditingHeader = editable && onChangeDoc && editingKey === "header";
+
+    if (isEditingHeader) {
+      return (
+        <div
+          onBlur={handleContainerBlur("header")}
+          onKeyDown={handleEscapeKey}
+          className={`min-w-0 flex-1 space-y-1 rounded-md border border-brand-400 bg-white/95 p-2 text-ink-900 shadow-2xs ${
+            centered ? "text-center" : ""
+          }`}
+        >
           <input
             type="text"
-            aria-label="Họ và tên"
+            autoFocus
+            aria-label="Sửa trực tiếp Họ và tên"
             maxLength={scalarLimits.fullName}
             value={doc.fullName}
             placeholder={doc.language === "en" ? "YOUR FULL NAME" : "HỌ VÀ TÊN ỨNG VIÊN"}
-            onChange={e => onChangeDoc({ ...doc, fullName: e.target.value })}
-            className={`${inlineFieldBase} text-xl font-bold leading-snug ${
-              centered ? "text-center" : ""
-            } ${inverted ? "text-white placeholder:text-white/75" : "text-ink-900 placeholder:text-ink-400"}`}
+            onChange={e => onChangeDoc({ ...doc, fullName: e.target.value }, "preview:fullName")}
+            className={`${inlineFieldBase} text-xl font-bold leading-snug ${centered ? "text-center" : ""}`}
           />
           <input
             type="text"
-            aria-label="Vị trí / tiêu đề nghề nghiệp"
+            aria-label="Sửa trực tiếp Vị trí ứng tuyển"
             maxLength={scalarLimits.headline}
             value={doc.headline}
             placeholder={doc.language === "en" ? "Target Position / Job Title" : "Vị trí ứng tuyển / Chức danh"}
-            onChange={e => onChangeDoc({ ...doc, headline: e.target.value })}
-            style={inverted ? undefined : { color: doc.templateId === "minimal" ? "#475569" : accent }}
-            className={`${inlineFieldBase} mt-1 text-xs font-semibold ${
-              centered ? "text-center" : ""
-            } ${inverted ? "text-white/95 placeholder:text-white/70" : "placeholder:text-ink-400"}`}
+            onChange={e => onChangeDoc({ ...doc, headline: e.target.value }, "preview:headline")}
+            className={`${inlineFieldBase} text-xs font-semibold ${centered ? "text-center" : ""}`}
           />
-        </>
-      ) : (
-        <>
-          <h3 className={`m-0 text-xl font-bold leading-snug ${inverted ? "text-white" : "text-ink-900"}`}>{fullName}</h3>
-          {doc.headline.trim() && (
-            <p
-              style={inverted ? undefined : { color: doc.templateId === "minimal" ? "#475569" : accent }}
-              className={`m-0 mt-1 text-xs font-semibold ${inverted ? "text-white/95" : ""}`}
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setEditingKey(null)}
+              className="cursor-pointer rounded bg-brand-600 px-2 py-0.5 text-[10px] font-semibold text-white"
             >
-              {doc.headline.trim()}
-            </p>
-          )}
-        </>
-      )}
-    </div>
-  );
+              Xong
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    const display = (
+      <div className={`min-w-0 flex-1 ${centered ? "text-center" : ""}`}>
+        <h3 className={`m-0 text-xl font-bold leading-snug ${inverted ? "text-white" : doc.fullName.trim() ? "text-ink-900" : "text-ink-400"}`}>
+          {fullName}
+        </h3>
+        {doc.headline.trim() ? (
+          <p
+            style={inverted ? undefined : { color: doc.templateId === "minimal" ? "#475569" : accent }}
+            className={`m-0 mt-1 text-xs font-semibold ${inverted ? "text-white/95" : ""}`}
+          >
+            {doc.headline.trim()}
+          </p>
+        ) : editable ? (
+          <p className={`m-0 mt-1 text-xs font-medium italic ${inverted ? "text-white/75" : "text-ink-400"}`}>
+            {doc.language === "en" ? "Click to add target position" : "Nhấp để thêm vị trí ứng tuyển"}
+          </p>
+        ) : null}
+      </div>
+    );
+
+    if (editable && onChangeDoc) {
+      return (
+        <div
+          role="button"
+          tabIndex={0}
+          title="Nhấp để sửa họ tên & chức danh"
+          onClick={e => {
+            e.stopPropagation();
+            onFocusSection?.("header");
+            setEditingKey("header");
+          }}
+          onKeyDown={e => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onFocusSection?.("header");
+              setEditingKey("header");
+            }
+          }}
+          className={`min-w-0 flex-1 cursor-text rounded p-1 -m-1 transition ${
+            inverted ? "hover:ring-1 hover:ring-white/80" : "hover:ring-1 hover:ring-brand-400/70"
+          }`}
+        >
+          {display}
+        </div>
+      );
+    }
+
+    return display;
+  };
 
   const wrapEditable = (node: ReactNode) =>
     editable ? (
@@ -1079,7 +1451,7 @@ export function CvLivePreview({
           />
           {renderIdentityHeader(true)}
         </header>
-        <div className="grid min-h-[540px] grid-cols-1 sm:grid-cols-3">
+        <div className="grid min-h-[1000px] grid-cols-1 sm:grid-cols-3">
           <aside className="space-y-4 border-b border-border-subtle bg-slate-50/90 p-5 sm:border-r sm:border-b-0">
             <div className="space-y-2">
               <div className="flex items-center gap-1.5 border-b border-slate-200 pb-1">
@@ -1090,11 +1462,11 @@ export function CvLivePreview({
               </div>
               {renderContactFields(accent, "text-ink-700", true)}
             </div>
-            {sidebarSections.map(section => renderSection(section, { sidebar: true }))}
+            {sidebarSections.map(section => renderSection(section, { sidebar: true, columnSections: sidebarSections }))}
           </aside>
           <div className="space-y-4 p-6 sm:col-span-2">
             {editable || hasAnyBody ? (
-              mainSections.map(section => renderSection(section))
+              mainSections.map(section => renderSection(section, { columnSections: mainSections }))
             ) : (
               <p className="m-0 text-xs text-ink-400">Nhập giới thiệu, kinh nghiệm hoặc dự án để xem bố cục cột chính…</p>
             )}
@@ -1112,7 +1484,7 @@ export function CvLivePreview({
       <article
         aria-label="Bản xem nhanh CV Modern"
         style={paperFont}
-        className="grid min-h-[560px] grid-cols-1 overflow-hidden rounded-lg border border-border-subtle bg-white shadow-sm sm:grid-cols-3"
+        className="grid min-h-[1123px] grid-cols-1 overflow-hidden rounded-lg border border-border-subtle bg-white shadow-sm sm:grid-cols-3"
       >
         <aside
           style={{ borderTopColor: accent }}
@@ -1138,11 +1510,11 @@ export function CvLivePreview({
             </div>
             {renderContactFields(accent, "text-ink-700", true)}
           </div>
-          {sidebarSections.map(section => renderSection(section, { sidebar: true }))}
+          {sidebarSections.map(section => renderSection(section, { sidebar: true, columnSections: sidebarSections }))}
         </aside>
         <div className="space-y-4 p-5 sm:col-span-2">
           {editable || hasAnyBody ? (
-            mainSections.map(section => renderSection(section))
+            mainSections.map(section => renderSection(section, { columnSections: mainSections }))
           ) : (
             <p className="m-0 text-xs text-ink-400">Nhập giới thiệu, kinh nghiệm hoặc dự án để xem bố cục cột chính…</p>
           )}
@@ -1156,7 +1528,7 @@ export function CvLivePreview({
     <article
       aria-label={`Bản xem nhanh CV ${minimal ? "Minimal" : "Classic"}`}
       style={paperFont}
-      className="min-h-[560px] space-y-4 rounded-lg border border-border-subtle bg-white p-6 shadow-sm"
+      className="min-h-[1123px] space-y-4 rounded-lg border border-border-subtle bg-white p-6 shadow-sm"
     >
       <header
         style={minimal ? { borderLeftColor: accent } : { borderBottomColor: accent }}
@@ -1179,7 +1551,7 @@ export function CvLivePreview({
       </header>
       <div className="space-y-4">
         {editable || hasAnyBody ? (
-          visibleSections.map(section => renderSection(section, { minimal }))
+          visibleSections.map(section => renderSection(section, { minimal, columnSections: visibleSections }))
         ) : (
           <p className="m-0 text-xs text-ink-400">Nội dung bạn nhập sẽ hiển thị trực tiếp tại đây…</p>
         )}

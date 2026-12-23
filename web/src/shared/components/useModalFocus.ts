@@ -2,6 +2,9 @@ import { useEffect, useRef } from "react";
 
 const focusableSelector = "button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]";
 
+const openDialogs: HTMLElement[] = [];
+let previousOverflow = "";
+
 export function useModalFocus<T extends HTMLElement>(open: boolean, onClose: () => void) {
   const dialogRef = useRef<T>(null);
   const closeRef = useRef(onClose);
@@ -11,7 +14,8 @@ export function useModalFocus<T extends HTMLElement>(open: boolean, onClose: () 
     const dialog = dialogRef.current;
     if (!open || !dialog) return;
     const previousFocus = document.activeElement as HTMLElement | null;
-    const previousOverflow = document.body.style.overflow;
+    if (!openDialogs.length) previousOverflow = document.body.style.overflow;
+    openDialogs.push(dialog);
     document.body.style.overflow = "hidden";
     const focusable = () => Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector))
       .filter((element) => element.tabIndex >= 0 && !element.closest("[hidden], [inert]"));
@@ -19,6 +23,7 @@ export function useModalFocus<T extends HTMLElement>(open: boolean, onClose: () 
     initial.focus({ preventScroll: true });
 
     function handleKey(event: KeyboardEvent) {
+      if (event.defaultPrevented || openDialogs.at(-1) !== dialog) return;
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
@@ -39,8 +44,10 @@ export function useModalFocus<T extends HTMLElement>(open: boolean, onClose: () 
     document.addEventListener("keydown", handleKey);
     return () => {
       document.removeEventListener("keydown", handleKey);
-      document.body.style.overflow = previousOverflow;
-      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+      const wasTop = openDialogs.at(-1) === dialog;
+      openDialogs.splice(openDialogs.indexOf(dialog), 1);
+      if (!openDialogs.length) document.body.style.overflow = previousOverflow;
+      if (wasTop && previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
     };
   }, [open]);
 

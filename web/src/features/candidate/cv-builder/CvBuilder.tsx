@@ -8,11 +8,10 @@ import { useUnsavedChanges } from "../../../shared/useUnsavedChanges";
 import type { CandidateCvRecord } from "../CandidateCvPanel";
 import type { CandidateProfile } from "../CandidateProfilePage";
 import type { ParsedCvReviewData } from "../ParsedCvReview";
-import { CvLivePreview } from "./CvLivePreview";
 import { AvatarCropModal } from "./AvatarCropModal";
+import { CvFormEditor } from "./CvFormEditor";
+import { CvLivePreview } from "./CvLivePreview";
 import { CvTemplateGallery } from "./CvTemplateGallery";
-import { CV_WRITING_SUGGESTIONS, type CvWritingSuggestion } from "./cvSuggestions";
-import { extractCvFromPdfBytes } from "./pdfExtract";
 import {
   ACCENT_PRESETS,
   computeCvCompleteness,
@@ -44,15 +43,26 @@ import {
   type TemplateId,
 } from "./cvDocument";
 import { CvImportLimitError, importParsedCv, prefillCvProfile } from "./cvImport";
+import {
+  fetchProfileAvatarAsDataUrl,
+  parseCvLinks,
+  stripRichTextToPlain,
+  syncCvToCandidateProfile,
+} from "./cvProfileSync";
+import { CV_WRITING_SUGGESTIONS, type CvWritingSuggestion } from "./cvSuggestions";
+import { extractCvFromPdfBytes } from "./pdfExtract";
 
 type Props = {
   session: AuthSession;
   cvs: CandidateCvRecord[];
+  profile?: CandidateProfile | null;
+  autoPrefillProfile?: boolean;
   initialDraft?: CvDraftRecord | null;
   initialDoc?: CvDocument | null;
   initialReferencePdfBytes?: Uint8Array | null;
   initialReferencePdfTitle?: string;
   onDraftSaved?: (draft: CvDraftRecord) => void;
+  onProfileUpdated?: (profile: CandidateProfile) => void;
   onCvUploaded?: () => void;
   onSwitchToOverlayEditor?: (bytes: Uint8Array, title: string) => void;
   onClose: () => void;
@@ -61,10 +71,15 @@ type Props = {
 
 type PendingDraft = { doc: CvDocument; fromFile: boolean; message: string; autoRefBytes?: Uint8Array };
 type PreviewState = { blob: Blob; url: string; snapshot: string };
-type SidebarTab = "design" | "sections" | "suggest" | "check";
+type SidebarTab = "content" | "design" | "sections" | "suggest";
+type ZoomSetting = "fit" | 0.75 | 0.9 | 1;
+type SectionKey = BodySection | "header";
 
 const MAX_UNDO_HISTORY = 30;
-const ZOOM_OPTIONS = [0.75, 0.9, 1] as const;
+const A4_WIDTH_PX = 794;
+const A4_HEIGHT_PX = 1123;
+const ZOOM_OPTIONS: readonly ZoomSetting[] = ["fit", 0.75, 0.9, 1];
+const SIDEBAR_SECTION_SET = new Set<BodySection>(["skills", "languages", "certificates", "hobbies"]);
 
 const FONT_FAMILY_LABELS: Record<CvFontFamily, string> = {
   sans: "Noto Sans (Hiện đại)",
@@ -101,6 +116,11 @@ function download(blob: Blob, name: string) {
 
 function filename(doc: CvDocument) {
   return (doc.title.trim() || doc.fullName.trim() || "cv").replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").slice(0, 100);
+}
+
+function hasAnyIdentityText(doc: CvDocument): boolean {
+  return [doc.fullName, doc.headline, doc.email, doc.phone, doc.location, doc.links, doc.introduction]
+    .some(value => value.trim().length > 0);
 }
 
 function TemplateMiniWireframe({ id, accent }: { id: TemplateId; accent: string }) {
@@ -162,22 +182,28 @@ function TemplateMiniWireframe({ id, accent }: { id: TemplateId; accent: string 
 export default function CvBuilder({
   session,
   cvs,
+  profile,
+  autoPrefillProfile = false,
   initialDraft = null,
   initialDoc = null,
   initialReferencePdfBytes = null,
   initialReferencePdfTitle = "PDF gốc",
   onDraftSaved,
+  onProfileUpdated,
   onCvUploaded,
   onSwitchToOverlayEditor,
   onClose,
   onLogout,
 }: Props) {
-  const initialDocument = useMemo(
-    () => (initialDraft ? fromServerDraft(initialDraft) : initialDoc ?? createCvDocument()),
-    [initialDraft, initialDoc],
-  );
+  const initialDocument = useMemo(() => {
+    if (initialDraft) return fromServerDraft(initialDraft);
+    if (initialDoc) return initialDoc;
+    const blank = createCvDocument();
+    return profile ? prefillCvProfile(blank, profile) : blank;
+  }, [initialDraft, initialDoc, profile]);
 
   const [activeDraft, setActiveDraft] = useState<CvDraftRecord | null>(initialDraft);
+  const [loadedProfile, setLoadedProfile] = useState<CandidateProfile | null>(profile ?? null);
   const [doc, setDoc] = useState<CvDocument>(initialDocument);
   const [undoStack, setUndoStack] = useState<CvDocument[]>([]);
   const [redoStack, setRedoStack] = useState<CvDocument[]>([]);
@@ -187,22 +213,30 @@ export default function CvBuilder({
   const [autoSaving, setAutoSaving] = useState(false);
   const [autoSavedLabel, setAutoSavedLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(() =>
+    !initialDraft && !initialDoc && profile ? "Đã tự động điền thông tin từ Hồ sơ cá nhân." : null,
+  );
   const [pending, setPending] = useState<PendingDraft | null>(null);
   const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const [switchingToOverlay, setSwitchingToOverlay] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [syncAvatarChecked, setSyncAvatarChecked] = useState(true);
   const [referencePdfBytes, setReferencePdfBytes] = useState<Uint8Array | null>(initialReferencePdfBytes);
   const [referencePdfUrl, setReferencePdfUrl] = useState<string | null>(null);
   const [referencePdfTitle, setReferencePdfTitle] = useState(initialReferencePdfTitle);
   const [showReferencePdf, setShowReferencePdf] = useState(Boolean(initialReferencePdfBytes));
-  const [mobilePane, setMobilePane] = useState<"tools" | "canvas">("canvas");
-  const [sidebarTab, setSidebarTab] = useState<SidebarTab>("design");
+  const [mobilePane, setMobilePane] = useState<"tools" | "canvas">("tools");
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>("content");
+  const [activeSection, setActiveSection] = useState<SectionKey | null>("header");
   const [previewMode, setPreviewMode] = useState<"canvas" | "pdf">("canvas");
+  const [previewEditMode, setPreviewEditMode] = useState<"edit" | "view">("edit");
   const [preview, setPreview] = useState<PreviewState | null>(null);
-  const [zoom, setZoom] = useState<number>(0.9);
+  const [zoomSetting, setZoomSetting] = useState<ZoomSetting>("fit");
+  const [deskWidth, setDeskWidth] = useState<number>(A4_WIDTH_PX + 48);
+  const [paperHeight, setPaperHeight] = useState<number>(A4_HEIGHT_PX);
   const [externalAiConsent, setExternalAiConsent] = useState(false);
   const [dragSectionIndex, setDragSectionIndex] = useState<number | null>(null);
   const [dropSectionIndex, setDropSectionIndex] = useState<number | null>(null);
@@ -218,6 +252,11 @@ export default function CvBuilder({
   docRef.current = doc;
   const activeDraftRef = useRef(activeDraft);
   activeDraftRef.current = activeDraft;
+  const userEditedRef = useRef(false);
+  const lastUndoBucketRef = useRef<{ key: string; at: number } | null>(null);
+  const autoPrefillRunRef = useRef(false);
+  const deskRef = useRef<HTMLDivElement | null>(null);
+  const paperRef = useRef<HTMLDivElement | null>(null);
 
   const currentSnapshot = JSON.stringify(doc);
   const dirty = currentSnapshot !== checkpoint;
@@ -225,6 +264,21 @@ export default function CvBuilder({
   const templateMeta = TEMPLATE_META[doc.templateId];
   const completeness = useMemo(() => computeCvCompleteness(doc), [doc]);
   const suggestions = CV_WRITING_SUGGESTIONS[doc.language];
+
+  const effectiveZoom = useMemo(() => {
+    if (zoomSetting !== "fit") return zoomSetting;
+    const available = Math.max(320, deskWidth - 32);
+    return Math.max(0.55, Math.min(1, Number((available / A4_WIDTH_PX).toFixed(3))));
+  }, [deskWidth, zoomSetting]);
+
+  const estimatedPages = Math.max(1, Math.ceil((paperHeight - 12) / A4_HEIGHT_PX));
+  const pageBreakOffsets = useMemo(() => {
+    const offsets: number[] = [];
+    for (let y = A4_HEIGHT_PX; y < paperHeight - 12; y += A4_HEIGHT_PX) {
+      offsets.push(y);
+    }
+    return offsets;
+  }, [paperHeight]);
 
   useEffect(() => {
     active.current = true;
@@ -234,6 +288,95 @@ export default function CvBuilder({
       if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (profile) {
+      setLoadedProfile(profile);
+    }
+  }, [profile]);
+
+  // Auto-prefill profile info + avatar when creating a brand-new CV.
+  useEffect(() => {
+    if (initialDraft || initialDoc) return;
+    if (!autoPrefillProfile && !profile) return;
+    if (autoPrefillRunRef.current && profile === undefined) return;
+
+    const abort = new AbortController();
+    let cancelled = false;
+
+    void (async () => {
+      let resolvedProfile = profile ?? null;
+      if (!resolvedProfile && autoPrefillProfile && !autoPrefillRunRef.current) {
+        autoPrefillRunRef.current = true;
+        try {
+          resolvedProfile = await apiRequest<CandidateProfile>("/api/v2/candidates/me", {
+            accessToken: session.accessToken,
+            signal: abort.signal,
+          });
+        } catch (err) {
+          if (err instanceof ApiClientError && err.status === 401) {
+            onLogout?.();
+          }
+          resolvedProfile = null;
+        }
+      }
+      if (cancelled || !active.current || abort.signal.aborted || !resolvedProfile) return;
+
+      autoPrefillRunRef.current = true;
+      setLoadedProfile(resolvedProfile);
+
+      const prefilledText = prefillCvProfile(docRef.current, resolvedProfile);
+      const changedText = JSON.stringify(prefilledText) !== JSON.stringify(docRef.current);
+      if (changedText) {
+        docRef.current = prefilledText;
+        setDoc(prefilledText);
+        if (!userEditedRef.current) {
+          setCheckpoint(JSON.stringify(prefilledText));
+        }
+        setNotice("Đã tự động điền thông tin từ Hồ sơ cá nhân.");
+      }
+
+      if (resolvedProfile.avatarUrl && !docRef.current.photoDataUrl) {
+        const avatarDataUrl = await fetchProfileAvatarAsDataUrl(resolvedProfile, session.accessToken, abort.signal);
+        if (cancelled || !active.current || abort.signal.aborted || !avatarDataUrl) return;
+        if (!docRef.current.photoDataUrl) {
+          const withPhoto = prefillCvProfile(docRef.current, resolvedProfile, { photoDataUrl: avatarDataUrl });
+          docRef.current = withPhoto;
+          setDoc(withPhoto);
+          if (!userEditedRef.current) {
+            setCheckpoint(JSON.stringify(withPhoto));
+          }
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      abort.abort();
+    };
+  }, [autoPrefillProfile, initialDoc, initialDraft, onLogout, profile, session.accessToken]);
+
+  useEffect(() => {
+    if (typeof ResizeObserver === "undefined") return;
+    const deskNode = deskRef.current;
+    const paperNode = paperRef.current;
+    if (!deskNode && !paperNode) return;
+
+    const observer = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        if (entry.target === deskNode) {
+          const width = entry.contentRect.width;
+          if (width > 0) setDeskWidth(width);
+        } else if (entry.target === paperNode) {
+          const height = entry.contentRect.height;
+          if (height > 0) setPaperHeight(height);
+        }
+      }
+    });
+    if (deskNode) observer.observe(deskNode);
+    if (paperNode) observer.observe(paperNode);
+    return () => observer.disconnect();
+  }, [previewMode, showReferencePdf]);
 
   useEffect(() => {
     if (!referencePdfBytes) {
@@ -249,7 +392,7 @@ export default function CvBuilder({
 
   // Debounced auto-save when editing an existing server draft cleanly.
   useEffect(() => {
-    if (!activeDraft || !dirty || busy || pending || pendingAvatarFile || galleryOpen || uploadModalOpen) return;
+    if (!activeDraft || !dirty || busy || pending || pendingAvatarFile || galleryOpen || uploadModalOpen || syncModalOpen) return;
     const timer = window.setTimeout(() => {
       const targetDraft = activeDraftRef.current;
       if (!targetDraft || operation.current) return;
@@ -271,8 +414,9 @@ export default function CvBuilder({
           activeDraftRef.current = saved;
           onDraftSaved?.(saved);
           const unchangedSinceSend = JSON.stringify(docRef.current) === snapshotAtSend;
+          // Undo during the request can return the editor to the previous checkpoint.
+          setCheckpoint(snapshotAtSend);
           if (unchangedSinceSend) {
-            setCheckpoint(snapshotAtSend);
             setAutoSavedLabel("Tự động lưu ✓");
           }
           shouldRunQueuedManualSave = pendingManualSaveRef.current && !unchangedSinceSend;
@@ -302,7 +446,7 @@ export default function CvBuilder({
       })();
     }, 2500);
     return () => window.clearTimeout(timer);
-  }, [activeDraft, busy, currentSnapshot, dirty, galleryOpen, onDraftSaved, onLogout, pending, pendingAvatarFile, session.accessToken, uploadModalOpen]);
+  }, [activeDraft, busy, currentSnapshot, dirty, galleryOpen, onDraftSaved, onLogout, pending, pendingAvatarFile, session.accessToken, syncModalOpen, uploadModalOpen]);
 
   const shortcutRef = useRef({
     busy,
@@ -355,13 +499,20 @@ export default function CvBuilder({
     setPreviewMode("canvas");
   }
 
-  function commitDoc(next: CvDocument, recordHistory = true) {
-    if (JSON.stringify(next) === currentSnapshot) return;
+  function commitDoc(next: CvDocument, coalesceKey?: string) {
+    if (JSON.stringify(next) === JSON.stringify(docRef.current)) return;
+    userEditedRef.current = true;
     invalidatePreview();
-    if (recordHistory) {
-      setUndoStack(prev => [...prev.slice(-(MAX_UNDO_HISTORY - 1)), doc]);
-      setRedoStack([]);
+    const now = Date.now();
+    const bucket = lastUndoBucketRef.current;
+    const shouldCoalesce = Boolean(coalesceKey && bucket && bucket.key === coalesceKey && now - bucket.at < 800);
+    if (!shouldCoalesce) {
+      setUndoStack(prev => [...prev.slice(-(MAX_UNDO_HISTORY - 1)), docRef.current]);
+      lastUndoBucketRef.current = coalesceKey ? { key: coalesceKey, at: now } : null;
+    } else if (bucket) {
+      lastUndoBucketRef.current = { key: bucket.key, at: now };
     }
+    setRedoStack([]);
     setDoc(next);
     setError(null);
   }
@@ -369,9 +520,11 @@ export default function CvBuilder({
   function handleUndo() {
     if (undoStack.length === 0 || busy) return;
     const previous = undoStack[undoStack.length - 1];
+    userEditedRef.current = true;
+    lastUndoBucketRef.current = null;
     invalidatePreview();
     setUndoStack(prev => prev.slice(0, -1));
-    setRedoStack(prev => [...prev.slice(-(MAX_UNDO_HISTORY - 1)), doc]);
+    setRedoStack(prev => [...prev.slice(-(MAX_UNDO_HISTORY - 1)), docRef.current]);
     setDoc(previous);
     setError(null);
   }
@@ -379,9 +532,11 @@ export default function CvBuilder({
   function handleRedo() {
     if (redoStack.length === 0 || busy) return;
     const restored = redoStack[redoStack.length - 1];
+    userEditedRef.current = true;
+    lastUndoBucketRef.current = null;
     invalidatePreview();
     setRedoStack(prev => prev.slice(0, -1));
-    setUndoStack(prev => [...prev.slice(-(MAX_UNDO_HISTORY - 1)), doc]);
+    setUndoStack(prev => [...prev.slice(-(MAX_UNDO_HISTORY - 1)), docRef.current]);
     setDoc(restored);
     setError(null);
   }
@@ -421,9 +576,13 @@ export default function CvBuilder({
       } else if (failure instanceof ApiClientError) {
         if (kind === "save" && failure.status === 409) {
           setError("Bản nháp đã được cập nhật ở nơi khác. Hãy đóng và mở lại bản nháp mới nhất trước khi lưu.");
+        } else if (kind === "syncProfile" && failure.status === 409) {
+          setError("Hồ sơ cá nhân đã được cập nhật ở nơi khác. Vui lòng thử lại.");
         } else {
           setError(failure.error.message);
         }
+      } else if (failure instanceof Error && kind === "syncProfile" && failure.message) {
+        setError(failure.message);
       } else {
         setError(
           kind === "pdf"
@@ -434,7 +593,9 @@ export default function CvBuilder({
                 ? "Chưa lưu được bản nháp lên tài khoản. Vui lòng thử lại hoặc tải file nháp dự phòng."
                 : kind === "upload"
                   ? "Chưa lưu được PDF vào thư viện CV. Bạn vẫn có thể tải PDF về máy và thử lại."
-                  : "Không lấy được dữ liệu. Nội dung hiện tại vẫn được giữ; vui lòng thử lại.",
+                  : kind === "syncProfile"
+                    ? "Chưa đồng bộ được về Hồ sơ cá nhân. Vui lòng kiểm tra dữ liệu và thử lại."
+                    : "Không lấy được dữ liệu. Nội dung hiện tại vẫn được giữ; vui lòng thử lại.",
         );
       }
     } finally {
@@ -462,7 +623,7 @@ export default function CvBuilder({
       if (bytes.length < 5 || bytes[0] !== 0x25 || bytes[1] !== 0x50 || bytes[2] !== 0x44 || bytes[3] !== 0x46 || bytes[4] !== 0x2d) {
         throw new CvImportLimitError("Tệp đã chọn không phải file PDF hợp lệ (%PDF-).");
       }
-      const result = await extractCvFromPdfBytes(bytes, doc);
+      const result = await extractCvFromPdfBytes(bytes, docRef.current);
       if (!active.current || signal.aborted) return;
       setReferencePdfTitle(file.name);
       if (result.likelyScanned) {
@@ -475,23 +636,51 @@ export default function CvBuilder({
         doc: result.doc,
         fromFile: false,
         autoRefBytes: bytes,
-        message: `Đã trích xuất ${result.extractedLines} dòng từ "${file.name}" (${result.pageCount} trang) và mở khung PDF gốc để đối chiếu.`,
+        message: result.pagesRead < result.pageCount
+          ? `Chỉ đọc ${result.pagesRead} trang đầu trong ${result.pageCount} trang của "${file.name}". Hãy kiểm tra PDF gốc và bổ sung các trang còn lại.`
+          : `Đã đọc ${result.extractedLines} dòng từ ${result.pageCount} trang của "${file.name}". Hãy đối chiếu các mục với PDF gốc.`,
       });
     });
   }
 
   async function prefill() {
     await run("profile", async signal => {
-      const profile = await apiRequest<CandidateProfile>("/api/v2/candidates/me", {
+      const fetched = await apiRequest<CandidateProfile>("/api/v2/candidates/me", {
         accessToken: session.accessToken,
         signal,
       });
       if (!active.current || signal.aborted) return;
-      setPending({
-        doc: prefillCvProfile(doc, profile),
-        fromFile: false,
-        message: "Đã áp dụng thông tin từ hồ sơ cá nhân. Kiểm tra trước khi tạo PDF.",
+      setLoadedProfile(fetched);
+      const avatarDataUrl = fetched.avatarUrl
+        ? await fetchProfileAvatarAsDataUrl(fetched, session.accessToken, signal)
+        : "";
+      if (!active.current || signal.aborted) return;
+
+      const updatedDoc = prefillCvProfile(docRef.current, fetched, {
+        photoDataUrl: avatarDataUrl || undefined,
+        overwriteExisting: true,
       });
+      const message = "Đã áp dụng thông tin từ hồ sơ cá nhân. Kiểm tra trước khi tạo PDF.";
+      if (dirty || hasAnyIdentityText(docRef.current)) {
+        setPending({ doc: updatedDoc, fromFile: false, message });
+      } else {
+        commitDoc(updatedDoc);
+        setNotice(message);
+      }
+    });
+  }
+
+  async function confirmSyncToProfile() {
+    await run("syncProfile", async signal => {
+      const updated = await syncCvToCandidateProfile(docRef.current, session, {
+        syncAvatar: syncAvatarChecked && Boolean(docRef.current.photoDataUrl),
+        signal,
+      });
+      if (!active.current || signal.aborted) return;
+      setLoadedProfile(updated);
+      onProfileUpdated?.(updated);
+      setSyncModalOpen(false);
+      setNotice("Đã đồng bộ thông tin về Hồ sơ cá nhân.");
     });
   }
 
@@ -508,7 +697,7 @@ export default function CvBuilder({
       if (review.status !== "CONFIRMED") {
         throw new CvImportLimitError("CV này chưa được xác nhận sau phân tích nên không thể nhập tự động.");
       }
-      setPending({ doc: importParsedCv(doc, review.payload), fromFile: false, message: importNotice });
+      setPending({ doc: importParsedCv(docRef.current, review.payload), fromFile: false, message: importNotice });
     });
   }
 
@@ -629,7 +818,7 @@ export default function CvBuilder({
       if (!activePreview || !active.current || signal.aborted) return;
       if (activePreview.blob.size > 10 * 1024 * 1024) {
         throw new CvImportLimitError(
-          "File PDF tạo ra vượt quá giới hạn 10 MiB. Hãy thu gọn nội dung hoặc dùng ảnh đại diện nhẹ hơn."
+          "File PDF tạo ra vượt quá giới hạn 10 MiB. Hãy thu gọn nội dung hoặc dùng ảnh đại diện nhẹ hơn.",
         );
       }
       const pdfFile = new File([activePreview.blob], `${filename(doc)}.pdf`, { type: "application/pdf" });
@@ -661,6 +850,8 @@ export default function CvBuilder({
         introduction: suggestion.content,
         hiddenSections: doc.hiddenSections.filter(s => s !== "introduction"),
       });
+      setActiveSection("introduction");
+      setSidebarTab("content");
       setNotice("Đã điền mẫu mục tiêu nghề nghiệp. Bạn có thể chỉnh sửa lại theo đúng kinh nghiệm của mình.");
       return;
     }
@@ -670,6 +861,8 @@ export default function CvBuilder({
         skills: suggestion.content,
         hiddenSections: doc.hiddenSections.filter(s => s !== "skills"),
       });
+      setActiveSection("skills");
+      setSidebarTab("content");
       setNotice("Đã chèn mẫu phân nhóm kỹ năng.");
       return;
     }
@@ -683,6 +876,8 @@ export default function CvBuilder({
       [target]: [...doc[target], entry],
       hiddenSections: doc.hiddenSections.filter(s => s !== target),
     });
+    setActiveSection(target);
+    setSidebarTab("content");
     setNotice(`Đã thêm gợi ý vào mục ${getSectionLabel(target, doc.language)}.`);
   }
 
@@ -719,117 +914,140 @@ export default function CvBuilder({
   }
 
   const previewReady = Boolean(preview && preview.snapshot === currentSnapshot);
+  const parsedLinksForSync = useMemo(() => parseCvLinks(doc.links), [doc.links]);
+  const isTwoCol = doc.templateId === "modern" || doc.templateId === "executive";
 
   return (
     <>
-      <Modal
-        open={!pending && !discarding && !galleryOpen && !uploadModalOpen && !pendingAvatarFile}
-        onClose={requestClose}
-        title="Trình tạo CV theo mẫu"
-        eyebrow={templateMeta.badge}
-        description="Nhấp trực tiếp vào từng mục trên trang giấy CV để chỉnh sửa, kéo thả đổi bố cục, lưu bản nháp và tải xuống PDF."
-        size="full"
-        closeDisabled={Boolean(busy)}
-        closeLabel="Đóng trình tạo CV"
+      <div
+        role="region"
+        aria-label="Trình tạo CV theo mẫu"
+        className="fixed inset-0 z-40 flex h-screen w-screen flex-col overflow-hidden bg-[#e5eaf0] text-ink-900"
       >
-        <div className="space-y-3 py-3">
-          {/* TopCV-style sticky editor action bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border-subtle bg-slate-50 px-3.5 py-2.5">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
-              <input
-                type="text"
-                aria-label="Tên bản CV"
-                maxLength={scalarLimits.title}
-                value={doc.title}
-                placeholder="Đặt tên CV (VD: Backend Engineer 2026)"
-                disabled={Boolean(busy)}
-                onChange={event => commitDoc({ ...doc, title: event.target.value })}
-                className="h-9 min-w-[210px] flex-1 max-w-xs rounded-lg border border-border-strong bg-white px-3 text-sm font-semibold text-ink-900 focus:border-brand-600 focus:outline-none"
-              />
-              <span className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-ink-600 border border-border-subtle">
-                {autoSaving
-                  ? "Đang tự lưu…"
-                  : dirty
-                    ? "Có thay đổi chưa lưu"
-                    : activeDraft
-                      ? (autoSavedLabel ?? `Đã lưu trên tài khoản (v${activeDraft.version + 1})`)
-                      : "Bản mới chưa lưu"}
-              </span>
-              <div className="flex items-center gap-1" role="group" aria-label="Lịch sử chỉnh sửa">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={Boolean(busy) || undoStack.length === 0}
-                  onClick={handleUndo}
-                >
-                  ↶ Hoàn tác
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={Boolean(busy) || redoStack.length === 0}
-                  onClick={handleRedo}
-                >
-                  ↷ Làm lại
-                </Button>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="secondary" disabled={Boolean(busy)} onClick={() => void saveToServer()}>
-                {busy === "save" ? "Đang lưu…" : activeDraft ? "Cập nhật bản nháp" : "Lưu bản nháp"}
-              </Button>
-              <Button size="sm" variant="secondary" disabled={Boolean(busy)} onClick={() => void generatePdfPreview()}>
-                {busy === "pdf" && previewMode !== "pdf" ? "Đang tạo PDF…" : "Tạo bản xem trước PDF"}
-              </Button>
-              <Button size="sm" variant="primary" disabled={Boolean(busy)} onClick={() => void downloadPdfDirect()}>
-                {busy === "pdf" ? "Đang xuất…" : "Tải xuống PDF"}
+        {/* Sticky Top Studio Header Bar */}
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border-subtle bg-white px-4 py-2.5 shadow-2xs">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="Đóng trình tạo CV"
+              disabled={Boolean(busy)}
+              onClick={requestClose}
+            >
+              ← CV của tôi
+            </Button>
+            <input
+              type="text"
+              aria-label="Tên bản CV"
+              maxLength={scalarLimits.title}
+              value={doc.title}
+              placeholder="Đặt tên CV (VD: Backend Engineer 2026)"
+              disabled={Boolean(busy)}
+              onChange={event => commitDoc({ ...doc, title: event.target.value }, "docTitle")}
+              className="h-9 min-w-[190px] flex-1 max-w-xs rounded-lg border border-border-strong bg-white px-3 text-sm font-semibold text-ink-900 focus:border-brand-600 focus:outline-none"
+            />
+            <span className="rounded-md border border-border-subtle bg-slate-50 px-2.5 py-1 text-xs font-medium text-ink-600">
+              {autoSaving
+                ? "Đang tự lưu…"
+                : dirty
+                  ? "Có thay đổi chưa lưu"
+                  : activeDraft
+                    ? (autoSavedLabel ?? `Đã lưu trên tài khoản (v${activeDraft.version + 1})`)
+                    : "Bản mới chưa lưu"}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setSidebarTab("suggest");
+                setMobilePane("tools");
+              }}
+              className="cursor-pointer rounded-md border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-800 hover:bg-brand-100"
+            >
+              Hoàn thiện {completeness.score}%
+            </button>
+            <div className="flex items-center gap-1" role="group" aria-label="Lịch sử chỉnh sửa">
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={Boolean(busy) || undoStack.length === 0}
+                onClick={handleUndo}
+              >
+                ↶ Hoàn tác
               </Button>
               <Button
                 size="sm"
-                variant="secondary"
-                disabled={Boolean(busy)}
-                onClick={() => {
-                  if (!validateBeforePdf()) return;
-                  setError(null);
-                  setUploadModalOpen(true);
-                }}
+                variant="ghost"
+                disabled={Boolean(busy) || redoStack.length === 0}
+                onClick={handleRedo}
               >
-                Lưu vào thư viện CV
+                ↷ Làm lại
               </Button>
             </div>
           </div>
 
-          {error && <ErrorBanner message={error} />}
-          {notice && (
-            <p role="status" className="m-0 rounded-lg border border-brand-100 bg-brand-50 px-3.5 py-2.5 text-sm text-brand-900">
-              {notice}
-            </p>
-          )}
-
-          {/* Mobile workspace switcher */}
-          <div className="flex gap-2 lg:hidden" role="group" aria-label="Chế độ trình tạo CV">
-            <Button variant={mobilePane === "canvas" ? "primary" : "secondary"} size="sm" onClick={() => setMobilePane("canvas")}>
-              Trang CV A4
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="secondary" disabled={Boolean(busy)} onClick={() => void saveToServer()}>
+              {busy === "save" ? "Đang lưu…" : activeDraft ? "Cập nhật bản nháp" : "Lưu bản nháp"}
             </Button>
-            <Button variant={mobilePane === "tools" ? "primary" : "secondary"} size="sm" onClick={() => setMobilePane("tools")}>
-              Thiết kế & Gợi ý
+            <Button size="sm" variant="secondary" disabled={Boolean(busy)} onClick={() => void generatePdfPreview()}>
+              {busy === "pdf" && previewMode !== "pdf" ? "Đang tạo PDF…" : "Tạo bản xem trước PDF"}
+            </Button>
+            <Button size="sm" variant="primary" disabled={Boolean(busy)} onClick={() => void downloadPdfDirect()}>
+              {busy === "pdf" ? "Đang xuất…" : "Tải xuống PDF"}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={Boolean(busy)}
+              onClick={() => {
+                if (!validateBeforePdf()) return;
+                setError(null);
+                setUploadModalOpen(true);
+              }}
+            >
+              Lưu vào thư viện CV
             </Button>
           </div>
+        </header>
 
-          {/* TopCV Split Studio: Left Sidebar Tools + Right/Center WYSIWYG A4 Canvas */}
-          <div className="grid min-w-0 gap-4 lg:grid-cols-[330px_minmax(0,1fr)]">
-            <aside
-              aria-label="Thanh công cụ thiết kế CV"
-              className={`${mobilePane === "tools" ? "block" : "hidden"} min-w-0 space-y-3 rounded-lg border border-border-subtle bg-slate-50 p-3 lg:block`}
-            >
-              <div className="grid grid-cols-2 gap-1 rounded-lg bg-white p-1 border border-border-subtle" role="tablist" aria-label="Nhóm công cụ trình tạo CV">
+        {/* Status / Error Banner Strip */}
+        {((error && !uploadModalOpen && !syncModalOpen) || notice) && (
+          <div className="shrink-0 space-y-2 border-b border-border-subtle bg-white px-4 py-2">
+            {error && !uploadModalOpen && !syncModalOpen && <ErrorBanner message={error} />}
+            {notice && (
+              <p role="status" className="m-0 rounded-lg border border-brand-100 bg-brand-50 px-3.5 py-2 text-xs font-medium text-brand-900">
+                {notice}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Mobile pane switcher */}
+        <div className="flex shrink-0 gap-2 border-b border-border-subtle bg-white px-4 py-2 lg:hidden" role="group" aria-label="Chế độ trình tạo CV">
+          <Button variant={mobilePane === "tools" ? "primary" : "secondary"} size="sm" onClick={() => setMobilePane("tools")}>
+            Nội dung &amp; Thiết kế
+          </Button>
+          <Button variant={mobilePane === "canvas" ? "primary" : "secondary"} size="sm" onClick={() => setMobilePane("canvas")}>
+            Trang CV A4
+          </Button>
+        </div>
+
+        {/* Full-Height Split Studio */}
+        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[440px_minmax(0,1fr)] xl:grid-cols-[480px_minmax(0,1fr)]">
+          {/* Left Form & Design Sidebar */}
+          <aside
+            aria-label="Thanh công cụ thiết kế CV"
+            className={`${mobilePane === "tools" ? "flex" : "hidden"} min-h-0 flex-col border-r border-border-subtle bg-slate-50 lg:flex`}
+          >
+            <div className="shrink-0 border-b border-border-subtle bg-white p-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-lg border border-border-subtle bg-slate-50 p-1" role="tablist" aria-label="Nhóm công cụ trình tạo CV">
                 {(
                   [
+                    { id: "content", label: "Nội dung" },
                     { id: "design", label: "Thiết kế" },
                     { id: "sections", label: "Bố cục mục" },
                     { id: "suggest", label: "Gợi ý & Nhập" },
-                    { id: "check", label: `Hoàn thiện (${completeness.score}%)` },
                   ] as const
                 ).map(item => {
                   const selected = sidebarTab === item.id;
@@ -841,7 +1059,7 @@ export default function CvBuilder({
                       aria-selected={selected}
                       onClick={() => setSidebarTab(item.id)}
                       className={`cursor-pointer rounded-md px-2 py-1.5 text-xs font-semibold transition ${
-                        selected ? "bg-brand-600 text-white" : "text-ink-700 hover:bg-slate-100"
+                        selected ? "bg-brand-600 text-white shadow-2xs" : "text-ink-700 hover:bg-white"
                       }`}
                     >
                       {item.label}
@@ -849,12 +1067,41 @@ export default function CvBuilder({
                   );
                 })}
               </div>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto p-3.5 space-y-3">
+              {sidebarTab === "content" && (
+                <CvFormEditor
+                  doc={doc}
+                  disabled={Boolean(busy) || Boolean(pending)}
+                  busy={busy}
+                  profileSummary={
+                    loadedProfile
+                      ? { displayName: loadedProfile.displayName, hasAvatar: Boolean(loadedProfile.avatarUrl) }
+                      : null
+                  }
+                  activeSection={activeSection}
+                  onChangeDoc={commitDoc}
+                  onUploadAvatar={handleAvatarUpload}
+                  onRemoveAvatar={() => commitDoc({ ...doc, photoDataUrl: "" })}
+                  onPullFromProfile={() => void prefill()}
+                  onOpenSyncToProfile={() => {
+                    setError(null);
+                    setSyncAvatarChecked(Boolean(doc.photoDataUrl));
+                    setSyncModalOpen(true);
+                  }}
+                  onRequestSuggestion={() => {
+                    setSidebarTab("suggest");
+                    setMobilePane("tools");
+                  }}
+                />
+              )}
 
               {sidebarTab === "design" && (
                 <div className="space-y-4">
                   <div className="space-y-2 rounded-lg border border-border-subtle bg-white p-3">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="m-0 text-xs font-bold uppercase tracking-wide text-ink-800">Mẫu CV</h3>
+                      <h3 className="m-0 text-sm font-semibold text-ink-900">Mẫu CV ({templateMeta.badge})</h3>
                       <Button size="sm" variant="ghost" onClick={() => setGalleryOpen(true)}>
                         Thư viện mẫu
                       </Button>
@@ -886,7 +1133,7 @@ export default function CvBuilder({
 
                   <div className="space-y-2 rounded-lg border border-border-subtle bg-white p-3">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="m-0 text-xs font-bold uppercase tracking-wide text-ink-800">Màu chủ đạo</h3>
+                      <h3 className="m-0 text-sm font-semibold text-ink-900">Màu chủ đạo</h3>
                       <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-ink-600">
                         <span>Tùy chỉnh</span>
                         <input
@@ -908,7 +1155,7 @@ export default function CvBuilder({
                             aria-label={`Màu ${preset.label}`}
                             aria-pressed={selected}
                             onClick={() => commitDoc({ ...doc, accentColor: preset.id })}
-                            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] ${
+                            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] ${
                               selected ? "border-ink-900 bg-slate-100 font-semibold" : "border-border-subtle bg-white text-ink-600"
                             }`}
                           >
@@ -925,7 +1172,7 @@ export default function CvBuilder({
                   </div>
 
                   <div className="space-y-3 rounded-lg border border-border-subtle bg-white p-3">
-                    <h3 className="m-0 text-xs font-bold uppercase tracking-wide text-ink-800">Kiểu chữ & Ngôn ngữ CV</h3>
+                    <h3 className="m-0 text-sm font-semibold text-ink-900">Kiểu chữ và ngôn ngữ</h3>
                     <div className="space-y-2 text-xs">
                       <div>
                         <span className="font-semibold text-ink-700">Phông chữ CV:</span>
@@ -1018,32 +1265,8 @@ export default function CvBuilder({
                   </div>
 
                   <div className="space-y-2 rounded-lg border border-border-subtle bg-white p-3">
-                    <h3 className="m-0 text-xs font-bold uppercase tracking-wide text-ink-800">Ảnh đại diện & File nháp</h3>
+                    <h3 className="m-0 text-sm font-semibold text-ink-900">Sao lưu bản nháp trên máy</h3>
                     <div className="flex flex-wrap gap-2">
-                      <label className="inline-flex cursor-pointer items-center rounded-lg border border-border-strong bg-white px-2.5 py-1.5 text-xs font-semibold text-ink-800 hover:bg-slate-50">
-                        {doc.photoDataUrl ? "Đổi ảnh thẻ" : "Tải ảnh thẻ"}
-                        <input
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp"
-                          className="sr-only"
-                          onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                            const file = e.target.files?.[0];
-                            e.target.value = "";
-                            if (file) void handleAvatarUpload(file);
-                          }}
-                        />
-                      </label>
-                      {doc.photoDataUrl && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => commitDoc({ ...doc, photoDataUrl: "" })}
-                        >
-                          Xóa ảnh
-                        </Button>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-2 border-t border-border-subtle pt-2">
                       <Button size="sm" variant="secondary" disabled={Boolean(busy)} onClick={saveDraftFile}>
                         Tải file nháp
                       </Button>
@@ -1074,7 +1297,7 @@ export default function CvBuilder({
               {sidebarTab === "sections" && (
                 <div className="space-y-2.5 rounded-lg border border-border-subtle bg-white p-3">
                   <div>
-                    <h3 className="m-0 text-xs font-bold uppercase tracking-wide text-ink-800">Quản lý & Sắp xếp mục</h3>
+                    <h3 className="m-0 text-sm font-semibold text-ink-900">Sắp xếp các mục</h3>
                     <p className="m-0 mt-0.5 text-[11px] text-ink-500">
                       Kéo thả hoặc bật/tắt các mục hiển thị trên CV.
                     </p>
@@ -1084,6 +1307,11 @@ export default function CvBuilder({
                       const isHidden = doc.hiddenSections.includes(section);
                       const isDragged = dragSectionIndex === index;
                       const isDropTarget = dropSectionIndex === index && dragSectionIndex !== index;
+                      const columnLabel = isTwoCol
+                        ? SIDEBAR_SECTION_SET.has(section)
+                          ? "Cột trái"
+                          : "Cột chính"
+                        : null;
                       return (
                         <div
                           key={section}
@@ -1122,6 +1350,11 @@ export default function CvBuilder({
                               />
                               <span className="truncate font-semibold">{SECTION_LABELS[section]}</span>
                             </label>
+                            {columnLabel && (
+                              <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-ink-500">
+                                {columnLabel}
+                              </span>
+                            )}
                           </div>
                           <div className="flex shrink-0 items-center gap-0.5">
                             <Button
@@ -1157,7 +1390,41 @@ export default function CvBuilder({
               {sidebarTab === "suggest" && (
                 <div className="space-y-3">
                   <div className="space-y-2.5 rounded-lg border border-border-subtle bg-white p-3">
-                    <h3 className="m-0 text-xs font-bold uppercase tracking-wide text-ink-800">Điền từ dữ liệu & File PDF</h3>
+                    <div>
+                      <div className="flex items-center justify-between text-xs font-bold text-ink-900">
+                        <span>Mức độ hoàn thiện CV</span>
+                        <span className="text-brand-700">{completeness.score}%</span>
+                      </div>
+                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                        <div
+                          className="h-full rounded-full bg-brand-600 transition-all"
+                          style={{ width: `${completeness.score}%` }}
+                        />
+                      </div>
+                    </div>
+                    <ul className="m-0 list-none space-y-1.5 p-0 text-xs">
+                      {completeness.items.map(item => (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveSection(item.section ?? "header");
+                              setSidebarTab("content");
+                            }}
+                            className="flex w-full cursor-pointer items-start justify-between gap-2 rounded bg-transparent p-1 text-left hover:bg-slate-50"
+                          >
+                            <span className={item.completed ? "text-emerald-800" : "text-ink-700"}>
+                              {item.completed ? "✓" : "○"} {item.label}
+                            </span>
+                            <span className="shrink-0 text-[11px] font-medium text-ink-400">+{item.points}%</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="space-y-2.5 rounded-lg border border-border-subtle bg-white p-3">
+                    <h3 className="m-0 text-sm font-semibold text-ink-900">Nhập nội dung từ hồ sơ hoặc PDF</h3>
                     <div className="flex flex-wrap gap-2">
                       <label
                         className={`inline-flex items-center rounded-lg border border-brand-600 bg-brand-50 px-2.5 py-1.5 text-xs font-semibold text-brand-800 ${
@@ -1209,7 +1476,7 @@ export default function CvBuilder({
                   </div>
 
                   <div className="space-y-2 rounded-lg border border-border-subtle bg-white p-3">
-                    <h3 className="m-0 text-xs font-bold uppercase tracking-wide text-ink-800">Gợi ý viết CV chuẩn</h3>
+                    <h3 className="m-0 text-sm font-semibold text-ink-900">Gợi ý viết CV</h3>
                     <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
                       {suggestions.map(item => (
                         <div key={item.id} className="space-y-1.5 rounded-lg border border-border-subtle bg-slate-50/70 p-2.5">
@@ -1232,170 +1499,189 @@ export default function CvBuilder({
                   </div>
                 </div>
               )}
+            </div>
+          </aside>
 
-              {sidebarTab === "check" && (
-                <div className="space-y-3 rounded-lg border border-border-subtle bg-white p-3">
-                  <div>
-                    <div className="flex items-center justify-between text-xs font-bold text-ink-900">
-                      <span>Mức độ hoàn thiện CV</span>
-                      <span className="text-brand-700">{completeness.score}%</span>
-                    </div>
-                    <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-200">
-                      <div
-                        className="h-full rounded-full bg-brand-600 transition-all"
-                        style={{ width: `${completeness.score}%` }}
-                      />
-                    </div>
-                  </div>
-                  <ul className="m-0 list-none space-y-2 p-0 text-xs">
-                    {completeness.items.map(item => (
-                      <li key={item.id} className="flex items-start justify-between gap-2">
-                        <span className={item.completed ? "text-emerald-800" : "text-ink-700"}>
-                          {item.completed ? "✓" : "○"} {item.label}
-                        </span>
-                        <span className="shrink-0 text-[11px] font-medium text-ink-400">+{item.points}%</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </aside>
-
-            {/* Center A4 Canvas on neutral gray TopCV background */}
-            <section
-              aria-label="Trang soạn thảo CV A4"
-              className={`${mobilePane === "canvas" ? "block" : "hidden"} min-w-0 rounded-lg border border-border-subtle bg-[#eef2f6] p-3 sm:p-5 lg:block`}
-            >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Chế độ trang CV">
+          {/* Right True-A4 Preview Desk */}
+          <section
+            aria-label="Trang soạn thảo CV A4"
+            className={`${mobilePane === "canvas" ? "flex" : "hidden"} min-h-0 flex-col bg-[#eef2f6] lg:flex`}
+          >
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-white/90 px-4 py-2">
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Chế độ trang CV">
+                <Button
+                  size="sm"
+                  variant={previewMode === "canvas" && previewEditMode === "edit" ? "primary" : "secondary"}
+                  onClick={() => {
+                    setPreviewMode("canvas");
+                    setPreviewEditMode("edit");
+                  }}
+                >
+                  Chỉnh sửa trực tiếp
+                </Button>
+                <Button
+                  size="sm"
+                  variant={previewMode === "canvas" && previewEditMode === "view" ? "primary" : "secondary"}
+                  onClick={() => {
+                    setPreviewMode("canvas");
+                    setPreviewEditMode("view");
+                  }}
+                >
+                  Chỉ xem
+                </Button>
+                <Button
+                  size="sm"
+                  variant={previewMode === "pdf" ? "primary" : "secondary"}
+                  disabled={!previewReady}
+                  onClick={() => setPreviewMode("pdf")}
+                >
+                  Xem bản PDF
+                </Button>
+                {referencePdfUrl && (
                   <Button
                     size="sm"
-                    variant={previewMode === "canvas" ? "primary" : "secondary"}
-                    onClick={() => setPreviewMode("canvas")}
+                    variant={showReferencePdf ? "primary" : "secondary"}
+                    onClick={() => setShowReferencePdf(v => !v)}
                   >
-                    Chỉnh sửa trực tiếp
+                    {showReferencePdf ? "Ẩn PDF gốc" : "Đối chiếu PDF gốc"}
                   </Button>
+                )}
+                {referencePdfBytes && onSwitchToOverlayEditor && (
                   <Button
                     size="sm"
-                    variant={previewMode === "pdf" ? "primary" : "secondary"}
-                    disabled={!previewReady}
-                    onClick={() => setPreviewMode("pdf")}
+                    variant="ghost"
+                    disabled={Boolean(busy)}
+                    onClick={() => {
+                      if (dirty) {
+                        setSwitchingToOverlay(true);
+                      } else {
+                        onSwitchToOverlayEditor(referencePdfBytes, referencePdfTitle);
+                      }
+                    }}
                   >
-                    Xem bản PDF
+                    Sửa trực tiếp trên PDF
                   </Button>
-                  {referencePdfUrl && (
-                    <Button
-                      size="sm"
-                      variant={showReferencePdf ? "primary" : "secondary"}
-                      onClick={() => setShowReferencePdf(v => !v)}
-                    >
-                      {showReferencePdf ? "Ẩn PDF gốc" : "Đối chiếu PDF gốc"}
-                    </Button>
-                  )}
-                  {referencePdfBytes && onSwitchToOverlayEditor && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={Boolean(busy)}
-                      onClick={() => {
-                        if (dirty) {
-                          setSwitchingToOverlay(true);
-                        } else {
-                          onSwitchToOverlayEditor(referencePdfBytes, referencePdfTitle);
-                        }
-                      }}
-                    >
-                      Sửa trực tiếp trên PDF
-                    </Button>
-                  )}
-                </div>
-
-                {previewMode === "canvas" ? (
-                  <div className="flex items-center gap-1.5 text-xs">
-                    <span className="text-ink-600 font-medium">Thu phóng:</span>
-                    {ZOOM_OPTIONS.map(option => (
-                      <button
-                        key={option}
-                        type="button"
-                        aria-pressed={zoom === option}
-                        onClick={() => setZoom(option)}
-                        className={`cursor-pointer rounded-md border px-2 py-1 text-[11px] font-semibold ${
-                          zoom === option
-                            ? "border-brand-600 bg-white text-brand-700"
-                            : "border-border-subtle bg-white/70 text-ink-600 hover:bg-white"
-                        }`}
-                      >
-                        {Math.round(option * 100)}%
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  previewReady &&
-                  preview && (
-                    <div className="flex flex-wrap gap-3 text-xs">
-                      <a className="font-semibold text-brand-700 underline" href={preview.url} download={`${filename(doc)}.pdf`}>
-                        Tải PDF
-                      </a>
-                      <a className="text-brand-700 underline" href={preview.url} target="_blank" rel="noopener noreferrer">
-                        Mở PDF trong tab mới
-                      </a>
-                    </div>
-                  )
                 )}
               </div>
 
+              {previewMode === "canvas" ? (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-ink-600">
+                    {estimatedPages === 1 ? "1 trang A4" : `~${estimatedPages} trang A4`}
+                  </span>
+                  <span className="text-ink-600 font-medium">Thu phóng:</span>
+                  {ZOOM_OPTIONS.map(option => (
+                    <button
+                      key={String(option)}
+                      type="button"
+                      aria-pressed={zoomSetting === option}
+                      onClick={() => setZoomSetting(option)}
+                      className={`cursor-pointer rounded-md border px-2 py-1 text-[11px] font-semibold ${
+                        zoomSetting === option
+                          ? "border-brand-600 bg-brand-50 text-brand-700"
+                          : "border-border-subtle bg-white text-ink-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      {option === "fit" ? "Vừa khung" : `${Math.round(option * 100)}%`}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                previewReady &&
+                preview && (
+                  <div className="flex flex-wrap gap-3 text-xs">
+                    <a className="font-semibold text-brand-700 underline" href={preview.url} download={`${filename(doc)}.pdf`}>
+                      Tải PDF
+                    </a>
+                    <a className="text-brand-700 underline" href={preview.url} target="_blank" rel="noopener noreferrer">
+                      Mở PDF trong tab mới
+                    </a>
+                  </div>
+                )
+              )}
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-auto p-3 sm:p-5">
               {previewMode === "pdf" && previewReady && preview ? (
                 <iframe
                   title={`Xem trước PDF ${templateMeta.name}`}
                   src={preview.url}
-                  className="h-[70vh] w-full rounded-lg border border-border-subtle bg-white shadow-sm"
+                  className="h-full min-h-[70vh] w-full rounded-lg border border-border-subtle bg-white shadow-sm"
                 />
               ) : (
-                <div className={showReferencePdf && referencePdfUrl ? "grid gap-4 xl:grid-cols-2" : ""}>
+                <div className={showReferencePdf && referencePdfUrl ? "grid h-full gap-4 xl:grid-cols-2" : "h-full"}>
                   {showReferencePdf && referencePdfUrl && (
-                    <div className="space-y-1.5">
+                    <div className="flex min-h-[65vh] flex-col space-y-1.5">
                       <div className="text-xs font-semibold text-ink-700">PDF gốc đối chiếu: {referencePdfTitle}</div>
                       <iframe
                         title={`PDF gốc ${referencePdfTitle}`}
                         src={referencePdfUrl}
-                        className="h-[70vh] w-full rounded-lg border border-border-subtle bg-white shadow-sm"
+                        className="flex-1 w-full rounded-lg border border-border-subtle bg-white shadow-sm"
                       />
                     </div>
                   )}
-                  <div className="max-h-[72vh] overflow-auto pb-4">
+                  <div ref={deskRef} className="overflow-auto pb-8">
                     <div
-                      className="mx-auto transition-transform origin-top"
+                      className="relative mx-auto"
                       style={{
-                        maxWidth: "794px",
-                        transform: zoom === 1 ? undefined : `scale(${zoom})`,
+                        width: `${Math.round(A4_WIDTH_PX * effectiveZoom)}px`,
+                        height: `${Math.round(paperHeight * effectiveZoom)}px`,
                       }}
                     >
-                      <CvLivePreview
-                        doc={doc}
-                        editable
-                        disabled={Boolean(busy) || Boolean(pending)}
-                        onChangeDoc={next => commitDoc(next)}
-                        onReorderSection={(fromIndex, toIndex) =>
-                          commitDoc({ ...doc, sectionOrder: reorderSectionOrder(doc.sectionOrder, fromIndex, toIndex) })
-                        }
-                        onMoveSection={(index, direction) =>
-                          commitDoc({ ...doc, sectionOrder: moveSectionOrder(doc.sectionOrder, index, direction) })
-                        }
-                        onUploadAvatar={file => handleAvatarUpload(file)}
-                        onRemoveAvatar={() => commitDoc({ ...doc, photoDataUrl: "" })}
-                        onRequestSuggestion={() => {
-                          setSidebarTab("suggest");
-                          setMobilePane("tools");
+                      <div
+                        ref={paperRef}
+                        style={{
+                          width: `${A4_WIDTH_PX}px`,
+                          transform: effectiveZoom === 1 ? undefined : `scale(${effectiveZoom})`,
+                          transformOrigin: "top left",
                         }}
-                      />
+                        className="relative"
+                      >
+                        <CvLivePreview
+                          doc={doc}
+                          editable={previewEditMode === "edit"}
+                          disabled={Boolean(busy) || Boolean(pending)}
+                          activeSection={activeSection}
+                          onFocusSection={section => {
+                            setActiveSection(section);
+                            setSidebarTab("content");
+                          }}
+                          onChangeDoc={commitDoc}
+                          onReorderSection={(fromIndex, toIndex) =>
+                            commitDoc({ ...doc, sectionOrder: reorderSectionOrder(doc.sectionOrder, fromIndex, toIndex) })
+                          }
+                          onMoveSection={(index, direction) =>
+                            commitDoc({ ...doc, sectionOrder: moveSectionOrder(doc.sectionOrder, index, direction) })
+                          }
+                          onUploadAvatar={file => handleAvatarUpload(file)}
+                          onRemoveAvatar={() => commitDoc({ ...doc, photoDataUrl: "" })}
+                          onRequestSuggestion={() => {
+                            setSidebarTab("suggest");
+                            setMobilePane("tools");
+                          }}
+                        />
+
+                        {pageBreakOffsets.map((offset, idx) => (
+                          <div
+                            key={offset}
+                            aria-hidden="true"
+                            style={{ top: `${offset}px` }}
+                            className="pointer-events-none absolute inset-x-0 z-20 flex items-center justify-center border-t-2 border-dashed border-amber-500/80"
+                          >
+                            <span className="-mt-3 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold text-amber-800 shadow-2xs">
+                              Ngắt trang A4 · Trang {idx + 2}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 </div>
               )}
-            </section>
-          </div>
+            </div>
+          </section>
         </div>
-      </Modal>
+      </div>
 
       <Modal
         open={galleryOpen}
@@ -1439,6 +1725,76 @@ export default function CvBuilder({
             </Button>
             <Button size="sm" variant="primary" disabled={Boolean(busy)} onClick={() => void uploadPdfToLibrary()}>
               {busy === "upload" ? "Đang lưu vào thư viện…" : "Xác nhận lưu vào thư viện CV"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={syncModalOpen}
+        onClose={() => {
+          if (!busy) setSyncModalOpen(false);
+        }}
+        title="Đồng bộ thông tin về Hồ sơ cá nhân"
+        description="Các thông tin cơ bản từ CV hiện tại sẽ cập nhật sang trang Hồ sơ ứng viên của bạn."
+        size="md"
+        closeDisabled={Boolean(busy)}
+      >
+        <div className="space-y-4 py-3">
+          {error && <ErrorBanner message={error} />}
+          <dl className="m-0 space-y-1.5 rounded-lg border border-border-subtle bg-slate-50 p-3 text-xs">
+            <div className="flex justify-between gap-3">
+              <dt className="font-semibold text-ink-600">Họ và tên:</dt>
+              <dd className="m-0 font-bold text-ink-900 text-right">{doc.fullName.trim() || "—"}</dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="font-semibold text-ink-600">Chức danh:</dt>
+              <dd className="m-0 text-ink-800 text-right">{doc.headline.trim() || "—"}</dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="font-semibold text-ink-600">Email &amp; SĐT:</dt>
+              <dd className="m-0 text-ink-800 text-right">
+                {[doc.email.trim(), doc.phone.trim()].filter(Boolean).join(" · ") || "—"}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="font-semibold text-ink-600">Địa điểm:</dt>
+              <dd className="m-0 text-ink-800 text-right">{doc.location.trim() || "—"}</dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="font-semibold text-ink-600">Liên kết:</dt>
+              <dd className="m-0 text-ink-800 text-right break-all">
+                {[parsedLinksForSync.linkedin, parsedLinksForSync.github, parsedLinksForSync.portfolio]
+                  .filter(Boolean)
+                  .join(", ") || "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="font-semibold text-ink-600">Giới thiệu:</dt>
+              <dd className="m-0 mt-0.5 text-ink-700 line-clamp-3">
+                {stripRichTextToPlain(doc.introduction).trim() || "—"}
+              </dd>
+            </div>
+          </dl>
+
+          {doc.photoDataUrl && (
+            <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border-subtle bg-white px-3 py-2 text-xs font-medium text-ink-800">
+              <input
+                type="checkbox"
+                checked={syncAvatarChecked}
+                disabled={Boolean(busy)}
+                onChange={e => setSyncAvatarChecked(e.target.checked)}
+              />
+              <span>Cập nhật luôn ảnh đại diện của Hồ sơ</span>
+            </label>
+          )}
+
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="secondary" disabled={Boolean(busy)} onClick={() => setSyncModalOpen(false)}>
+              Hủy
+            </Button>
+            <Button size="sm" variant="primary" disabled={Boolean(busy)} onClick={() => void confirmSyncToProfile()}>
+              {busy === "syncProfile" ? "Đang đồng bộ…" : "Xác nhận đồng bộ về Hồ sơ"}
             </Button>
           </div>
         </div>

@@ -13,7 +13,6 @@ export type Notification = {
 
 export type NotificationTypeInfo = {
   label: string;
-  icon: string;
   tone: "brand" | "success" | "warning" | "info" | "neutral";
 };
 
@@ -40,17 +39,17 @@ export function isApplicationNotificationType(type: string): boolean {
 export function getNotificationTypeInfo(type: string): NotificationTypeInfo {
   switch (type) {
     case "APPLICATION_SUBMITTED":
-      return { label: "Hồ sơ mới", icon: "📄", tone: "info" };
+      return { label: "Hồ sơ mới", tone: "info" };
     case "APPLICATION_STATUS_CHANGED":
-      return { label: "Cập nhật ứng tuyển", icon: "📢", tone: "brand" };
+      return { label: "Cập nhật ứng tuyển", tone: "brand" };
     case "APPLICATION_WITHDRAWN":
-      return { label: "Đã rút hồ sơ", icon: "📄", tone: "neutral" };
+      return { label: "Đã rút hồ sơ", tone: "neutral" };
     case "MATCHING_COMPLETED":
-      return { label: "Đối sánh AI", icon: "🎯", tone: "success" };
+      return { label: "Đối sánh AI", tone: "success" };
     case "COMPANY_INVITATION_ACCEPTED":
-      return { label: "Thành viên mới", icon: "👥", tone: "warning" };
+      return { label: "Thành viên mới", tone: "warning" };
     default:
-      return { label: type, icon: "🔔", tone: "neutral" };
+      return { label: "Thông báo", tone: "neutral" };
   }
 }
 

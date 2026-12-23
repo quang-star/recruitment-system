@@ -6,7 +6,7 @@ import { AuthSession } from "../../shared/auth/session";
 import { CompanyIcon, HistoryIcon, LayersIcon, ProfileIcon, SecurityIcon, SlidersIcon } from "../../shared/components/Icon";
 import { WorkspaceNavItem, WorkspaceShell } from "../../shared/layout/WorkspaceShell";
 import { EnsureRouter, routes, useSafeNavigate } from "../../shared/router";
-import { Badge, Button, Card, ErrorBanner, Modal, Tabs, cn } from "../../shared/ui";
+import { Button, Card, ErrorBanner, Modal, Tabs, cn } from "../../shared/ui";
 import { AccountSecurityPanel } from "../auth/AccountSecurityPanel";
 import { CategoryEntry } from "../recruiter/JobCategoryFields";
 import { AdminAuditPanel } from "./AdminAuditPanel";
@@ -303,7 +303,7 @@ function AdminWorkspaceEditor({ session, onLogout, tab }: { session: AuthSession
     <WorkspaceShell
       variant="recruiter"
       activeItem={tab}
-      brandLabel="Quản trị Hệ thống"
+      brandLabel="Quản trị hệ thống"
       userLabel="Admin"
       accountRoleLabel="Quản trị viên"
       accountMenuItems={[
@@ -420,9 +420,11 @@ function AdminWorkspaceEditor({ session, onLogout, tab }: { session: AuthSession
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-base font-bold text-ink-900 m-0">Danh mục nghề</h3>
-                        <Badge tone="neutral">
-                          {hasFilter ? `${filteredCategories.length}/${categories.length}` : `${entries.length} mục`}
-                        </Badge>
+                        {loadedTab === tab && (
+                          <span className="text-sm text-ink-600">
+                            {hasFilter ? `${filteredCategories.length}/${categories.length}` : `${entries.length} mục`}
+                          </span>
+                        )}
                         {pendingCount > 0 && (
                           <button
                             type="button"
@@ -447,7 +449,7 @@ function AdminWorkspaceEditor({ session, onLogout, tab }: { session: AuthSession
                     </div>
                     {statusBanners}
 
-                    <div className="grid gap-2 sm:grid-cols-[1.5fr_1fr_1fr] rounded-md border border-border-subtle bg-slate-50/70 p-2.5">
+                    <div className="grid gap-2 sm:grid-cols-[1.5fr_1fr_1fr] py-1">
                       <input
                         type="search"
                         aria-label="Tìm danh mục nghề"
@@ -497,15 +499,17 @@ function AdminWorkspaceEditor({ session, onLogout, tab }: { session: AuthSession
                       </div>
                     )}
 
-                    <CategoryTree
-                      categories={categories}
-                      matches={matchCategory}
-                      hasFilter={hasFilter}
-                      selected={selected}
-                      disabled={busy || loadedTab !== tab}
-                      onOpen={openEdit}
-                      onCreateChild={openCreateChild}
-                    />
+                    {loadedTab === tab && (
+                      <CategoryTree
+                        categories={categories}
+                        matches={matchCategory}
+                        hasFilter={hasFilter}
+                        selected={selected}
+                        disabled={busy}
+                        onOpen={openEdit}
+                        onCreateChild={openCreateChild}
+                      />
+                    )}
                   </Card>
                 );
               })()}
@@ -521,8 +525,7 @@ function AdminWorkspaceEditor({ session, onLogout, tab }: { session: AuthSession
                   categories={skillCategories.map((value) => ({ value, label: skillCategoryLabel[value] }))}
                   headerBadges={
                     <>
-                      <Badge tone="brand">Phiên bản taxonomy: {catalog.taxonomyVersion}</Badge>
-                      <Badge tone="neutral">{catalog.skills.length} kỹ năng</Badge>
+                      <span className="text-sm text-ink-600">{catalog.skills.length} kỹ năng · Phiên bản {catalog.taxonomyVersion}</span>
                     </>
                   }
                   headerActions={
@@ -556,15 +559,7 @@ function AdminWorkspaceEditor({ session, onLogout, tab }: { session: AuthSession
             onClose={closeModal}
             size="xl"
             closeDisabled={busy}
-            eyebrow={
-              selected
-                ? tab === "skills"
-                  ? "Chỉnh sửa & duyệt kỹ năng"
-                  : "Chỉnh sửa & duyệt danh mục"
-                : tab === "skills"
-                  ? "Thêm kỹ năng mới"
-                  : "Thêm danh mục mới"
-            }
+            eyebrow={selected ? (tab === "skills" ? "Duyệt kỹ năng" : "Duyệt danh mục nghề") : undefined}
             title={
               current
                 ? current.name
@@ -711,7 +706,7 @@ function AdminWorkspaceEditor({ session, onLogout, tab }: { session: AuthSession
                             setTarget(skillId);
                             setSkillPanel("edit");
                             setNotice(
-                              `Đã chọn "${canonicalName}" làm đích gộp. Nhập lý do thay đổi và nhấn "Gộp danh mục" để hoàn tất.`
+                              `Đã chọn "${canonicalName}" làm đích gộp. Nhập lý do thay đổi và nhấn "Gộp kỹ năng" để hoàn tất.`
                             );
                           }
                         : undefined

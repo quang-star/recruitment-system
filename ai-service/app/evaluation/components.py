@@ -115,8 +115,8 @@ def export_components(kit: Path, output: Path, *, variant: str = "baseline") -> 
                 row.update(finalScore=hybrid, baselineComponents=components,
                            status="BASELINE_FALLBACK" if unavailable else result.status,
                            qualityFlags=result.quality_flags + (["SEMANTIC_TEXT_UNAVAILABLE"] if unavailable else []),
-                           components=[_method_component("BASELINE", 100 if unavailable else 100 * (1 - SEMANTIC_WEIGHT), result.final_score),
-                                       _method_component("SEMANTIC", 0 if unavailable else 100 * SEMANTIC_WEIGHT, semantic_score)])
+                           components=[_method_component("BASELINE", 100 if unavailable else round(100 * (1 - SEMANTIC_WEIGHT)), result.final_score),
+                                       _method_component("SEMANTIC", 0 if unavailable else round(100 * SEMANTIC_WEIGHT), semantic_score)])
         rows.append(row)
     if any(digest(path) != hashes[name] for name, path in paths.items()):
         raise ValueError("Component inputs changed during export")

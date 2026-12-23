@@ -210,23 +210,19 @@ test("Chặng 3 - Nhánh 1: JD Tiptap, chọn đúng CV thứ 2 qua Match Widget
     await hrPage.getByLabel("Yêu cầu", { exact: true }).fill("Required: Java, Kafka, NewFrameworkX.\nPreferred: Docker.");
     await hrPage.getByLabel("Quyền lợi", { exact: true }).fill("Thưởng hiệu suất và bảo hiểm sức khỏe.");
 
-    await hrPage.getByRole("button", { name: "Tạo bản nháp", exact: true }).click();
-    await expect(hrPage.getByRole("button", { name: "Đăng JD", exact: true })).toBeVisible();
+    await hrPage.getByRole("button", { name: "Tạo bản nháp & Phân tích AI", exact: true }).click();
 
-    await hrPage.getByRole("button", { name: "Kiểm tra yêu cầu", exact: true }).click();
-    await expect(hrPage.getByRole("button", { name: "Xác nhận yêu cầu tuyển dụng", exact: true })).toBeVisible({
+    await expect(hrPage.getByRole("button", { name: "Xác nhận tiêu chí & Tiếp tục", exact: true })).toBeVisible({
       timeout: 45_000
     });
-    await hrPage.getByRole("button", { name: "Xác nhận yêu cầu tuyển dụng", exact: true }).click();
+    await hrPage.getByRole("button", { name: "Xác nhận tiêu chí & Tiếp tục", exact: true }).click();
     await expect(
-      hrPage.getByText("Đã xác nhận yêu cầu tuyển dụng. Trạng thái đăng tin sẽ cập nhật sau khi xử lý.")
+      hrPage.getByText("Đã xác nhận tiêu chí tuyển dụng. Kiểm tra bản xem trước rồi bấm Đăng tin.")
     ).toBeVisible();
 
-    await hrPage.getByRole("button", { name: "Chi tiết tin tuyển dụng", exact: true }).click();
-    await expect(async () => {
-      await hrPage.getByRole("button", { name: "Đăng JD", exact: true }).click();
-      await expect(hrPage.getByRole("button", { name: "Đóng JD", exact: true })).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 30_000 });
+    await expect(hrPage.getByRole("button", { name: "Đăng tin tuyển dụng", exact: true })).toBeEnabled({ timeout: 30_000 });
+    await hrPage.getByRole("button", { name: "Đăng tin tuyển dụng", exact: true }).click();
+    await expect(hrPage.getByRole("button", { name: "Đóng tin", exact: true })).toBeVisible({ timeout: 15_000 });
 
     // Grab jobId from URL/API for clean verification
     const jobsList = (await apiJson(hrPage, `/api/v2/public/jobs?page=0&size=5&q=${encodeURIComponent(jobTitle)}`)) as {
@@ -291,7 +287,7 @@ test("Chặng 3 - Nhánh 1: JD Tiptap, chọn đúng CV thứ 2 qua Match Widget
     await expect(candPage.getByRole("button", { name: "Ứng tuyển vị trí này" })).toHaveCount(0);
 
     // 3) HR opens Kanban, shortlists the CV, verifies analytics and closes the job.
-    await hrPage.getByRole("button", { name: /Ứng viên & Pipeline/ }).click();
+    await hrPage.getByRole("button", { name: /^Hồ sơ ứng tuyển( \(\d+\))?$/ }).click();
     const kanbanFetch = hrPage.waitForResponse(
       (res) =>
         res.request().method() === "GET" &&
@@ -302,6 +298,7 @@ test("Chặng 3 - Nhánh 1: JD Tiptap, chọn đúng CV thứ 2 qua Match Widget
     expect((await kanbanFetch).ok()).toBeTruthy();
 
     await hrPage.getByRole("button", { name: "Danh sách" }).click();
+    await hrPage.getByRole("table", { name: "Danh sách ứng viên" }).getByRole("button", { name: "Xem hồ sơ →" }).first().click();
     const detail = hrPage.locator(".application-detail");
     await expect(detail).toBeVisible({ timeout: 20_000 });
     await detail.getByRole("button", { name: "Bắt đầu xem xét", exact: true }).click();
@@ -316,7 +313,8 @@ test("Chặng 3 - Nhánh 1: JD Tiptap, chọn đúng CV thứ 2 qua Match Widget
     await expect(analyticsSection).toContainText("Tỷ lệ: 100%");
 
     // Close job -> verifies ck_jobs_lifecycle + public/apply blocking
-    await hrPage.getByRole("button", { name: "Đóng JD" }).click();
+    await hrPage.getByRole("button", { name: "Đóng tin", exact: true }).click();
+    await hrPage.getByRole("button", { name: "Xác nhận đóng tin", exact: true }).click();
     await expect(hrPage.getByText("Đã đóng")).toBeVisible();
 
     // Closed job is hidden from public search and blocks applications
@@ -342,7 +340,7 @@ test("Chặng 3 - Nhánh 1: JD Tiptap, chọn đúng CV thứ 2 qua Match Widget
     await hrPage.getByRole("button", { name: "Chi tiết tin tuyển dụng", exact: true }).click();
     await hrPage.getByRole("button", { name: "Nhân bản thành bản nháp" }).click();
     await expect(hrPage.getByLabel("Tiêu đề", { exact: true })).toHaveValue(`${jobTitle} (Bản sao)`);
-    await expect(hrPage.getByRole("button", { name: "Tạo bản nháp", exact: true })).toBeEnabled();
+    await expect(hrPage.getByRole("button", { name: "Tạo bản nháp & Phân tích AI", exact: true })).toBeEnabled();
   } finally {
     await hrPage.close();
     await candPage.close();
@@ -467,6 +465,7 @@ test("Chặng 3 - Nhánh 2 & 3: Từ chối REJECTED thu hồi CV/điểm, Ngoà
 
     await hrPage.goto(`/recruiter/jobs/${manualJob.jobId}`);
     await expect(hrPage.getByRole("table", { name: "Danh sách ứng viên" })).toContainText("Xem xét thủ công");
+    await hrPage.getByRole("table", { name: "Danh sách ứng viên" }).getByRole("button", { name: "Xem hồ sơ →" }).first().click();
     await hrPage.getByRole("button", { name: "Bắt đầu xem xét", exact: true }).click();
     await hrPage.getByRole("button", { name: "Đưa vào shortlist", exact: true }).click();
     await expect(hrPage.locator(".application-detail")).toContainText("Danh sách rút gọn");

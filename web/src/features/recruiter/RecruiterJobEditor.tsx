@@ -1,4 +1,4 @@
-import { FormEvent } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { ExternalAiConsent } from "../../shared/components/ExternalAiConsent";
 import { LayersIcon } from "../../shared/components/Icon";
 import { RichTextEditor } from "../../shared/components/RichTextEditor";
@@ -26,10 +26,16 @@ type Props = {
   canRecruit: boolean;
   canPublish: boolean;
   saving: boolean;
+  formDirty: boolean;
+  isItCategory: boolean;
+  alreadyConfirmed?: boolean;
   message: string | null;
   error: string | null;
   onUpdateForm: <K extends keyof JobForm>(key: K, value: JobForm[K]) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onSaveOnly?: () => void;
+  onAdvanceStep?: () => void;
+  onSaveAndPublish?: () => void;
   onChangeState: (job: Job, action: "publish" | "close") => void;
   onDuplicate?: (job: Job) => void;
   onSuggestionApplied: (category: CategoryChoice) => void;
@@ -61,10 +67,16 @@ export function RecruiterJobEditor({
   canRecruit,
   canPublish,
   saving,
+  formDirty,
+  isItCategory,
+  alreadyConfirmed = false,
   message,
   error,
   onUpdateForm,
   onSubmit,
+  onSaveOnly,
+  onAdvanceStep,
+  onSaveAndPublish,
   onChangeState,
   onDuplicate,
   onSuggestionApplied
@@ -74,19 +86,23 @@ export function RecruiterJobEditor({
   const knownSeniority = !form.seniorityLevel || SENIORITY_OPTIONS.some((item) => item.value === form.seniorityLevel);
   const normalizedProvince = normalizeProvinceName(form.province);
   const knownProvince = !normalizedProvince || VIETNAM_PROVINCES.some((item) => item === normalizedProvince);
+  const [advancedOpen, setAdvancedOpen] = useState<boolean>(
+    () => Boolean(form.externalAiConsent || (form.countryCode && form.countryCode !== "VN"))
+  );
+
+  useEffect(() => {
+    if (form.externalAiConsent || (form.countryCode && form.countryCode !== "VN")) {
+      setAdvancedOpen(true);
+    }
+  }, [selectedJobId, form.externalAiConsent, form.countryCode]);
 
   return (
     <Card padding="lg">
       <form className="space-y-6" onSubmit={onSubmit}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle pb-4">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-700 m-0">
-              {selectedJobId ? "Biên tập tin tuyển dụng" : "Tạo tin mới"}
-            </p>
-            <h3 className="text-lg font-bold text-ink-900 m-0 mt-0.5">
-              {selectedJobId ? "Biên tập tin tuyển dụng" : "Tạo tin tuyển dụng mới"}
-            </h3>
-          </div>
+          <h3 className="text-lg font-bold text-ink-900 m-0">
+            {selectedJobId ? "Biên tập tin tuyển dụng" : "Tạo tin tuyển dụng mới"}
+          </h3>
           {selectedJobId ? (
             <Badge tone="brand">Phiên bản v{selectedJob?.jobVersionNumber}</Badge>
           ) : (
@@ -175,28 +191,6 @@ export function RecruiterJobEditor({
               </label>
 
               <label className={labelClass}>
-                Quốc gia
-                <input
-                  className={fieldClass}
-                  pattern="[A-Z]{2}"
-                  maxLength={2}
-                  value={form.countryCode}
-                  onChange={(e) => onUpdateForm("countryCode", e.target.value.toUpperCase())}
-                />
-              </label>
-
-              <label className={labelClass + " sm:col-span-2"}>
-                Địa chỉ cụ thể
-                <input
-                  className={fieldClass}
-                  maxLength={300}
-                  placeholder="Ví dụ: Tòa FPT Tower, Cầu Giấy"
-                  value={form.locationText}
-                  onChange={(e) => onUpdateForm("locationText", e.target.value)}
-                />
-              </label>
-
-              <label className={labelClass}>
                 Hình thức
                 <select
                   className={fieldClass}
@@ -208,6 +202,17 @@ export function RecruiterJobEditor({
                   <option value="HYBRID">Hybrid (Linh hoạt)</option>
                   <option value="REMOTE">Từ xa (Remote)</option>
                 </select>
+              </label>
+
+              <label className={labelClass + " sm:col-span-2"}>
+                Địa chỉ cụ thể
+                <input
+                  className={fieldClass}
+                  maxLength={300}
+                  placeholder="Ví dụ: Tòa FPT Tower, Cầu Giấy"
+                  value={form.locationText}
+                  onChange={(e) => onUpdateForm("locationText", e.target.value)}
+                />
               </label>
 
               <label className={labelClass}>
@@ -378,7 +383,7 @@ export function RecruiterJobEditor({
           <section className="rounded-lg border border-brand-200/80 bg-white p-5 space-y-4">
             <div className="flex items-center gap-2">
               <LayersIcon size={16} className="text-brand-700 shrink-0" aria-hidden="true" />
-              <h4 className="text-sm font-bold text-ink-900 m-0">4. Ngành nghề &amp; Hỗ trợ sàng lọc tự động</h4>
+              <h4 className="text-sm font-bold text-ink-900 m-0">4. Phân loại ngành nghề</h4>
             </div>
 
             <JobCategoryFields value={form.category} onChange={(value) => onUpdateForm("category", value)} />
@@ -389,36 +394,129 @@ export function RecruiterJobEditor({
               </p>
             )}
 
-            <div className="rounded-lg border border-border-subtle bg-slate-50/70 p-3.5">
-              <ExternalAiConsent
-                checked={form.externalAiConsent}
-                disabled={saving}
-                onChange={(value) => onUpdateForm("externalAiConsent", value)}
-              />
-            </div>
+            <details
+              open={advancedOpen}
+              onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
+              className="rounded-lg border border-border-subtle bg-slate-50/70 px-4 py-3"
+            >
+              <summary className="cursor-pointer text-xs font-semibold text-ink-800 select-none">
+                Tùy chọn nâng cao (Quốc gia, AI bên ngoài &amp; Gợi ý ngành)
+              </summary>
+              <div className="mt-4 space-y-4">
+                <div className="max-w-[180px]">
+                  <label className={labelClass}>
+                    Quốc gia
+                    <input
+                      className={fieldClass}
+                      pattern="[A-Z]{2}"
+                      maxLength={2}
+                      value={form.countryCode}
+                      onChange={(e) => onUpdateForm("countryCode", e.target.value.toUpperCase())}
+                    />
+                  </label>
+                </div>
 
-            <CareerCategorySuggestions
-              draft={form}
-              userId={session.userId}
-              companyId={companyId}
-              jobId={selectedJobId}
-              jobVersionId={selectedJob?.jobVersionId ?? null}
-              accessToken={session.accessToken}
-              disabled={fieldsDisabled || saving}
-              onApply={onSuggestionApplied}
-            />
+                <ExternalAiConsent
+                  checked={form.externalAiConsent}
+                  disabled={saving}
+                  description="Tùy chọn dùng dịch vụ AI bên ngoài để bổ trợ trích xuất và gợi ý ngành nghề. Nếu bỏ chọn, hệ thống vẫn dùng bộ phân tích nội bộ."
+                  onChange={(value) => onUpdateForm("externalAiConsent", value)}
+                />
+
+                <CareerCategorySuggestions
+                  draft={form}
+                  userId={session.userId}
+                  companyId={companyId}
+                  jobId={selectedJobId}
+                  jobVersionId={selectedJob?.jobVersionId ?? null}
+                  accessToken={session.accessToken}
+                  disabled={fieldsDisabled || saving}
+                  onApply={onSuggestionApplied}
+                />
+              </div>
+            </details>
           </section>
 
           {!lockedNonDraft && (
             <div className="flex flex-wrap items-center gap-2.5 border-t border-border-subtle pt-4">
-              <Button type="submit" variant="primary" size="md" disabled={saving} loading={saving}>
-                {saving ? "Đang lưu…" : selectedJobId ? "Lưu JD" : "Tạo bản nháp"}
-              </Button>
-
-              {selectedJobId && selectedJob?.status === "DRAFT" && (
-                <Button variant="subtle" size="md" type="button" disabled={!canPublish || saving} onClick={() => onChangeState(selectedJob, "publish")}>
-                  Đăng JD
-                </Button>
+              {!selectedJobId ? (
+                isItCategory ? (
+                  <Button type="submit" variant="primary" size="md" disabled={saving} loading={saving}>
+                    {saving ? "Đang lưu…" : "Tạo bản nháp & Phân tích AI"}
+                  </Button>
+                ) : canPublish && onSaveAndPublish ? (
+                  <>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="md"
+                      disabled={saving}
+                      loading={saving}
+                      onClick={onSaveAndPublish}
+                    >
+                      Lưu &amp; Đăng tin
+                    </Button>
+                    <Button type="submit" variant="secondary" size="md" disabled={saving}>
+                      {saving ? "Đang lưu…" : "Lưu bản nháp"}
+                    </Button>
+                  </>
+                ) : (
+                  <Button type="submit" variant="primary" size="md" disabled={saving} loading={saving}>
+                    {saving ? "Đang lưu…" : "Lưu bản nháp"}
+                  </Button>
+                )
+              ) : formDirty ? (
+                !isItCategory && canPublish && onSaveAndPublish ? (
+                  <>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="md"
+                      disabled={saving}
+                      loading={saving}
+                      onClick={onSaveAndPublish}
+                    >
+                      Lưu &amp; Đăng tin
+                    </Button>
+                    <Button type="submit" variant="secondary" size="md" disabled={saving}>
+                      {saving ? "Đang lưu…" : "Lưu & Xem trước"}
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button type="submit" variant="primary" size="md" disabled={saving} loading={saving}>
+                      {saving ? "Đang lưu…" : "Lưu & Tiếp tục"}
+                    </Button>
+                    {onSaveOnly && (
+                      <Button type="button" variant="secondary" size="md" disabled={saving} onClick={onSaveOnly}>
+                        Lưu bản nháp
+                      </Button>
+                    )}
+                  </>
+                )
+              ) : (
+                <>
+                  {onAdvanceStep && (
+                    <Button type="button" variant="primary" size="md" disabled={saving} onClick={onAdvanceStep}>
+                      {isItCategory
+                        ? alreadyConfirmed
+                          ? "Tiếp tục: Xem trước & Đăng tin →"
+                          : "Tiếp tục: Xác nhận tiêu chí AI →"
+                        : "Tiếp tục: Xem trước & Đăng tin →"}
+                    </Button>
+                  )}
+                  {!isItCategory && canPublish && selectedJob && (
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      type="button"
+                      disabled={saving}
+                      onClick={() => onChangeState(selectedJob, "publish")}
+                    >
+                      Đăng tin ngay
+                    </Button>
+                  )}
+                </>
               )}
             </div>
           )}

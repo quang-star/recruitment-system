@@ -1,6 +1,6 @@
 import { CheckCircleIcon } from "../../shared/components/Icon";
 import { PageControls } from "../../shared/components/PageControls";
-import { Badge, Button, Card, CardContent, EmptyState, ErrorBanner, Skeleton } from "../../shared/ui";
+import { ActionMenu, type ActionMenuItem, Badge, Button, Card, CardContent, EmptyState, ErrorBanner, Skeleton, cn, getMonogramAvatarClass, getMonogramInitials } from "../../shared/ui";
 import { MatchBreakdown } from "../application/MatchBreakdown";
 import { MatchRating } from "../application/MatchRating";
 import { matchSummary } from "../application/matchPresentation";
@@ -35,6 +35,7 @@ export function CandidateApplicationsSection({
   onAppStatusChange,
   onAppSortChange,
   onPageChange,
+  onFindJobs,
   onRefresh,
   onToggleDetail,
   onOpenJobDetail,
@@ -62,6 +63,7 @@ export function CandidateApplicationsSection({
   onAppStatusChange: (value: string) => void;
   onAppSortChange: (value: string) => void;
   onPageChange: (page: number) => void;
+  onFindJobs: () => void;
   onRefresh: () => void;
   onToggleDetail: (applicationId: string) => void;
   onOpenJobDetail: (jobId: string) => void;
@@ -74,15 +76,12 @@ export function CandidateApplicationsSection({
       {applicationsOnly ? (
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border-subtle">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-brand-700 m-0">
-              Theo dõi ứng tuyển
-            </p>
-            <h2 className="text-xl font-bold text-ink-900 m-0 mt-0.5">Việc làm đã ứng tuyển</h2>
+            <h2 className="text-xl font-bold text-ink-900 m-0">Việc làm đã ứng tuyển</h2>
             <p className="text-xs sm:text-sm text-ink-500 m-0 mt-1">
-              Kiểm tra trạng thái xét tuyển, kết quả đối chiếu kỹ năng 1–5 sao và quản lý quyền truy cập CV của từng hồ sơ.
+              Theo dõi từng đơn và quản lý quyền xem CV.
             </p>
           </div>
-          <Button type="button" variant="secondary" size="sm" onClick={onRefresh}>
+          <Button type="button" variant="ghost" size="sm" onClick={onRefresh}>
             Làm mới
           </Button>
         </div>
@@ -145,11 +144,24 @@ export function CandidateApplicationsSection({
           <Skeleton className="h-32" />
           <Skeleton className="h-32" />
         </div>
+      ) : error ? null : applications.length === 0 && (appQuery.trim() || appStatus) ? (
+        <EmptyState
+          title="Không có đơn phù hợp với bộ lọc"
+          action={
+            <Button type="button" variant="secondary" onClick={() => {
+              onAppQueryChange("");
+              onAppStatusChange("");
+              onPageChange(0);
+            }}>
+              Xóa bộ lọc
+            </Button>
+          }
+        />
       ) : applications.length === 0 ? (
         <EmptyState
           icon={<CheckCircleIcon size={24} />}
           title="Chưa có hồ sơ ứng tuyển"
-          description="Khi bạn nộp CV cho một vị trí, trạng thái xét tuyển và lịch sử thay đổi sẽ hiển thị tại đây."
+          action={applicationsOnly && <Button type="button" onClick={onFindJobs}>Tìm việc phù hợp</Button>}
         />
       ) : (
         <div className="space-y-4">
@@ -158,77 +170,94 @@ export function CandidateApplicationsSection({
             const history = histories[application.applicationId];
             const isBusy = workingApplicationId === application.applicationId;
             const isWithdrawn = application.status === "WITHDRAWN";
+            const canRevoke = application.cvAccessGranted !== false && !isWithdrawn;
+            const canWithdraw = ["SUBMITTED", "UNDER_REVIEW", "SHORTLISTED", "INTERVIEW", "OFFERED"].includes(application.status);
+            const overflowItems: ActionMenuItem[] = [
+              ...(canRevoke
+                ? [
+                    {
+                      label: "Thu hồi quyền xem CV",
+                      disabled: workingApplicationId !== null,
+                      onClick: () => onRevokeCvAccess(application),
+                    },
+                  ]
+                : []),
+              ...(canWithdraw
+                ? [
+                    {
+                      label: "Rút hồ sơ",
+                      danger: true,
+                      disabled: workingApplicationId !== null,
+                      onClick: () => onWithdraw(application),
+                    },
+                  ]
+                : []),
+            ];
 
             return (
               <Card key={application.applicationId} className="application-detail">
                 <CardContent className="pt-5 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    <div className="space-y-1.5 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-base font-bold text-ink-900">{application.jobTitle || `Vị trí #${application.jobId}`}</span>
-                        <Badge tone={applicationStatusTone(application.status)}>
-                          {applicationStatusLabel(application.status)}
-                        </Badge>
-                        {application.cvAccessGranted === false && application.status !== "WITHDRAWN" && (
-                          <Badge tone="neutral">
-                            {application.status === "REJECTED" ? "Đã đóng quyền xem CV" : "Đã thu hồi quyền CV"}
-                          </Badge>
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-xs font-bold",
+                          getMonogramAvatarClass(application.companyName || application.jobTitle || application.jobId)
                         )}
+                      >
+                        {getMonogramInitials(application.companyName || application.jobTitle || "CV")}
+                      </span>
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onOpenJobDetail(application.jobId)}
+                            className="text-left text-base font-bold text-ink-900 hover:text-brand-700 bg-transparent border-0 p-0 cursor-pointer"
+                          >
+                            {application.jobTitle || `Vị trí #${application.jobId}`}
+                          </button>
+                          <Badge tone={applicationStatusTone(application.status)}>
+                            {applicationStatusLabel(application.status)}
+                          </Badge>
+                          {application.cvAccessGranted === false && application.status !== "WITHDRAWN" && (
+                            <Badge tone="neutral">
+                              {application.status === "REJECTED" ? "Đã đóng quyền xem CV" : "Đã thu hồi quyền CV"}
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-xs text-ink-500 m-0">
+                          {application.companyName || `Hồ sơ #${application.applicationId}`} · Nộp ngày {new Date(application.appliedAt).toLocaleDateString("vi-VN")}
+                        </p>
                       </div>
-                      <p className="text-xs text-ink-500 m-0">
-                        {application.companyName || `Hồ sơ #${application.applicationId}`} · Nộp ngày {new Date(application.appliedAt).toLocaleDateString("vi-VN")}
-                      </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0 sm:pl-2">
                       {application.match &&
-                        application.cvAccessGranted !== false &&
-                        application.matchingSupported !== false && <MatchRating match={application.match} compact />}
-                      <span className="text-xs font-medium text-ink-600">{matchSummary(application)}</span>
+                      application.cvAccessGranted !== false &&
+                      application.matchingSupported !== false ? (
+                        <MatchRating match={application.match} compact />
+                      ) : (
+                        <span className="text-xs font-medium text-ink-600">{matchSummary(application)}</span>
+                      )}
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border-subtle">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        disabled={isBusy}
-                        onClick={() => onToggleDetail(application.applicationId)}
-                      >
-                        {expanded ? "Thu gọn chi tiết" : "Xem chi tiết & lịch sử"}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => onOpenJobDetail(application.jobId)}
-                      >
-                        Xem tin tuyển dụng
-                      </Button>
-                    </div>
+                  <div className="flex items-center justify-between gap-2 pt-3 border-t border-border-subtle">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={isBusy}
+                      onClick={() => onToggleDetail(application.applicationId)}
+                    >
+                      {expanded ? "Thu gọn chi tiết" : "Xem chi tiết & lịch sử"}
+                    </Button>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        disabled={workingApplicationId !== null || application.cvAccessGranted === false || isWithdrawn}
-                        onClick={() => onRevokeCvAccess(application)}
-                      >
-                        Thu hồi quyền xem CV
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="danger"
-                        size="sm"
-                        disabled={workingApplicationId !== null || !["SUBMITTED", "UNDER_REVIEW", "SHORTLISTED", "INTERVIEW", "OFFERED"].includes(application.status)}
-                        onClick={() => onWithdraw(application)}
-                      >
-                        Rút hồ sơ
-                      </Button>
-                    </div>
+                    <ActionMenu
+                      label={`Thao tác khác cho ${application.jobTitle || application.applicationId}`}
+                      items={overflowItems}
+                    />
                   </div>
 
                   {expanded && (

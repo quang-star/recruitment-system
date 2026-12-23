@@ -115,7 +115,7 @@ export function PendingSkillQueue({
       {statusContent}
 
       <form
-        className="space-y-3 rounded-lg border border-border-subtle bg-slate-50/70 p-3.5"
+        className="space-y-3 py-1"
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
           filter("q", search.trim());
@@ -132,12 +132,12 @@ export function PendingSkillQueue({
               onChange={(event) => setSearch(event.target.value)}
             />
           </label>
-          <Button type="submit" variant="primary" size="sm">
+          <Button type="submit" variant="secondary" size="sm" className="h-9">
             Tìm kỹ năng
           </Button>
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5">
+        <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 lg:grid-cols-[repeat(4,minmax(0,1fr))_minmax(13rem,1.2fr)]">
           <label className="block text-xs font-semibold text-ink-700">
             Trạng thái đề xuất
             <select
@@ -265,21 +265,21 @@ export function PendingSkillQueue({
             >
               Danh mục đã đạt giới hạn {result.catalogCapacity.used}/{result.catalogCapacity.limit} kỹ năng.
               {result.catalogCapacity.unmappedTermsMayBeSkipped
-                ? " Thuật ngữ mới chưa map có thể chưa xuất hiện trong hàng chờ."
+                ? " Một số thuật ngữ mới chưa được liên kết có thể chưa xuất hiện trong hàng chờ."
                 : ""}
               {" Số đếm phản ánh các nguồn đã ghi nhận."}
             </p>
           )}
 
           {result.items.length ? (
-            <div className="overflow-x-auto rounded-lg border border-border-subtle bg-white">
+            <div className="overflow-x-auto border-y border-border-subtle">
               <table className="w-full border-collapse text-left text-sm">
                 <caption className="sr-only">Đề xuất kỹ năng</caption>
                 <thead className="bg-slate-50 border-b border-border-subtle">
-                  <tr className="text-xs font-semibold uppercase tracking-wider text-ink-500">
+                  <tr className="text-xs font-semibold text-ink-700">
                     <th className="px-4 py-2.5">Thuật ngữ</th>
                     <th className="px-3 py-2.5">Trạng thái</th>
-                    <th className="px-4 py-2.5">Ghi nhận / nguồn</th>
+                    <th className="px-4 py-2.5">Số lần ghi nhận và nguồn</th>
                     <th className="px-4 py-2.5 text-right">Thao tác</th>
                   </tr>
                 </thead>
@@ -350,7 +350,7 @@ export function PendingSkillQueue({
               </table>
             </div>
           ) : (
-            <EmptyState title="Không có kỹ năng phù hợp bộ lọc." />
+            <EmptyState title="Không tìm thấy kỹ năng phù hợp" />
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle/80 pt-4">

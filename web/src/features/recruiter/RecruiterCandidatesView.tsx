@@ -51,7 +51,7 @@ export function RecruiterCandidatesView({
         setJobs(items);
         setSelectedJobId((current) => {
           if (current && items.some((j) => j.jobId === current)) return current;
-          return items[0]?.jobId ?? null;
+          return (items.find((j) => j.status === "PUBLISHED") ?? items[0])?.jobId ?? null;
         });
       })
       .catch(() => {

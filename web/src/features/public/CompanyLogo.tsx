@@ -87,7 +87,7 @@ export function CompanyLogo({
       alt={alt}
       onError={() => setFailed(true)}
       className={cn(
-        "shrink-0 border border-border-subtle bg-white object-contain p-1.5",
+        "shrink-0 border border-border-subtle bg-white object-contain p-0.5",
         className
       )}
     />

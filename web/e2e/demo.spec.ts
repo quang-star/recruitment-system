@@ -79,26 +79,28 @@ test("recruiter explicitly controls external AI consent per JD version", async (
   await page.getByRole("button", { name: "Tin & ứng viên", exact: true }).click();
   for (const consented of [false, true]) {
     await page.getByRole("button", { name: "+ Tạo JD mới", exact: true }).click();
-    const choice = page.getByRole("checkbox", { name: "Cho phép dịch vụ AI bên ngoài hỗ trợ phân tích nội dung này" });
+    const choice = page.getByRole("checkbox", { name: "Cho phép AI phân tích nội dung này" });
     await expect(choice).not.toBeChecked();
     await page.getByLabel("Tiêu đề", { exact: true }).fill(`E2E JD external AI ${consented} ${Date.now()}`);
     await page.getByLabel("Mô tả công việc", { exact: true }).fill("Build Java backend services with automated tests.");
     await page.getByLabel("Yêu cầu", { exact: true }).fill("Required: Java and SQL. At least 1 year experience.");
-    if (consented) await choice.check();
+    if (consented) {
+      await page.getByText(/Tùy chọn nâng cao/).click();
+      await choice.check();
+    }
     const responsePromise = page.waitForResponse((response) => response.request().method() === "POST"
       && /^\/api\/v2\/companies\/[^/]+\/jobs$/.test(new URL(response.url()).pathname));
-    await page.getByRole("button", { name: "Tạo bản nháp", exact: true }).click();
+    await page.getByRole("button", { name: "Tạo bản nháp & Phân tích AI", exact: true }).click();
     const response = await responsePromise;
     expect(response.status()).toBe(200);
     const created = await response.json();
     expect(created.externalAiConsent).toBe(consented);
     expect(created.externalAiPolicyVersion).toBe(consented ? "external-ai/1.0" : null);
-    await page.getByRole("button", { name: "Kiểm tra yêu cầu", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Xác nhận yêu cầu tuyển dụng", exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "Xác nhận tiêu chí & Tiếp tục", exact: true })).toBeVisible({ timeout: 30_000 });
     if (consented) {
       await expect(page.getByText("Phân tích tự động chưa đầy đủ, vui lòng kiểm tra và bổ sung.")).toBeVisible();
       await expect(page.getByText(/EXTERNAL_AI_NOT_CONFIGURED/)).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Xác nhận yêu cầu tuyển dụng", exact: true })).toBeEnabled();
+      await expect(page.getByRole("button", { name: "Xác nhận tiêu chí & Tiếp tục", exact: true })).toBeEnabled();
       await page.screenshot({ path: "test-results/external-ai-jd-consent.png", fullPage: true });
     }
     await page.getByRole("button", { name: "Danh sách tin tuyển dụng", exact: true }).click();
@@ -189,25 +191,21 @@ test("complete recruitment workflow through UI with editable CV and evidence", a
   await page.getByLabel("Tiêu đề", { exact: true }).fill(unique);
   await page.getByLabel("Mô tả công việc", { exact: true }).fill("Build and maintain Java backend services. Develop Kafka integrations and automated tests for reliable systems.");
   await page.getByLabel("Yêu cầu", { exact: true }).fill("Required: Java, Kafka, NewFrameworkX. English B2. Bachelor degree. At least 1 year experience.");
-  await page.getByRole("button", { name: "Tạo bản nháp", exact: true }).click();
+  await page.getByRole("button", { name: "Tạo bản nháp & Phân tích AI", exact: true }).click();
   // The QA stack uses local rules; provider extraction is tested with grounded mocks.
   // Review can add the same Job-only proposal without a real provider credential.
-  await page.getByRole("button", { name: "Kiểm tra yêu cầu", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Xác nhận yêu cầu tuyển dụng", exact: true })).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByRole("button", { name: "Xác nhận tiêu chí & Tiếp tục", exact: true })).toBeVisible({ timeout: 45_000 });
   await page.locator(".parsed-section").filter({ has: page.getByText("Kỹ năng bắt buộc (Critical)", { exact: true }) })
     .getByRole("button", { name: "+ Thêm kỹ năng", exact: true }).click();
   await page.getByLabel("Kỹ năng bắt buộc 3", { exact: true }).fill("NewFrameworkX");
-  await page.getByRole("button", { name: "Lưu thay đổi yêu cầu", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Đã lưu ParsedJD revision mới.");
+  await page.getByRole("button", { name: "Lưu tạm", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Đã lưu thay đổi tiêu chí.");
   await expect(page.getByText("Kỹ năng mới · cần xác nhận cùng JD", { exact: true })).toBeVisible();
   await page.screenshot({ path: "test-results/job-skills-jd-review.png", fullPage: true });
-  await page.getByRole("button", { name: "Xác nhận yêu cầu tuyển dụng", exact: true }).click({ timeout: 45_000 });
-  await expect(page.getByText("Dùng cho Job này · đối chiếu tên chính xác", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Chi tiết tin tuyển dụng", exact: true }).click();
-  await expect(async () => {
-    await page.getByRole("button", { name: "Đăng JD", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Đóng JD", exact: true })).toBeVisible({ timeout: 2000 });
-  }).toPass({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Xác nhận tiêu chí & Tiếp tục", exact: true }).click({ timeout: 45_000 });
+  await expect(page.getByRole("button", { name: "Đăng tin tuyển dụng", exact: true })).toBeEnabled({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Đăng tin tuyển dụng", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Đóng tin", exact: true })).toBeVisible({ timeout: 15_000 });
 
   const candidateContext = await browser.newContext({ baseURL: new URL(page.url()).origin });
   const candidatePage = await candidateContext.newPage();
@@ -257,7 +255,8 @@ test("complete recruitment workflow through UI with editable CV and evidence", a
     await dialog.getByRole("button", { name: "Ứng tuyển", exact: true }).click();
     expect((await applicationResponse).ok()).toBeTruthy();
 
-    await page.getByRole("button", { name: /Ứng viên & Pipeline/ }).click();
+    await page.getByRole("button", { name: /^Hồ sơ ứng tuyển( \(\d+\))?$/ }).click();
+    await page.getByRole("table", { name: "Danh sách ứng viên" }).getByRole("button", { name: "Xem hồ sơ →" }).first().click();
     await expect(async () => {
       await page.getByRole("button", { name: "Làm mới", exact: true }).click();
       await expect(page.locator(".application-detail .match-summary")).toBeVisible({ timeout: 2000 });
@@ -274,6 +273,7 @@ test("complete recruitment workflow through UI with editable CV and evidence", a
     await preview.getByRole("button", { name: "Đóng cửa sổ xem trước" }).click();
     await page.getByRole("button", { name: "Bắt đầu xem xét", exact: true }).click();
     await page.getByRole("button", { name: "Đưa vào shortlist", exact: true }).click();
+    await page.getByRole("button", { name: "← Quay lại danh sách ứng viên" }).click();
     await expect(page.getByRole("table", { name: "Danh sách ứng viên" }).getByRole("row").filter({ hasText: "Demo Candidate" }))
       .toContainText("Danh sách rút gọn");
     await candidatePage.reload({ waitUntil: "domcontentloaded", timeout: 15_000 });

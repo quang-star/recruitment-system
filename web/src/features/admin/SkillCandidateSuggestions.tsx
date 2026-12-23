@@ -25,19 +25,19 @@ type CandidateResult = {
 };
 
 const semanticLabel: Record<string, string> = {
-  DISABLED: "Semantic đang tắt.",
-  NOT_NEEDED: "Tên hoặc alias đã khớp chính xác.",
-  AVAILABLE: "Semantic đã tính bằng mô hình cục bộ.",
-  MODEL_UNAVAILABLE: "Mô hình semantic chưa sẵn sàng. Gợi ý so chữ vẫn dùng được.",
-  EMBEDDING_FAILED: "Chưa tính được semantic. Gợi ý so chữ vẫn dùng được.",
-  INPUT_LIMIT: "Dữ liệu vượt giới hạn semantic. Gợi ý so chữ vẫn dùng được.",
-  NO_CANONICAL_SKILLS: "Chưa có kỹ năng canonical để đối chiếu."
+  DISABLED: "Đang so sánh theo tên.",
+  NOT_NEEDED: "Đã tìm thấy tên hoặc tên gọi khác trùng khớp.",
+  AVAILABLE: "Đã so sánh theo nghĩa bằng mô hình cục bộ.",
+  MODEL_UNAVAILABLE: "Chưa thể so sánh theo nghĩa. Bạn vẫn có thể đối chiếu theo tên.",
+  EMBEDDING_FAILED: "Không tính được độ tương đồng về nghĩa. Bạn vẫn có thể đối chiếu theo tên.",
+  INPUT_LIMIT: "Nội dung quá dài để so sánh theo nghĩa. Bạn vẫn có thể đối chiếu theo tên.",
+  NO_CANONICAL_SKILLS: "Chưa có kỹ năng chuẩn để đối chiếu."
 };
 
 const rankingLabel: Record<string, string> = {
   FUZZY_RATIO: "Độ giống chữ",
-  SEMANTIC_COSINE: "Cosine semantic",
-  EXACT_ALIAS: "Tên hoặc alias chính xác"
+  SEMANTIC_COSINE: "Độ tương đồng ngữ nghĩa (cosine)",
+  EXACT_ALIAS: "Trùng tên hoặc tên gọi khác"
 };
 
 export function SkillCandidateSuggestions({
@@ -79,7 +79,7 @@ export function SkillCandidateSuggestions({
   }, [selected, catalogVersion, semantic, accessToken, attempt]);
 
   return (
-    <Card as="section" padding="md" className="mt-5 space-y-3 border-brand-200/80 bg-brand-50/30" aria-label="Gợi ý chuẩn hóa kỹ năng">
+    <Card as="section" padding="md" className="mt-5 space-y-3" aria-label="Gợi ý chuẩn hóa kỹ năng">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
@@ -87,7 +87,7 @@ export function SkillCandidateSuggestions({
             <h3 className="text-base font-bold text-ink-900 m-0">Gợi ý chuẩn hóa kỹ năng</h3>
           </div>
           <p className="text-xs text-ink-600 m-0 leading-relaxed">
-            Điểm tương đồng chưa được hiệu chỉnh, chỉ hỗ trợ xếp hạng gợi ý. Admin kiểm tra tên, nguồn và quan hệ trước khi quyết định.
+            Điểm chỉ dùng để sắp xếp gợi ý. Kiểm tra tên, nguồn và quan hệ trước khi gộp.
           </p>
         </div>
         <Button variant="secondary" size="sm" disabled={loading} onClick={() => setAttempt((value) => value + 1)}>
@@ -103,7 +103,7 @@ export function SkillCandidateSuggestions({
           disabled={loading}
           onChange={(event) => setSemantic(event.target.checked)}
         />
-        Tính thêm độ tương đồng semantic
+        So sánh thêm theo nghĩa
       </label>
 
       {loading && (
@@ -115,21 +115,21 @@ export function SkillCandidateSuggestions({
 
       {result && (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-subtle bg-white px-3.5 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <p role="status" className="font-medium text-ink-800 m-0">
               {semanticLabel[result.semanticStatus] ?? result.semanticStatus}
             </p>
             <Badge tone={result.requiresReview ? "warning" : "success"}>
-              {result.requiresReview ? "Gợi ý cần được kiểm tra thủ công." : "Có kỹ năng khớp tên hoặc alias."}
+              {result.requiresReview ? "Cần kiểm tra" : "Trùng tên hoặc tên gọi khác"}
             </Badge>
           </div>
 
           {result.candidates.length ? (
-            <ol className="space-y-2.5 pl-0 list-none m-0">
+            <ol className="divide-y divide-border-subtle border-y border-border-subtle pl-0 list-none m-0">
               {result.candidates.map((candidate) => (
                 <li
                   key={candidate.skillId}
-                  className="rounded-lg border border-border-subtle bg-white p-3.5 shadow-xs space-y-2 break-words"
+                  className="py-3 space-y-2 break-words"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -147,13 +147,13 @@ export function SkillCandidateSuggestions({
                       </Button>
                     )}
                   </div>
-                  <dl className="grid grid-cols-2 gap-3 text-xs m-0 pt-2 border-t border-border-subtle">
+                  <dl className="grid grid-cols-2 gap-3 text-xs m-0">
                     <div>
                       <dt className="font-medium text-ink-500">Độ giống chữ</dt>
                       <dd className="m-0 font-mono font-bold text-ink-900">{similarity(candidate.fuzzyScore)}</dd>
                     </div>
                     <div>
-                      <dt className="font-medium text-ink-500">Cosine semantic</dt>
+                      <dt className="font-medium text-ink-500">Độ tương đồng ngữ nghĩa (cosine)</dt>
                       <dd className="m-0 font-mono font-bold text-brand-700">{similarity(candidate.semanticScore)}</dd>
                     </div>
                   </dl>
@@ -161,19 +161,19 @@ export function SkillCandidateSuggestions({
               ))}
             </ol>
           ) : (
-            <p className="text-xs text-ink-500 m-0">Chưa có gợi ý canonical.</p>
+            <p className="text-xs text-ink-500 m-0">Không tìm thấy kỹ năng tương tự.</p>
           )}
 
-          <details className="rounded-md border border-border-subtle bg-white px-3.5 py-2.5 text-xs text-ink-600">
+          <details className="text-xs text-ink-600">
             <summary className="cursor-pointer font-semibold text-ink-800">Thông tin phương pháp</summary>
             <div className="mt-2 space-y-1">
               <p className="m-0">
-                Taxonomy: {result.taxonomyVersion} · Xếp hạng: {rankingLabel[result.rankingMethod] ?? result.rankingMethod}
+                Bộ kỹ năng: {result.taxonomyVersion} · Xếp hạng: {rankingLabel[result.rankingMethod] ?? result.rankingMethod}
               </p>
               <p className="m-0">Phiên bản thuật toán: {result.algorithmVersion}</p>
               {result.modelId && (
                 <p className="m-0">
-                  Mô hình: {result.modelId} · Revision: {result.modelRevision ?? "Chưa được ghi"}
+                  Mô hình: {result.modelId} · Phiên bản: {result.modelRevision ?? "Chưa được ghi"}
                 </p>
               )}
             </div>

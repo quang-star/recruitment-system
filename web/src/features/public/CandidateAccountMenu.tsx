@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { CompanyIcon, CvIcon, DashboardIcon, JobsIcon, LogoutIcon, ProfileIcon, SecurityIcon } from "../../shared/components/Icon";
+import { CompanyIcon, CvIcon, DashboardIcon, JobsIcon, LogoutIcon, ProfileIcon, SearchIcon, SecurityIcon } from "../../shared/components/Icon";
 import { cn } from "../../shared/ui";
 import { candidateAccountLinks, CandidateAccountView, CandidateView } from "../candidate/navigation";
 
@@ -13,7 +13,7 @@ type Props = {
   onLogout: () => void;
 };
 
-const icons = { dashboard: DashboardIcon, profile: ProfileIcon, cv: CvIcon, applications: JobsIcon, security: SecurityIcon };
+const icons = { dashboard: DashboardIcon, profile: ProfileIcon, cv: CvIcon, recommendations: SearchIcon, applications: JobsIcon, security: SecurityIcon };
 
 export function CandidateAccountMenu({ name, avatarUrl, activeView, onNavigate, onOpenRecruiter, onOpenAdmin, onLogout }: Props) {
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
@@ -21,6 +21,7 @@ export function CandidateAccountMenu({ name, avatarUrl, activeView, onNavigate, 
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openedByHover = useRef(false);
   const panelId = useId();
 
   function clearLeaveTimer() {
@@ -32,6 +33,7 @@ export function CandidateAccountMenu({ name, avatarUrl, activeView, onNavigate, 
 
   function handleMouseEnter() {
     clearLeaveTimer();
+    if (!open) openedByHover.current = true;
     setOpen(true);
   }
 
@@ -89,7 +91,8 @@ export function CandidateAccountMenu({ name, avatarUrl, activeView, onNavigate, 
         aria-controls={panelId}
         onClick={() => {
           clearLeaveTimer();
-          setOpen((value) => !value);
+          setOpen(!open || openedByHover.current);
+          openedByHover.current = false;
         }}
         className="inline-flex items-center gap-2 rounded-md border border-border-subtle bg-slate-50 px-2.5 py-1.5 text-xs sm:text-sm font-semibold text-ink-800 hover:border-brand-300 hover:bg-white transition-colors cursor-pointer"
       >
@@ -107,7 +110,7 @@ export function CandidateAccountMenu({ name, avatarUrl, activeView, onNavigate, 
       {open && (
         <div
           id={panelId}
-          className="absolute right-0 mt-2 w-60 rounded-lg border border-border-subtle bg-white p-1.5 shadow-dialog z-50"
+          className="absolute right-0 mt-2 w-72 rounded-lg border border-border-subtle bg-white p-1.5 shadow-dialog z-50"
         >
           <div className="px-3 py-2.5 border-b border-border-subtle mb-1">
             <strong className="block truncate text-sm font-bold text-ink-900">{name}</strong>
@@ -143,10 +146,10 @@ export function CandidateAccountMenu({ name, avatarUrl, activeView, onNavigate, 
                   setOpen(false);
                   onOpenRecruiter();
                 }}
-                className="hidden min-[1024px]:flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-ink-700 hover:bg-slate-50 cursor-pointer text-left"
+                className="hidden min-[1024px]:flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-ink-700 hover:bg-slate-50 cursor-pointer text-left whitespace-nowrap"
               >
                 <CompanyIcon size={16} aria-hidden="true" className="shrink-0 text-ink-400" />
-                Không gian Nhà tuyển dụng
+                <span>Không gian Nhà tuyển dụng</span>
               </button>
             )}
             {onOpenAdmin && (
@@ -157,10 +160,10 @@ export function CandidateAccountMenu({ name, avatarUrl, activeView, onNavigate, 
                   setOpen(false);
                   onOpenAdmin();
                 }}
-                className="hidden min-[1024px]:flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-ink-700 hover:bg-slate-50 cursor-pointer text-left"
+                className="hidden min-[1024px]:flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-ink-700 hover:bg-slate-50 cursor-pointer text-left whitespace-nowrap"
               >
                 <SecurityIcon size={16} aria-hidden="true" className="shrink-0 text-ink-400" />
-                Không gian Quản trị
+                <span>Không gian Quản trị</span>
               </button>
             )}
           </nav>

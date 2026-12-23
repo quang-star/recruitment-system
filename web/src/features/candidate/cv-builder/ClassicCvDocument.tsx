@@ -265,10 +265,10 @@ function SkillContent({ text, accent, doc, sidebar = false }: { text: string; ac
   const cleaned = clean(text);
   const lines = cleaned.split(/\r?\n/).map(item => item.trim()).filter(Boolean);
   const isTagList = lines.length === 1 && cleaned.includes(",") && cleaned.length <= 220;
-  if (isTagList && !sidebar) {
+  if (isTagList) {
     const tags = cleaned.split(",").map(s => s.trim()).filter(Boolean).slice(0, 24);
     return (
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sidebar ? 3 : 4 }}>
         {tags.map((tag, idx) => (
           <Text
             key={idx}
@@ -279,8 +279,8 @@ function SkillContent({ text, accent, doc, sidebar = false }: { text: string; ac
               borderWidth: 0.6,
               borderColor: accent,
               borderRadius: 4,
-              paddingVertical: 2,
-              paddingHorizontal: 6,
+              paddingVertical: sidebar ? 1.5 : 2,
+              paddingHorizontal: sidebar ? 5 : 6,
             }}
           >
             {tag}
@@ -348,7 +348,15 @@ function ContactList({ doc, color, iconColor }: { doc: CvDocument; color: string
   if (doc.email.trim()) rows.push({ kind: "email", value: clean(doc.email) });
   if (doc.phone.trim()) rows.push({ kind: "phone", value: clean(doc.phone) });
   if (doc.location.trim()) rows.push({ kind: "location", value: clean(doc.location) });
-  if (doc.links.trim()) rows.push({ kind: "link", value: clean(doc.links) });
+  if (doc.links.trim()) {
+    const linkLines = doc.links.includes("\n") || doc.links.includes("\r")
+      ? doc.links.split(/\r?\n/)
+      : doc.links.split(/\s+·\s+/);
+    for (const item of linkLines) {
+      const cleanedLink = clean(item);
+      if (cleanedLink) rows.push({ kind: "link", value: cleanedLink });
+    }
+  }
   const personal = [doc.dateOfBirth.trim(), doc.gender.trim()].filter(Boolean).join(" · ");
   return (
     <>

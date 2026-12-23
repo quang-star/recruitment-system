@@ -9,7 +9,7 @@ import {
 import { CheckCircleIcon, CvIcon, EyeIcon, UploadIcon } from "../../shared/components/Icon";
 import { Badge, Button, ErrorBanner } from "../../shared/ui";
 import { Cv, getErrorMessage, inputClass } from "./candidateJobTypes";
-import { canRetryCv, cvFailureInstruction, cvStatusLabels, reviewCvStatuses } from "./cvStatus";
+import { canRetryCv, cvFailureInstruction, cvStatusLabels, formatCvFileSize, reviewCvStatuses } from "./cvStatus";
 import type { ParsedCvReviewData } from "./ParsedCvReview";
 
 const MAX_CV_BYTES = 10 * 1024 * 1024;
@@ -34,13 +34,6 @@ type Props = {
   onPreviewCv: (cv: Cv) => void;
   onOpenCvLibrary?: () => void;
 };
-
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024 * 1024) {
-    return `${Math.max(1, Math.round(bytes / 1024))} KiB`;
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
-}
 
 function validatePdfFile(file: File | null): string | null {
   if (!file) return "Vui lòng chọn một tệp PDF.";
@@ -550,7 +543,7 @@ export function QuickCvUploadSection({
           <div className="space-y-0.5">
             <p className="text-sm font-semibold text-ink-900 m-0 break-all">{selectedFile.name}</p>
             <p className="text-xs text-ink-500 m-0">
-              {formatFileSize(selectedFile.size)} · Bấm để chọn tệp PDF khác
+              {formatCvFileSize(selectedFile.size)} · Bấm để chọn tệp PDF khác
             </p>
           </div>
         ) : (

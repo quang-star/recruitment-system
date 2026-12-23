@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ParsedCvPayload, ParsedCvReview, ParsedCvReviewData } from "./ParsedCvReview";
 
@@ -101,5 +101,74 @@ describe("ParsedCvReview spelling warnings", () => {
     );
 
     expect(screen.queryByRole("region", { name: "Gợi ý kiểm tra chính tả" })).not.toBeInTheDocument();
+  });
+});
+
+describe("ParsedCvReview experiences and lock state", () => {
+  it("renders accessible experience fields, duration hint, and disables inputs when confirmed", () => {
+    const onDraftChange = vi.fn();
+    const payload = buildPayload({
+      experiences: [
+        {
+          titleRaw: "Backend Developer",
+          titleCanonical: null,
+          companyRedacted: null,
+          startMonth: "2024-01",
+          endMonth: null,
+          isCurrent: true,
+          responsibilities: ["Xây dựng API", "Tối ưu truy vấn"],
+          skillIds: [],
+          evidenceIds: [],
+          confidence: 0.95
+        }
+      ],
+      summary: { totalExperienceMonths: 18, overallConfidence: 0.9, qualityFlags: [] }
+    });
+
+    const { rerender } = render(
+      <ParsedCvReview
+        review={buildReview(payload)}
+        draft={payload}
+        dirty={false}
+        saving={false}
+        confirming={false}
+        onDraftChange={onDraftChange}
+        onSave={vi.fn()}
+        onConfirm={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.getByLabelText("Chức danh 1")).toHaveValue("Backend Developer");
+    expect(screen.getByLabelText("Trách nhiệm 1")).toHaveValue("Xây dựng API\nTối ưu truy vấn");
+    expect(screen.getByLabelText("Bắt đầu công việc 1")).toHaveValue("2024-01");
+    expect(screen.getByLabelText("Đang làm việc 1")).toBeChecked();
+    expect(screen.getByLabelText("Kết thúc công việc 1")).toBeDisabled();
+    expect(screen.getByText("(≈ 1 năm 6 tháng)")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Chức danh 1"), { target: { value: "Senior Backend" } });
+    expect(onDraftChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        experiences: [expect.objectContaining({ titleRaw: "Senior Backend" })]
+      })
+    );
+
+    rerender(
+      <ParsedCvReview
+        review={{ ...buildReview(payload), status: "CONFIRMED" }}
+        draft={payload}
+        dirty={false}
+        saving={false}
+        confirming={false}
+        onDraftChange={onDraftChange}
+        onSave={vi.fn()}
+        onConfirm={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.getByLabelText("Chức danh 1")).toBeDisabled();
+    expect(screen.getByLabelText("Trách nhiệm 1")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Xóa kinh nghiệm 1" })).toBeDisabled();
   });
 });

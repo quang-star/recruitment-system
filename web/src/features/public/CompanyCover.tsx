@@ -25,10 +25,11 @@ type Props = {
   src?: string | null;
   name?: string;
   className?: string;
+  eager?: boolean;
   children?: ReactNode;
 };
 
-export function CompanyCover({ src, name, className, children }: Props) {
+export function CompanyCover({ src, name, className, eager = false, children }: Props) {
   const normalizedSrc = src?.trim() || "";
   const isGenericFallback =
     !normalizedSrc || normalizedSrc === "/companies/company-placeholder.svg";
@@ -54,7 +55,7 @@ export function CompanyCover({ src, name, className, children }: Props) {
           className="h-full w-full object-cover"
           width={1536}
           height={1024}
-          loading="lazy"
+          loading={eager ? "eager" : "lazy"}
           decoding="async"
           onError={() => setFailed(true)}
         />

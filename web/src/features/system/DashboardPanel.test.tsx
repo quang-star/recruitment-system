@@ -84,12 +84,12 @@ describe("DashboardPanel Recruiter Action Center", () => {
       />
     );
 
-    expect(await screen.findByText("4 việc cần xử lý")).toBeInTheDocument();
+    expect(await screen.findByText("4 hồ sơ cần xử lý")).toBeInTheDocument();
     expect(screen.queryByText("Tổng quan tuyển dụng")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mở Pipeline ứng viên" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Quản lý tin tuyển dụng/ })).not.toBeInTheDocument();
     expect(screen.getByText("3 hồ sơ mới nộp, 1 hồ sơ đang xem xét")).toBeInTheDocument();
-    expect(screen.getByText(/Ưu tiên xử lý vị trí: "Senior Java Backend Engineer"/)).toBeInTheDocument();
+    expect(screen.getByText("Senior Java Backend Engineer", { selector: "p" })).toBeInTheDocument();
 
     const actionButton = screen.getByRole("button", { name: "Xử lý vị trí này →" });
     fireEvent.click(actionButton);
@@ -126,7 +126,7 @@ describe("DashboardPanel Recruiter Action Center", () => {
       />
     );
 
-    expect(await screen.findByText("Đã xử lý hết")).toBeInTheDocument();
+    expect(await screen.findByText("Đã sơ loại hết")).toBeInTheDocument();
     expect(screen.getByText("Không có hồ sơ nào đang chờ sơ loại")).toBeInTheDocument();
   });
 
@@ -181,7 +181,7 @@ describe("DashboardPanel Recruiter Action Center", () => {
       />
     );
 
-    expect(await screen.findByText("1 tin tuyển dụng ở trạng thái bản nháp")).toBeInTheDocument();
+    expect(await screen.findByText("1 tin nháp")).toBeInTheDocument();
     expect(screen.getByText("Bản nháp")).toBeInTheDocument();
     expect(screen.getByText("Đã đóng")).toBeInTheDocument();
   });
@@ -220,9 +220,69 @@ describe("DashboardPanel Recruiter Action Center", () => {
       />
     );
 
-    expect(await screen.findByText("Shortlist 100%")).toBeInTheDocument();
+    expect(await screen.findByText(/Đã qua sơ loại:/)).toHaveTextContent("100%");
     expect(screen.getAllByText("Phỏng vấn").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Đã tuyển dụng").length).toBeGreaterThan(0);
     expect(screen.getByText(/Đã xử lý:/)).toHaveTextContent("Đã xử lý: 100% hồ sơ");
+  });
+
+  it("renders status donut and job breakdown bar charts for populated and zero metrics", async () => {
+    vi.mocked(apiRequest).mockImplementation(async (path) => {
+      if (path.startsWith("/api/v2/dashboard")) {
+        return {
+          audience: "RECRUITER",
+          metrics: {
+            jobs: 4,
+            publishedJobs: 2,
+            draftJobs: 1,
+            closedJobs: 1,
+            applications: 10,
+            submitted: 4,
+            underReview: 3,
+            shortlisted: 2,
+            rejected: 1,
+            withdrawn: 0
+          }
+        };
+      }
+      return { items: [], total: 0, page: 0, size: 4 };
+    });
+
+    const { unmount } = render(
+      <DashboardPanel session={recruiterSession} companyId="company-1" onLogout={vi.fn()} />
+    );
+
+    expect(await screen.findByRole("img", { name: "Biểu đồ phân bố trạng thái hồ sơ" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Biểu đồ cơ cấu tin tuyển dụng" })).toBeInTheDocument();
+    expect(screen.getByText("50% đang mở")).toBeInTheDocument();
+
+    unmount();
+
+    vi.mocked(apiRequest).mockImplementation(async (path) => {
+      if (path.startsWith("/api/v2/dashboard")) {
+        return {
+          audience: "RECRUITER",
+          metrics: {
+            jobs: 0,
+            publishedJobs: 0,
+            draftJobs: 0,
+            closedJobs: 0,
+            applications: 0,
+            submitted: 0,
+            underReview: 0,
+            shortlisted: 0,
+            rejected: 0,
+            withdrawn: 0
+          }
+        };
+      }
+      return { items: [], total: 0, page: 0, size: 4 };
+    });
+
+    render(<DashboardPanel session={recruiterSession} companyId="company-1" onLogout={vi.fn()} />);
+
+    expect(await screen.findByRole("img", { name: "Biểu đồ phân bố trạng thái hồ sơ" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Biểu đồ cơ cấu tin tuyển dụng" })).toBeInTheDocument();
+    expect(screen.getByText("0% đang mở")).toBeInTheDocument();
   });
 });

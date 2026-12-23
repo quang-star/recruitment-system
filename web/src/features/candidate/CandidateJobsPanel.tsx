@@ -494,9 +494,7 @@ function CandidateJobsPanelInner({
       {!applicationsOnly && (
         <section className="space-y-5">
           <PageHeader
-            eyebrow="Cơ hội việc làm"
             title="Tìm việc làm"
-            subtitle="Khám phá các vị trí đang tuyển dụng, kiểm tra độ phù hợp với CV đã xác nhận và nộp hồ sơ nhanh chóng."
             actions={
               <Button type="button" variant="secondary" size="sm" onClick={() => jobResults.refresh()}>
                 Làm mới danh sách
@@ -633,6 +631,7 @@ function CandidateJobsPanelInner({
         navigate(routes.candidate.applications, { replace: true });
       }}>Xem tất cả hồ sơ ứng tuyển</Button>}
       <CandidateApplicationsSection
+        onFindJobs={() => navigate(routes.jobs)}
         applicationsOnly={applicationsOnly}
         applications={applications}
         histories={histories}
@@ -657,8 +656,8 @@ function CandidateJobsPanelInner({
         onToggleDetail={toggleApplicationDetail}
         onOpenJobDetail={(jobId) => navigate(routes.jobDetail(jobId))}
         onPreviewCv={setPreviewCv}
-        onRevokeCvAccess={setRevokeTarget}
-        onWithdraw={setWithdrawTarget}
+        onRevokeCvAccess={(target) => { setError(null); setRevokeTarget(target); }}
+        onWithdraw={(target) => { setError(null); setWithdrawTarget(target); }}
       />
 
       {applyModal}
@@ -666,9 +665,11 @@ function CandidateJobsPanelInner({
 
       <ReasonDialog
         open={withdrawTarget !== null}
+        busy={workingApplicationId !== null}
+        error={error}
         title="Rút hồ sơ ứng tuyển"
         confirmLabel="Xác nhận rút hồ sơ"
-        description="Rút hồ sơ và thu hồi quyền xem CV, điểm của nhà tuyển dụng. Lịch sử ứng tuyển được giữ lại; thao tác không thể hoàn tác."
+        description="Nhà tuyển dụng sẽ không còn xem được CV và điểm của bạn. Lịch sử ứng tuyển vẫn được giữ lại. Bạn không thể hoàn tác sau khi rút hồ sơ."
         onCancel={() => setWithdrawTarget(null)}
         onConfirm={(reason) => {
           if (withdrawTarget) void withdrawApplication(withdrawTarget, reason);
@@ -677,6 +678,7 @@ function CandidateJobsPanelInner({
 
       <ConfirmDialog
         open={revokeTarget !== null}
+        error={error}
         title="Thu hồi quyền xem CV"
         confirmLabel="Xác nhận thu hồi"
         busy={workingApplicationId !== null}

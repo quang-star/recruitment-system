@@ -96,10 +96,23 @@ kiến trúc trước khi chạy migration bản mới; không khởi động tr
 khẩu hoặc tên volume rồi kỳ vọng init script chạy lại trên dữ liệu đang có.
 
 Google login là tùy chọn: thêm origin HTTPS thật trong Google Cloud nếu dùng.
-`AUTH_GOOGLE_CLIENT_ID` hiện chưa được truyền qua `compose.yaml`, nên chỉ thêm biến
-đó trong Coolify **chưa** đổi Client ID của Auth container; cần cập nhật Compose
-trước khi dùng một Client ID khác. Các provider AI bên ngoài vẫn tắt mặc định và
-không cần API key để chạy parser/OCR local.
+`compose.yaml` đã truyền `AUTH_GOOGLE_CLIENT_ID`, `AUTH_GOOGLE_ANDROID_CLIENT_IDS`,
+`AUTH_GOOGLE_DESKTOP_CLIENT_ID` và `AUTH_GOOGLE_DESKTOP_CLIENT_SECRET` vào `auth-service`
+(sau khi đổi biến trên Coolify cần redeploy `auth-service`; đổi `WEB_ORIGIN` cần redeploy
+`gateway-service`). Nếu dùng bản cài Android (Capacitor) kết nối tới domain Coolify:
+
+- Đặt `AUTH_GOOGLE_ANDROID_CLIENT_IDS` bằng OAuth Client ID loại **Android** (cùng Google
+  Cloud project, package `com.smartrecruitment.app`, `SHA-1` của keystore ký APK; nhiều ID
+  ngăn cách bằng dấu phẩy).
+- Đặt `WEB_ORIGIN=https://app.example.com,https://localhost` để Gateway chấp nhận header
+  `Origin: https://localhost` từ WebView Capacitor.
+- Khi `WEB_ORIGIN` có nhiều origin ngăn cách bằng dấu phẩy, bắt buộc đặt rõ ba biến
+  `AUTH_EMAIL_VERIFICATION_BASE_URL=https://app.example.com/verify-email`,
+  `AUTH_EMAIL_PASSWORD_RESET_BASE_URL=https://app.example.com/reset-password` và
+  `CORE_EMAIL_COMPANY_INVITATION_BASE_URL=https://app.example.com/accept-invitation` để
+  link gửi qua email là một URL hợp lệ.
+
+Các provider AI bên ngoài vẫn tắt mặc định và không cần API key để chạy parser/OCR local.
 
 Tài liệu Coolify: [Docker Compose từ Git](https://coolify.io/docs/applications/builds/docker-compose),
 [domain và HTTPS](https://coolify.io/docs/core/networking/domains),

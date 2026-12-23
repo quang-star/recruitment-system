@@ -175,6 +175,116 @@ class JobServiceTests {
                 .isInstanceOf(JobNotFoundException.class);
     }
 
+    @Test
+    void findPublishedByIdsValidatesInputsAndDelegates() {
+        FakeJobs jobs = new FakeJobs();
+        JobService service = new JobService(jobs, new AllowCompany());
+
+        assertThatThrownBy(() -> service.findPublishedByIds(null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.findPublishedByIds(List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.findPublishedByIds(List.of(0L)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.findPublishedByIds(List.of(-5L)))
+                .isInstanceOf(IllegalArgumentException.class);
+        var tooMany = java.util.stream.LongStream.rangeClosed(1, 51).boxed().toList();
+        assertThatThrownBy(() -> service.findPublishedByIds(tooMany))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(service.findPublishedByIds(List.of(1L, 2L))).isEmpty();
+    }
+
+    @Test
+    void metadataOnlyDraftEditPreservesJobVersionAndSkipsReparsing() {
+        FakeJobs jobs = new FakeJobs();
+        RecordingStorage storage = new RecordingStorage();
+        RecordingOutbox outbox = new RecordingOutbox(false);
+        Long userId = com.smartrecruitment.core.support.TestIds.next();
+        Long companyId = com.smartrecruitment.core.support.TestIds.next();
+        JobService service = new JobService(jobs, new AllowCompany(), storage, outbox,
+                JsonMapper.builder().build(), "private-jd");
+
+        Job created = service.create(userId, companyId, "Backend Engineer", "Build APIs", "Java",
+                null, "Hà Nội", "VN", com.smartrecruitment.core.job.domain.WorkMode.HYBRID,
+                com.smartrecruitment.core.job.domain.EmploymentType.FULL_TIME, "SENIOR", 1,
+                null, null, null, null, true, null, UUID.randomUUID(),
+                com.smartrecruitment.core.shared.domain.ExternalAiConsent.declined());
+        jobs.job = new Job(created.id(), created.companyId(), created.createdByUserId(), created.status(),
+                created.publishedAt(), created.closedAt(), created.version(), created.activeVersion(),
+                com.smartrecruitment.core.job.domain.JdProcessingStatus.CONFIRMED);
+        storage.objectKey = null;
+        outbox.event = null;
+
+        Job updated = service.updateDraft(userId, created.id(), created.version(),
+                "  Backend Engineer  ", "  Build APIs  ", "  Java  ",
+                "<p>Health insurance</p>", "Cầu Giấy", "VN",
+                com.smartrecruitment.core.job.domain.WorkMode.REMOTE,
+                com.smartrecruitment.core.job.domain.EmploymentType.FULL_TIME, "LEAD", 3,
+                java.math.BigDecimal.valueOf(30000000), java.math.BigDecimal.valueOf(50000000),
+                "VND", "MONTH", false, OffsetDateTime.now().plusDays(14),
+                UUID.randomUUID(), com.smartrecruitment.core.shared.domain.ExternalAiConsent.declined(), null, "Hà Nội");
+
+        assertThat(jobs.updateDraftMetadataCalls).isEqualTo(1);
+        assertThat(jobs.updateDraftCalls).isZero();
+        assertThat(updated.version()).isEqualTo(created.version() + 1);
+        assertThat(updated.activeVersion().id()).isEqualTo(created.activeVersion().id());
+        assertThat(updated.activeVersion().versionNumber()).isEqualTo(1);
+        assertThat(updated.activeVersion().sourceHash()).isEqualTo(created.activeVersion().sourceHash());
+        assertThat(updated.activeVersion().openings()).isEqualTo(3);
+        assertThat(updated.activeVersion().province()).isEqualTo("Hà Nội");
+        assertThat(updated.jdProcessingStatus()).isEqualTo(com.smartrecruitment.core.job.domain.JdProcessingStatus.CONFIRMED);
+        assertThat(storage.objectKey).isNull();
+        assertThat(outbox.event).isNull();
+    }
+
+    @Test
+    void contentConsentOrFailedDraftEditCreatesNewVersionAndQueuesParsing() {
+        FakeJobs jobs = new FakeJobs();
+        RecordingStorage storage = new RecordingStorage();
+        RecordingOutbox outbox = new RecordingOutbox(false);
+        Long userId = com.smartrecruitment.core.support.TestIds.next();
+        Long companyId = com.smartrecruitment.core.support.TestIds.next();
+        JobService service = new JobService(jobs, new AllowCompany(), storage, outbox,
+                JsonMapper.builder().build(), "private-jd");
+
+        Job created = service.create(userId, companyId, "Backend Engineer", "Build APIs", "Java",
+                null, null, "VN", null, null, null, 1, null, null, null, null, false, null,
+                UUID.randomUUID(), com.smartrecruitment.core.shared.domain.ExternalAiConsent.declined());
+        storage.objectKey = null;
+        outbox.event = null;
+
+        // Changing external AI consent must create a new immutable version and queue parsing.
+        Job consentUpdated = service.updateDraft(userId, created.id(), created.version(),
+                "Backend Engineer", "Build APIs", "Java",
+                null, null, "VN", null, null, null, 1, null, null, null, null, false, null,
+                UUID.randomUUID(),
+                com.smartrecruitment.core.shared.domain.ExternalAiConsent.fromChoice(true,
+                        com.smartrecruitment.core.shared.domain.ExternalAiConsent.POLICY_VERSION),
+                null, null);
+        assertThat(jobs.updateDraftCalls).isEqualTo(1);
+        assertThat(consentUpdated.activeVersion().versionNumber()).isEqualTo(2);
+        assertThat(consentUpdated.activeVersion().id()).isNotEqualTo(created.activeVersion().id());
+        assertThat(storage.objectKey).isNotNull();
+        assertThat(outbox.event).isNotNull();
+
+        // A FAILED draft retries parsing with a new version even when only metadata is saved.
+        jobs.job = new Job(consentUpdated.id(), consentUpdated.companyId(), consentUpdated.createdByUserId(),
+                consentUpdated.status(), consentUpdated.publishedAt(), consentUpdated.closedAt(),
+                consentUpdated.version(), consentUpdated.activeVersion(),
+                com.smartrecruitment.core.job.domain.JdProcessingStatus.FAILED);
+        storage.objectKey = null;
+        outbox.event = null;
+        Job retried = service.updateDraft(userId, consentUpdated.id(), consentUpdated.version(),
+                "Backend Engineer", "Build APIs", "Java",
+                null, null, "VN", null, null, null, 2, null, null, null, null, false, null,
+                UUID.randomUUID(), consentUpdated.activeVersion().externalAiConsent(), null, null);
+        assertThat(jobs.updateDraftCalls).isEqualTo(2);
+        assertThat(retried.activeVersion().versionNumber()).isEqualTo(3);
+        assertThat(storage.objectKey).isNotNull();
+        assertThat(outbox.event).isNotNull();
+    }
+
     private static Job draft(Long userId) {
         JobVersion version = new JobVersion(com.smartrecruitment.core.support.TestIds.next(), 1, "Title", "Description", "Requirements", null,
                 null, "VN", null, null, null, 1, null, null, null, null, false, null, "a".repeat(64), userId);
@@ -195,14 +305,52 @@ class JobServiceTests {
         private Job job;
         private Long allowedVersionId;
         private Long allowedUserId;
-        @Override public Job insert(Job value) { job = value; return value; }
+        private int updateDraftCalls;
+        private int updateDraftMetadataCalls;
+        @Override public Job insert(Job value) {
+            JobVersion v = value.activeVersion();
+            JobVersion persisted = new JobVersion(
+                    v.id() > 0 ? v.id() : com.smartrecruitment.core.support.TestIds.next(),
+                    v.versionNumber(), v.title(), v.description(), v.requirementsText(), v.benefitsText(),
+                    v.locationText(), v.countryCode(), v.workMode(), v.employmentType(), v.seniorityLevel(),
+                    v.openings(), v.salaryMin(), v.salaryMax(), v.salaryCurrency(), v.salaryPeriod(),
+                    v.salaryNegotiable(), v.applicationDeadline(), v.sourceHash(), v.createdByUserId(),
+                    v.externalAiConsent(), v.category(), v.province());
+            job = new Job(value.id() > 0 ? value.id() : com.smartrecruitment.core.support.TestIds.next(),
+                    value.companyId(), value.createdByUserId(), value.status(),
+                    value.publishedAt(), value.closedAt(), value.version(), persisted, value.jdProcessingStatus());
+            return job;
+        }
         @Override public boolean canRecruitJobVersion(Long jobVersionId, Long userId) {
             return jobVersionId.equals(allowedVersionId) && userId.equals(allowedUserId);
         }
         @Override public Optional<Job> findByIdForMember(Long jobId, Long userId) { return Optional.ofNullable(job).filter(value -> value.id().equals(jobId)); }
         @Override public List<Job> findAllForMember(Long companyId, Long userId) { return job == null ? List.of() : List.of(job); }
         @Override public List<Job> findPublished() { return job == null ? List.of() : List.of(job); }
-        @Override public Optional<Job> updateDraft(Job value, JobVersion newVersion, long expectedVersion, Long userId) { return Optional.empty(); }
+        @Override public Optional<Job> updateDraft(Job value, JobVersion newVersion, long expectedVersion, Long userId) {
+            if (job == null || expectedVersion != job.version()) return Optional.empty();
+            updateDraftCalls += 1;
+            JobVersion persisted = new JobVersion(
+                    com.smartrecruitment.core.support.TestIds.next(),
+                    newVersion.versionNumber(), newVersion.title(), newVersion.description(), newVersion.requirementsText(),
+                    newVersion.benefitsText(), newVersion.locationText(), newVersion.countryCode(), newVersion.workMode(),
+                    newVersion.employmentType(), newVersion.seniorityLevel(), newVersion.openings(), newVersion.salaryMin(),
+                    newVersion.salaryMax(), newVersion.salaryCurrency(), newVersion.salaryPeriod(), newVersion.salaryNegotiable(),
+                    newVersion.applicationDeadline(), newVersion.sourceHash(), newVersion.createdByUserId(),
+                    newVersion.externalAiConsent(), newVersion.category(), newVersion.province());
+            job = new Job(job.id(), job.companyId(), job.createdByUserId(), job.status(),
+                    job.publishedAt(), job.closedAt(), job.version() + 1, persisted);
+            return Optional.of(job);
+        }
+        @Override public Optional<Job> updateDraftMetadata(Job value, JobVersion updatedVersion, long expectedVersion, Long userId) {
+            if (job == null || expectedVersion != job.version() || !job.activeVersion().id().equals(updatedVersion.id())) {
+                return Optional.empty();
+            }
+            updateDraftMetadataCalls += 1;
+            job = new Job(job.id(), job.companyId(), job.createdByUserId(), job.status(),
+                    job.publishedAt(), job.closedAt(), job.version() + 1, updatedVersion, job.jdProcessingStatus());
+            return Optional.of(job);
+        }
         @Override public Optional<Job> publish(Long jobId, Long userId, long expectedVersion, OffsetDateTime publishedAt) {
             if (job == null || expectedVersion != job.version()) return Optional.empty();
             job = new Job(job.id(), job.companyId(), job.createdByUserId(), JobStatus.PUBLISHED,

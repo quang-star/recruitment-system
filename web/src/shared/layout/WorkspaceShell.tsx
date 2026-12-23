@@ -178,6 +178,10 @@ function SidebarAccountMenu({
   );
 }
 
+function formatNavBadge(count: number): string {
+  return count > 99 ? "99+" : String(count);
+}
+
 /** Unified application frame for Candidate top-bar portal and Recruiter/Admin sidebar workspaces. */
 export function WorkspaceShell<T extends string>({
   activeItem,
@@ -244,8 +248,11 @@ export function WorkspaceShell<T extends string>({
                     {item.icon}
                     <span>{item.label}</span>
                     {item.badge !== undefined && item.badge > 0 && (
-                      <span className="rounded-sm bg-brand-600 px-1.5 py-0.5 text-xs font-bold text-white leading-none">
-                        {item.badge}
+                      <span
+                        title={`${item.badge}`}
+                        className="rounded-full bg-brand-600 px-1.5 py-0.5 text-[11px] font-bold text-white leading-none tabular-nums-kpi"
+                      >
+                        {formatNavBadge(item.badge)}
                       </span>
                     )}
                   </button>
@@ -302,8 +309,11 @@ export function WorkspaceShell<T extends string>({
                       <span>{item.label}</span>
                     </span>
                     {item.badge !== undefined && item.badge > 0 && (
-                      <span className="rounded-sm bg-brand-600 px-2 py-0.5 text-xs font-bold text-white">
-                        {item.badge}
+                      <span
+                        title={`${item.badge}`}
+                        className="rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-bold text-white tabular-nums-kpi"
+                      >
+                        {formatNavBadge(item.badge)}
                       </span>
                     )}
                   </button>
@@ -369,9 +379,9 @@ export function WorkspaceShell<T extends string>({
                   aria-current={active ? "page" : undefined}
                   onClick={() => selectItem(item.id)}
                   className={cn(
-                    "flex w-full items-center justify-between gap-2.5 rounded-md px-3 py-2.5 text-sm font-medium transition-colors text-left cursor-pointer",
+                    "relative flex w-full items-center justify-between gap-2.5 rounded-md px-3 py-2.5 text-sm font-medium transition-colors text-left cursor-pointer",
                     active
-                      ? "bg-brand-50 text-brand-700 font-semibold"
+                      ? "bg-brand-50 text-brand-700 font-semibold before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-0.5 before:rounded-full before:bg-brand-600"
                       : "text-ink-600 hover:bg-slate-100 hover:text-ink-900"
                   )}
                 >
@@ -380,8 +390,11 @@ export function WorkspaceShell<T extends string>({
                     <span className="truncate">{item.label}</span>
                   </span>
                   {item.badge !== undefined && item.badge > 0 && (
-                    <span className="rounded-sm bg-brand-600 px-2 py-0.5 text-[11px] font-bold text-white leading-none">
-                      {item.badge}
+                    <span
+                      title={`${item.badge}`}
+                      className="shrink-0 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-bold text-white leading-none tabular-nums-kpi"
+                    >
+                      {formatNavBadge(item.badge)}
                     </span>
                   )}
                 </button>

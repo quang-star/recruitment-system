@@ -7,7 +7,7 @@ import {
   SearchIcon,
   StarIcon
 } from "../../shared/components/Icon";
-import { Badge, Button, cn } from "../../shared/ui";
+import { Badge, Button, cn, getMonogramAvatarClass, getMonogramInitials } from "../../shared/ui";
 import { MatchRating } from "../application/MatchRating";
 import {
   Application,
@@ -17,7 +17,6 @@ import {
   PipelineStage,
   canRejectApplication,
   candidateDisplayName,
-  candidateInitials,
   screeningStageFor,
   statusTone,
   translateApplicationStatus
@@ -85,7 +84,7 @@ export function RecruiterKanbanBoard({
             <div className="flex items-center justify-between gap-2 pb-3 mb-2 border-b border-border-subtle">
               <div className="flex items-center gap-1.5">
                 <StageIcon size={14} className={stage.iconColorClass} aria-hidden="true" />
-                <h4 className="text-xs font-bold uppercase tracking-wide text-ink-800 m-0">{stage.label}</h4>
+                <h4 className="text-sm font-semibold text-ink-800 m-0">{stage.label}</h4>
               </div>
               <span
                 className={cn(
@@ -97,7 +96,7 @@ export function RecruiterKanbanBoard({
               </span>
             </div>
 
-            <div className="space-y-2.5 flex-1">
+            <div className="space-y-2.5 flex-1 max-h-[680px] overflow-y-auto thin-scrollbar pr-0.5">
               {stageApps.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-border-subtle bg-white/60 py-6 text-center text-xs text-ink-400">
                   Chưa có hồ sơ
@@ -119,8 +118,13 @@ export function RecruiterKanbanBoard({
                     )}
                   >
                     <div className="flex items-start gap-2.5">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-100 text-xs font-bold text-brand-800">
-                        {candidateInitials(application)}
+                      <div
+                        className={cn(
+                          "flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold",
+                          getMonogramAvatarClass(candidateDisplayName(application))
+                        )}
+                      >
+                        {getMonogramInitials(candidateDisplayName(application))}
                       </div>
                       <div className="min-w-0">
                         <strong className="block text-sm font-semibold text-ink-900 truncate">
@@ -143,7 +147,7 @@ export function RecruiterKanbanBoard({
                     </div>
 
                     <div>
-                      <MatchRating {...application} compact />
+                      <MatchRating {...application} compact showScore />
                     </div>
 
                     {application.coverLetter && (
@@ -201,7 +205,7 @@ export function RecruiterKanbanBoard({
 
                       {canTransition && canRejectApplication(application.status) && (
                         <Button
-                          variant="danger"
+                          variant="dangerOutline"
                           size="sm"
                           disabled={workingApplicationId === application.applicationId}
                           onClick={() => onRequestReject(application)}

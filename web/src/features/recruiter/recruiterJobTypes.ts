@@ -4,6 +4,8 @@ import type { BadgeTone } from "../../shared/ui";
 import { extractSkillsFromJob, formatSalaryOrNull } from "../public/jobPresentation";
 import { CategoryChoice, defaultCategory } from "./JobCategoryFields";
 
+export type JdProcessingStatus = "PENDING" | "PARSED" | "CONFIRMED" | "FAILED" | "NOT_REQUIRED";
+
 export type Job = {
   jobId: string;
   companyId: string;
@@ -33,6 +35,7 @@ export type Job = {
   sourceHash: string;
   category?: CategoryChoice;
   matchingSupported?: boolean;
+  jdProcessingStatus?: JdProcessingStatus | null;
 };
 
 export type JobForm = {
@@ -128,6 +131,18 @@ function toLocalDateTimeInput(iso: string | null): string {
 }
 
 export function toForm(job: Job): JobForm {
+  const rawCategory = job.category;
+  const normalizedCategory: CategoryChoice = rawCategory
+    ? {
+        ...rawCategory,
+        specializationName: rawCategory.specializationName ?? "Khác",
+        positionName:
+          !rawCategory.positionId &&
+          (!rawCategory.positionName || rawCategory.positionName.trim() === job.title.trim())
+            ? ""
+            : rawCategory.positionName
+      }
+    : defaultCategory;
   return {
     title: job.title,
     description: job.description,
@@ -147,7 +162,7 @@ export function toForm(job: Job): JobForm {
     salaryNegotiable: job.salaryNegotiable,
     applicationDeadline: toLocalDateTimeInput(job.applicationDeadline),
     externalAiConsent: job.externalAiConsent === true && job.externalAiPolicyVersion === externalAiPolicyVersion,
-    category: job.category ?? defaultCategory
+    category: normalizedCategory
   };
 }
 

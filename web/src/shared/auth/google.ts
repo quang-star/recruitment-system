@@ -9,7 +9,7 @@ export type GoogleIdentityApi = {
     auto_select: boolean;
   }) => void;
   renderButton: (element: HTMLElement, options: {
-    type: "standard"; theme: "outline"; size: "large"; text: "continue_with"; locale: "vi"; width: number;
+    type: "standard" | "icon"; theme: "outline"; size: "large"; text: "continue_with"; locale: "vi"; width?: number;
   }) => void;
 };
 

@@ -44,12 +44,14 @@ paths:
           description: Company not found
   /api/v2/jobs/{jobId}:
     put:
-      summary: Save a new JD version for an existing draft
+      summary: Save a draft update or create a new JD version
       description: Include version from the latest Job response for optimistic concurrency.
-        Consent is supplied for the new version; omission declines and does not silently
-        inherit an earlier version's consent. Earlier snapshots retain their recorded
-        choice. Withdrawing external assistance on a new version does not retract
-        data already sent to a provider for an earlier version.
+        Metadata-only edits on a non-failed draft preserve the active JD version and its
+        analysis state without re-queuing parsing, while content, category, or consent
+        changes create a new version. Consent is supplied for the new version; omission
+        declines and does not silently inherit an earlier version's consent. Earlier
+        snapshots retain their recorded choice. Withdrawing external assistance on a new
+        version does not retract data already sent to a provider for an earlier version.
       security:
       - bearerAuth: []
       parameters:
@@ -224,6 +226,18 @@ components:
         matchingSupported:
           type: boolean
           description: Only IT snapshots support AI matching
+        jdProcessingStatus:
+          type:
+          - string
+          - 'null'
+          enum:
+          - PENDING
+          - PARSED
+          - CONFIRMED
+          - FAILED
+          - NOT_REQUIRED
+          - null
+          description: Current JD analysis projection status in Core for the active version
         category:
           $ref: catalog-privacy-v2.yaml#/components/schemas/CategorySnapshot
         jobId:

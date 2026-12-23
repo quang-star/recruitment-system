@@ -5,7 +5,7 @@ import { ApiClientError, apiRequest } from "../../shared/api/client";
 import { AuthSession } from "../../shared/auth/session";
 import { NotificationIcon } from "../../shared/components/Icon";
 import { EnsureRouter, useSafeNavigate } from "../../shared/router";
-import { Badge, Button, Card, EmptyState, ErrorBanner, Tabs } from "../../shared/ui";
+import { Button, Card, EmptyState, ErrorBanner, Tabs } from "../../shared/ui";
 import { NotificationDetailModal } from "./NotificationDetailModal";
 import {
   Notification,
@@ -352,15 +352,8 @@ function NotificationCenterInner({ session, onLogout }: Props) {
     <>
       <Card as="section" padding="lg" className="space-y-5" aria-labelledby="notification-title">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border-subtle">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-brand-700 m-0">
-              Trung tâm thông báo
-            </p>
-            <h3 id="notification-title" className="text-xl font-bold text-ink-900 m-0 mt-0.5">
-              Thông báo
-            </h3>
-          </div>
-          <Badge tone={feed.unreadCount > 0 ? "brand" : "neutral"}>{feed.unreadCount} chưa đọc</Badge>
+          <h2 id="notification-title" className="text-xl font-bold text-ink-900 m-0">Thông báo</h2>
+          <span className="sr-only" aria-live="polite">{feed.unreadCount} chưa đọc</span>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -406,15 +399,14 @@ function NotificationCenterInner({ session, onLogout }: Props) {
             icon={<NotificationIcon size={22} />}
             title={
               activeTab === "UNREAD"
-                ? "Không có thông báo chưa đọc nào."
+                ? "Bạn đã đọc hết thông báo"
                 : activeTab === "APPLICATIONS"
-                  ? "Chưa có thông báo hồ sơ ứng tuyển."
-                  : "Chưa có thông báo."
+                  ? "Chưa có cập nhật về hồ sơ ứng tuyển"
+                  : "Chưa có thông báo"
             }
-            description="Mọi cập nhật về hồ sơ ứng tuyển và phân tích CV sẽ hiển thị tại đây."
           />
         ) : (
-          <div className="space-y-3">
+          <div className="divide-y divide-border-subtle">
             {displayedItems.map((notification) => {
               const typeInfo = getNotificationTypeInfo(notification.type);
               const actionTarget = resolveNotificationActionTarget(notification, isRecruiter);
@@ -427,19 +419,15 @@ function NotificationCenterInner({ session, onLogout }: Props) {
                   aria-disabled={isMarking || undefined}
                   onClick={() => void openNotification(notification)}
                   onKeyDown={(event) => handleCardKeyDown(event, notification)}
-                  className={`rounded-lg border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand-500/30 ${
+                  className={`px-3 py-3.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 ${
                     notification.readAt
-                      ? "border-border-subtle bg-white hover:border-brand-300 hover:bg-slate-50/80"
-                      : "border-brand-200 bg-brand-50/40 hover:border-brand-400 hover:bg-brand-50/70"
+                      ? "bg-white hover:bg-slate-50"
+                      : "bg-brand-50/40 hover:bg-brand-50"
                   } ${isMarking ? "opacity-70" : ""}`}
                 >
                   <div className="space-y-1.5 min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge tone={typeInfo.tone}>
-                        <span>
-                          {typeInfo.icon} {typeInfo.label}
-                        </span>
-                      </Badge>
+                      <span className="text-xs text-ink-600">{typeInfo.label}</span>
                       {!notification.readAt && (
                         <span
                           title="Chưa đọc"
@@ -447,14 +435,14 @@ function NotificationCenterInner({ session, onLogout }: Props) {
                         />
                       )}
                     </div>
-                    <h4 className="text-sm sm:text-base font-bold text-ink-900 m-0 break-words">
+                    <h3 className={`text-sm text-ink-900 m-0 break-words ${notification.readAt ? "font-medium" : "font-semibold"}`}>
                       {notification.title}
-                    </h4>
+                    </h3>
                     <p className="text-sm text-ink-600 m-0 leading-relaxed break-words">
                       {notification.message}
                     </p>
                     <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-ink-500">
-                      <small>{new Date(notification.createdAt).toLocaleString("vi-VN")}</small>
+                      <time dateTime={notification.createdAt}>{new Date(notification.createdAt).toLocaleString("vi-VN")}</time>
                       <span className="font-semibold text-brand-700">
                         {isMarking
                           ? "Đang mở…"

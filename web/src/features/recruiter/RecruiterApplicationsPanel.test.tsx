@@ -145,13 +145,15 @@ it("switches to kanban board view, displays stages, and supports quick card stag
 
   fireEvent.click(within(kanban).getByText("Ứng viên đã qua vòng CV"));
   expect(screen.queryByRole("button", { name: "Đang phỏng vấn" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "← Quay lại danh sách ứng viên" }));
+  const kanbanAfterReturn = await screen.findByRole("region", { name: "Bảng Kanban tuyển dụng" });
 
   // Verify candidate card in Mới ứng tuyển
-  expect(await within(kanban).findByText(/Ứng viên cand-kan/)).toBeInTheDocument();
-  expect(await within(kanban).findAllByRole("img", { name: "Mức độ phù hợp: 5/5 sao · Phù hợp rất cao" })).toHaveLength(3);
+  expect(await within(kanbanAfterReturn).findByText(/Ứng viên cand-kan/)).toBeInTheDocument();
+  expect(await within(kanbanAfterReturn).findAllByRole("img", { name: "Mức độ phù hợp: 5/5 sao · Phù hợp rất cao" })).toHaveLength(3);
 
   // Click quick transition button ➡️ Xem xét
-  const transitionBtn = within(kanban).getByRole("button", { name: /Xem xét/i });
+  const transitionBtn = within(kanbanAfterReturn).getByRole("button", { name: /Xem xét/i });
   fireEvent.click(transitionBtn);
 
   await waitFor(() => {
