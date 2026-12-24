@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320" role="img" aria-label="SQ">
+  <defs>
+    <linearGradient id="bg-sq" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#111827"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+  </defs>
+  <rect width="320" height="320" rx="56" fill="url(#bg-sq)"/>
+  <circle cx="268" cy="52" r="44" fill="#22D3EE" opacity="0.16"/>
+  <path d="M68 228h184" stroke="#F8FAFC" stroke-width="12" stroke-linecap="round" opacity="0.6"/><polyline points="74,200 124,148 168,176 238,94" fill="none" stroke="#22D3EE" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/><circle cx="238" cy="94" r="18" fill="#F8FAFC"/>
+</svg>

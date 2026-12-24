@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 480" width="1440" height="480" role="img" aria-label="CD cover">
+  <defs>
+    <linearGradient id="cov-cd" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4C1D95"/>
+      <stop offset="60%" stop-color="#9333EA"/>
+      <stop offset="100%" stop-color="#4C1D95"/>
+    </linearGradient>
+    <radialGradient id="glow-cd" cx="82%" cy="35%" r="48%">
+      <stop offset="0%" stop-color="#FBBF24" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#4C1D95" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1440" height="480" fill="url(#cov-cd)"/>
+  <rect width="1440" height="480" fill="url(#glow-cd)"/>
+  <circle cx="180" cy="60" r="220" fill="#FAF5FF" opacity="0.05"/>
+  <circle cx="480" cy="440" r="180" fill="#FBBF24" opacity="0.07"/>
+  <path d="M900 480V260a220 220 0 0 1 440 0v220" fill="none" stroke="#FBBF24" stroke-width="26" opacity="0.22"/><path d="M990 480V290a130 130 0 0 1 260 0v190" fill="none" stroke="#FAF5FF" stroke-width="18" opacity="0.16"/>
+</svg>

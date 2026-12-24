@@ -657,6 +657,7 @@ def bootstrap_accounts_via_postgres(
     accounts: list[tuple[str, str, str]],
     *,
     grant_admin_email: str | None = None,
+    reset_passwords: bool = False,
 ) -> None:
     """Activate/provision seed accounts in auth_db via pgcrypto without triggering external SMTP."""
     bf_cost = 10 if len(accounts) > 30 else 12
@@ -667,6 +668,23 @@ def bootstrap_accounts_via_postgres(
         email_b64 = base64.b64encode(email.strip().encode("utf-8")).decode("ascii")
         norm_b64 = base64.b64encode(email.strip().casefold().encode("utf-8")).decode("ascii")
         pwd_b64 = base64.b64encode(password.encode("utf-8")).decode("ascii")
+        reset_branch = (
+            f"""
+    ELSE
+        UPDATE password_credentials
+           SET password_hash = crypt(v_pwd, gen_salt('bf', {bf_cost})),
+               hash_algorithm = 'BCRYPT',
+               password_changed_at = GREATEST(created_at, CURRENT_TIMESTAMP),
+               failed_attempt_count = 0,
+               last_failed_at = NULL,
+               locked_until = NULL,
+               must_change_password = FALSE,
+               updated_at = GREATEST(created_at, CURRENT_TIMESTAMP),
+               version = version + 1
+         WHERE user_id = v_uid;"""
+            if reset_passwords
+            else ""
+        )
         statements.append(f"""
 DO $$
 DECLARE
@@ -695,7 +713,7 @@ BEGIN
         ) VALUES (
             v_uid, crypt(v_pwd, gen_salt('bf', {bf_cost})), 'BCRYPT',
             CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0
-        );
+        );{reset_branch}
     END IF;
 
     SELECT id INTO v_rid FROM roles WHERE code = '{role_code}';
@@ -2301,6 +2319,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--postgres-container", help="Name of PostgreSQL container to bootstrap accounts without SMTP")
     parser.add_argument("--auto-postgres", action="store_true", help="Auto-detect the running PostgreSQL container with auth_db")
     parser.add_argument("--grant-admin-email", help="Optional existing active account email to grant SYSTEM_ADMIN")
+    parser.add_argument("--reset-passwords", action="store_true", help="Overwrite existing password hashes in auth_db when bootstrapping via PostgreSQL")
     parser.add_argument("--skip-admin", action="store_true", help="Skip admin-only catalog/company approval steps")
     parser.add_argument("--admin-email", default=os.getenv("SHOWCASE_ADMIN_EMAIL", "quantri@smart.local"))
     parser.add_argument("--recruiter-email", default=os.getenv("SHOWCASE_RECRUITER_EMAIL", "tuyendung@smart.local"))
@@ -2359,9 +2378,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.import_all_real_cvs and args.real_cv_dir is None:
             raise ValueError("--import-all-real-cvs requires --real-cv-dir")
 
-        admin_pwd = _resolve_password(args.admin_password_env, os.getenv("DEMO_ADMIN_PASSWORD", "SmartAdmin!2026"), "Admin password")
-        recruiter_pwd = _resolve_password(args.recruiter_password_env, os.getenv("DEMO_RECRUITER_PASSWORD", "SmartRecruiter!2026"), "Recruiter password")
-        candidate_pwd = _resolve_password(args.candidate_password_env, os.getenv("DEMO_CANDIDATE_PASSWORD", "SmartCandidate!2026"), "Candidate password")
+        admin_pwd = _resolve_password(args.admin_password_env, os.getenv("DEMO_ADMIN_PASSWORD", "12345678"), "Admin password")
+        recruiter_pwd = _resolve_password(args.recruiter_password_env, os.getenv("DEMO_RECRUITER_PASSWORD", "12345678"), "Recruiter password")
+        candidate_pwd = _resolve_password(args.candidate_password_env, os.getenv("DEMO_CANDIDATE_PASSWORD", "12345678"), "Candidate password")
 
         bulk_accounts: list[tuple[str, str, str]] = []
         if args.import_all_real_cvs and not args.draft_only and args.real_cv_dir is not None:
@@ -2381,7 +2400,12 @@ def main(argv: list[str] | None = None) -> int:
             ]
             if not args.skip_admin:
                 bootstrap_list.insert(0, (args.admin_email, admin_pwd, "SYSTEM_ADMIN"))
-            bootstrap_accounts_via_postgres(pg_container, bootstrap_list, grant_admin_email=args.grant_admin_email)
+            bootstrap_accounts_via_postgres(
+                pg_container,
+                bootstrap_list,
+                grant_admin_email=args.grant_admin_email,
+                reset_passwords=args.reset_passwords,
+            )
 
         client = HttpClient(args.gateway_url, args.mailpit_url)
 

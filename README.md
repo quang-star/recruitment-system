@@ -139,7 +139,7 @@ docker compose -f compose.yaml -f compose.dev.yaml ps
 
 ### 3. Dùng thử
 
-Có thể đăng ký trên Web và xác thực email qua Mailpit. Để nạp **bộ dữ liệu showcase thực tế trọn gói** (`scripts/seed-showcase-data.json`: cây danh mục CNTT & 6 ngành ngoài CNTT, 42 kỹ năng CNTT bổ sung, **21 doanh nghiệp** gồm 20 `ACTIVE` + 1 `PENDING`, **53 tin tuyển dụng** chuẩn HTML có tỉnh/thành & lương VND, **8 ứng viên**, **9 CV PDF**, **2 bản nháp CV Builder tiếng Việt** và **22 đơn ứng tuyển** trải đều các trạng thái tuyển dụng — hiển thị theo 4 cột sàng lọc Kanban kèm nhãn giai đoạn sau shortlist — có điểm đối sánh AI), chạy khi stack đã sẵn sàng:
+Có thể đăng ký trên Web và xác thực email qua Mailpit. Bộ dữ liệu trong `scripts/seed-showcase-data.json` có **41 doanh nghiệp** (35 `ACTIVE` là doanh nghiệp thật tại Việt Nam với website và logo/ảnh bìa lưu trong `web/public/companies/`, 3 `PENDING`, 2 `SUSPENDED`, 1 `CLOSED`), **165 tin tuyển dụng** (147 `PUBLISHED`, 15 `DRAFT`, 3 `CLOSED` — trong đó có **33 tin Thực tập sinh CNTT** trải đủ 6 chuyên ngành, 14 tỉnh/thành, cả 4 hình thức làm việc, 3 chế độ làm việc và 7 cấp bậc), **57 ứng viên** (13 ứng viên thực tập CNTT), **67 CV PDF**, **16 bản nháp CV Builder** và **278 đơn ứng tuyển** ở cả 8 giai đoạn trên toàn bộ 35 doanh nghiệp hoạt động và 147/147 tin đang mở. Bộ seed bổ sung 60 kỹ năng CNTT, 16 quan hệ kỹ năng, 9 ngành ngoài CNTT và đội ngũ tuyển dụng trên 5 doanh nghiệp. Đơn vào vị trí CNTT chạy đối sánh AI, còn các vị trí ngoài CNTT dùng quy trình xét duyệt thủ công. Chạy seed khi stack đã sẵn sàng.
 
 ```bash
 python scripts/seed-showcase.py --dry-run
@@ -153,15 +153,15 @@ Trên Linux dùng `python3` nếu đó là tên interpreter Python 3.12. Trên m
 python3 scripts/seed-showcase.py --auto-postgres --gateway-url http://127.0.0.1:5173
 ```
 
-Có thể truyền thêm `--grant-admin-email <email-của-bạn>` để cấp quyền `SYSTEM_ADMIN` cho tài khoản thật bạn đã đăng nhập trên Coolify, hoặc đặt mật khẩu riêng qua `SHOWCASE_ADMIN_PASSWORD`, `SHOWCASE_RECRUITER_PASSWORD`, `SHOWCASE_CANDIDATE_PASSWORD`. Chạy lại script an toàn (idempotent), không tạo trùng công ty, tin tuyển dụng, CV hay đơn ứng tuyển. Dữ liệu do script seed tạo vẫn là dữ liệu tổng hợp không chứa thông tin cá nhân thật và không gắn chữ `Demo` trên tên/nội dung hiển thị. Nếu kiểm tra độ phù hợp trước khi nộp báo `JD_NOT_FOUND`, cần hoàn tất luồng phân tích/xác nhận JD; chèn thẳng tin ở trạng thái `PUBLISHED` không tạo dữ liệu phân tích.
+Có thể truyền thêm `--grant-admin-email <email-của-bạn>` để cấp quyền `SYSTEM_ADMIN` cho tài khoản thật bạn đã đăng nhập trên Coolify, hoặc đặt mật khẩu riêng qua `SHOWCASE_ADMIN_PASSWORD`, `SHOWCASE_RECRUITER_PASSWORD`, `SHOWCASE_CANDIDATE_PASSWORD`. Nếu database đã từng seed trước đó và muốn ghi đè lại mật khẩu các tài khoản showcase trong `auth_db`, truyền thêm `--reset-passwords` kèm `--auto-postgres` (hoặc `--postgres-container <tên>`). Chạy lại script an toàn (idempotent), không tạo trùng công ty, tin tuyển dụng, CV hay đơn ứng tuyển. Dữ liệu do script seed tạo vẫn là dữ liệu tổng hợp không chứa thông tin cá nhân thật và không gắn chữ `Demo` trên tên/nội dung hiển thị. Nếu kiểm tra độ phù hợp trước khi nộp báo `JD_NOT_FOUND`, cần hoàn tất luồng phân tích/xác nhận JD; chèn thẳng tin ở trạng thái `PUBLISHED` không tạo dữ liệu phân tích.
 
 | Bộ script | Vai trò | Email mặc định | Mật khẩu mặc định |
 | --- | --- | --- | --- |
-| `seed-showcase.py` | Quản trị | `quantri@smart.local` | `SmartAdmin!2026` |
-| `seed-showcase.py` | Nhà tuyển dụng | `tuyendung@smart.local` | `SmartRecruiter!2026` |
-| `seed-showcase.py` | Ứng viên chính (liên kết được Google Sign-In) | `nguyenquangit1612@gmail.com` | `SmartCandidate!2026` |
+| `seed-showcase.py` | Quản trị | `quantri@smart.local` | `12345678` |
+| `seed-showcase.py` | Nhà tuyển dụng | `tuyendung@smart.local` (+ 3 nhà tuyển dụng phụ) | `12345678` |
+| `seed-showcase.py` | Ứng viên chính (liên kết được Google Sign-In) | `nguyenquangit1612@gmail.com` (+ 56 ứng viên khác) | `12345678` |
 
-Trên server công khai hãy đổi mật khẩu qua biến môi trường trước khi chạy `seed-showcase.py`.
+> **Cảnh báo bảo mật:** `12345678` là mật khẩu yếu chỉ dùng tạm khi chạy thử. Trên server công khai / Coolify hãy đặt `SHOWCASE_ADMIN_PASSWORD`, `SHOWCASE_RECRUITER_PASSWORD`, `SHOWCASE_CANDIDATE_PASSWORD` trước khi chạy `seed-showcase.py` hoặc đổi mật khẩu ngay sau khi đăng nhập (mật khẩu mới khi đổi trên giao diện cần tối thiểu 12 ký tự).
 
 ## Chuẩn bị Coolify trên Ubuntu
 

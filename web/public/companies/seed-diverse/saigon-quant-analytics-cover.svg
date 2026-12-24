@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 480" width="1440" height="480" role="img" aria-label="SQ cover">
+  <defs>
+    <linearGradient id="cov-sq" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#111827"/>
+      <stop offset="60%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <radialGradient id="glow-sq" cx="82%" cy="35%" r="48%">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#111827" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1440" height="480" fill="url(#cov-sq)"/>
+  <rect width="1440" height="480" fill="url(#glow-sq)"/>
+  <circle cx="180" cy="60" r="220" fill="#F8FAFC" opacity="0.05"/>
+  <circle cx="480" cy="440" r="180" fill="#22D3EE" opacity="0.07"/>
+  <polyline points="720,400 880,310 1000,350 1160,180 1280,220 1420,90" fill="none" stroke="#22D3EE" stroke-width="12" opacity="0.34" stroke-linecap="round" stroke-linejoin="round"/><polygon points="720,480 720,400 880,310 1000,350 1160,180 1280,220 1420,90 1420,480" fill="#22D3EE" opacity="0.12"/>
+</svg>
