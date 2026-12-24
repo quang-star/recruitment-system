@@ -1,10 +1,12 @@
 """Offline regression tests for the Coolify-ready showcase dataset and seeder."""
 from __future__ import annotations
 
+from collections import Counter
 from copy import deepcopy
 import importlib.util
 from pathlib import Path
 import re
+from types import SimpleNamespace
 
 import pytest
 
@@ -505,26 +507,128 @@ class FakeShowcaseApi:
         raise AssertionError(f"Unexpected API call: {method} {path}")
 
 
+def _allowed_provinces() -> set[str]:
+    source = (ROOT / "web/src/shared/constants/provinces.ts").read_text(encoding="utf-8")
+    match = re.search(r"export const VIETNAM_PROVINCES = \[(.*?)\] as const;", source, re.DOTALL)
+    assert match
+    provinces = set(re.findall(r'"([^"]+)"', match.group(1)))
+    provinces.add("Bình Dương")
+    return provinces
+
+
 def test_showcase_fixture_has_realistic_content_assets_and_no_demo_clutter():
+    from jsonschema import Draft202012Validator
+
     assert "demo" not in FIXTURE.read_text(encoding="utf-8").lower()
     fixture = showcase.load_showcase_fixture(FIXTURE)
-    assert len(fixture["companies"]) == 24
+    assert len(fixture["companies"]) == 41
     statuses = [g.get("targetStatus", "ACTIVE" if g["approve"] else "PENDING") for g in fixture["companies"]]
-    assert statuses.count("ACTIVE") == 20
-    assert statuses.count("PENDING") == 2
-    assert statuses.count("SUSPENDED") == 1
+    assert statuses.count("ACTIVE") == 35
+    assert statuses.count("PENDING") == 3
+    assert statuses.count("SUSPENDED") == 2
     assert statuses.count("CLOSED") == 1
     total_jobs = sum(len(g["jobs"]) for g in fixture["companies"])
-    assert total_jobs >= 55
+    assert total_jobs == 165
+    assert len(fixture["catalog"]["extraSkills"]) == 60
+    assert len(fixture["catalog"]["skillRelations"]) == 16
+    assert len(fixture["catalog"]["nonItIndustries"]) == 9
+    assert len(fixture["candidates"]) == 57
+    assert sum(len(candidate["cvs"]) for candidate in fixture["candidates"]) == 67
+    assert sum(len(candidate.get("drafts", [])) for candidate in fixture["candidates"]) == 16
+    assert sum(len(candidate.get("applications", [])) for candidate in fixture["candidates"]) == 278
+
+    allowed_provinces = _allowed_provinces()
     banned = ("(demo)", "tin demo", "dữ liệu demo", "chưa được thu thập")
+    public_dir = ROOT / "web/public"
+    all_jobs: list[dict] = []
+    published_active_jobs: set[tuple[str, int]] = set()
+    active_slugs: set[str] = set()
+    it_intern_jobs: list[dict] = []
     for group in fixture["companies"]:
         comp = group["company"]
+        is_active = (group.get("targetStatus") or ("ACTIVE" if group["approve"] else "PENDING")) == "ACTIVE"
+        if is_active:
+            active_slugs.add(comp["slug"])
+            website = comp["websiteUrl"].casefold()
+            assert "example." not in website and "smart.local" not in website
+        for asset_field in ("logoUrl", "coverImageUrl"):
+            asset_url = comp.get(asset_field)
+            if asset_url and asset_url.startswith("/"):
+                assert (public_dir / asset_url.lstrip("/")).is_file(), f"Missing asset {asset_url}"
         for field in ("legalName", "displayName", "description"):
             assert not any(b in comp[field].casefold() for b in banned)
-        for job in group["jobs"]:
+        for idx, job in enumerate(group["jobs"]):
+            all_jobs.append(job)
+            if is_active and job.get("targetJobStatus", "PUBLISHED") == "PUBLISHED":
+                published_active_jobs.add((comp["slug"], idx))
+            if (
+                job["categoryRef"]["industry"] == "Công nghệ thông tin"
+                and job["employmentType"] == "INTERNSHIP"
+                and job.get("seniorityLevel") == "INTERN"
+            ):
+                it_intern_jobs.append(job)
             for field in ("title", "description", "requirementsText"):
                 assert not any(b in job[field].casefold() for b in banned)
-            assert job["province"] in {"Hà Nội", "TP. Hồ Chí Minh", "Đà Nẵng", "Bình Dương", "Cần Thơ"}
+            assert job["province"] in allowed_provinces
+
+    assert len(it_intern_jobs) >= 30
+    assert len({job["categoryRef"]["specialization"] for job in it_intern_jobs}) == 6
+    it_intern_candidates = [
+        candidate
+        for candidate in fixture["candidates"]
+        if "intern" in candidate["key"] or "thực tập" in candidate["profile"]["headline"].casefold()
+    ]
+    assert len(it_intern_candidates) >= 13
+
+    employment_counts = Counter(job["employmentType"] for job in all_jobs)
+    for emp_type in ("FULL_TIME", "PART_TIME", "CONTRACT", "INTERNSHIP"):
+        assert employment_counts[emp_type] >= 8
+
+    work_mode_counts = Counter(job["workMode"] for job in all_jobs)
+    for work_mode in ("ONSITE", "HYBRID", "REMOTE"):
+        assert work_mode_counts[work_mode] >= 20
+
+    seniority_counts = Counter(job.get("seniorityLevel") for job in all_jobs)
+    assert "MID" not in seniority_counts
+    for level in ("INTERN", "FRESHER", "JUNIOR", "MIDDLE", "SENIOR", "LEAD", "MANAGER"):
+        assert seniority_counts[level] >= 6
+
+    assert len({job["province"] for job in all_jobs}) >= 12
+    non_it_industries = {
+        job["categoryRef"]["industry"]
+        for job in all_jobs
+        if job["categoryRef"]["industry"] != "Công nghệ thông tin"
+    }
+    assert len(non_it_industries) >= 8
+
+    applied_jobs = {
+        (app["companySlug"], app["jobIndex"])
+        for candidate in fixture["candidates"]
+        for app in candidate.get("applications", [])
+    }
+    applied_companies = {slug for slug, _ in applied_jobs}
+    assert active_slugs.issubset(applied_companies)
+    assert published_active_jobs.issubset(applied_jobs)
+
+    import json
+
+    draft_schema = json.loads((ROOT / "contracts/schemas/cv-draft-v2.schema.json").read_text(encoding="utf-8"))
+    draft_validator = Draft202012Validator(draft_schema)
+    for candidate in fixture["candidates"]:
+        for draft in candidate.get("drafts", []):
+            wrapped = {
+                "draftId": "1",
+                "candidateUserId": "1",
+                "title": draft["title"],
+                "templateId": draft["templateId"],
+                "accentColor": draft["accentColor"],
+                "sectionOrder": draft["sectionOrder"],
+                "payload": draft["payload"],
+                "createdAt": "2026-12-24T00:00:00Z",
+                "updatedAt": "2026-12-24T00:00:00Z",
+                "version": 0,
+            }
+            draft_validator.validate(wrapped)
 
 
 def test_showcase_dry_run_is_offline_and_accepts_loopback_or_https(monkeypatch, capsys):
@@ -534,7 +638,7 @@ def test_showcase_dry_run_is_offline_and_accepts_loopback_or_https(monkeypatch, 
     monkeypatch.setattr(showcase, "HttpClient", forbidden)
     monkeypatch.setattr(showcase.subprocess, "run", forbidden)
     assert showcase.main(["--dry-run", "--gateway-url", "http://127.0.0.1:5173"]) == 0
-    assert "24 companies" in capsys.readouterr().out
+    assert "41 companies" in capsys.readouterr().out
     assert showcase.main(["--dry-run", "--gateway-url", "https://jobs.example.com"]) == 0
 
 
@@ -578,15 +682,15 @@ def test_showcase_end_to_end_pipeline_is_repeatable_and_covers_all_features(tmp_
     skill_lifecycle = showcase.seed_pending_skill_lifecycle(api, "admin-token")
     notif_marked = showcase.seed_notification_read_states(api, [cand_tokens[fixture["candidates"][0]["email"].casefold()], "recruiter-token"])
 
-    assert len(api.companies) == 24
-    assert sum(1 for c in api.companies if c["status"] == "ACTIVE") == 20
-    assert sum(1 for c in api.companies if c["status"] == "PENDING") == 2
-    assert sum(1 for c in api.companies if c["status"] == "SUSPENDED") == 1
+    assert len(api.companies) == 41
+    assert sum(1 for c in api.companies if c["status"] == "ACTIVE") == 35
+    assert sum(1 for c in api.companies if c["status"] == "PENDING") == 3
+    assert sum(1 for c in api.companies if c["status"] == "SUSPENDED") == 2
     assert sum(1 for c in api.companies if c["status"] == "CLOSED") == 1
     assert stats["avatars"] == len(fixture["candidates"])
-    assert stats["drafts"] == 4
-    assert stats["applications"] == 39
-    assert team_stats == {"members": 2, "pendingInvitations": 2}
+    assert stats["drafts"] == 16
+    assert stats["applications"] == 278
+    assert team_stats == {"members": 4, "pendingInvitations": 4}
     assert skill_lifecycle == {"deferred": 1, "rejected": 1}
     assert notif_marked == 4
 
@@ -752,13 +856,11 @@ def test_import_all_real_cvs_mode_against_fake_api(tmp_path, monkeypatch):
     assert rc1 == 0
 
     bulk_tokens = [tok for email, tok in api.accounts.items() if tok.startswith("cand-")]
-    assert len(api.companies) == 24
-    # 15 curated candidates + 2 extra unused real PDFs
-    assert len(api.candidate_profiles) == 17
-    # 17 curated CVs + 2 bulk CVs = 19 CVs total
-    assert sum(len(v) for v in api.cvs.values()) == 19
-    # 39 curated applications + (2 * 2) bulk applications = 43 applications total
-    assert len(api.applications) == 43
+    assert len(api.companies) == 41
+    # Curated fixture plus two additional candidates with a CV and two applications each.
+    assert len(api.candidate_profiles) == len(fixture["candidates"]) + 2
+    assert sum(len(v) for v in api.cvs.values()) == sum(len(candidate["cvs"]) for candidate in fixture["candidates"]) + 2
+    assert len(api.applications) == sum(len(candidate["applications"]) for candidate in fixture["candidates"]) + 4
     assert any("CV199.pdf" in title or "CV199" in title for title in api.uploaded_cv_bytes)
     assert any("CV200.pdf" in title or "CV200" in title for title in api.uploaded_cv_bytes)
     assert len(bulk_tokens) >= 16
@@ -783,3 +885,55 @@ def test_import_all_real_cvs_mode_against_fake_api(tmp_path, monkeypatch):
         len(api.companies),
         sum(len(v) for v in api.jobs.values()),
     ) == snapshot
+
+
+def test_showcase_default_passwords_and_postgres_reset_flag(monkeypatch):
+    parser = showcase.build_parser()
+    assert parser.parse_args([]).reset_passwords is False
+    assert parser.parse_args(["--reset-passwords"]).reset_passwords is True
+
+    for env_name in (
+        "SHOWCASE_ADMIN_PASSWORD",
+        "SHOWCASE_RECRUITER_PASSWORD",
+        "SHOWCASE_CANDIDATE_PASSWORD",
+        "DEMO_ADMIN_PASSWORD",
+        "DEMO_RECRUITER_PASSWORD",
+        "DEMO_CANDIDATE_PASSWORD",
+    ):
+        monkeypatch.delenv(env_name, raising=False)
+
+    assert (
+        showcase._resolve_password(
+            "SHOWCASE_ADMIN_PASSWORD",
+            showcase.os.getenv("DEMO_ADMIN_PASSWORD", "12345678"),
+            "Admin password",
+        )
+        == "12345678"
+    )
+    monkeypatch.setenv("SHOWCASE_ADMIN_PASSWORD", "OverridePass!2026")
+    assert (
+        showcase._resolve_password(
+            "SHOWCASE_ADMIN_PASSWORD",
+            showcase.os.getenv("DEMO_ADMIN_PASSWORD", "12345678"),
+            "Admin password",
+        )
+        == "OverridePass!2026"
+    )
+
+    captured_sql: list[str] = []
+
+    def fake_run(cmd, *, input, text, capture_output, timeout):
+        assert cmd[:4] == ["docker", "exec", "-i", "pg-test"]
+        captured_sql.append(input)
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(showcase.subprocess, "run", fake_run)
+    accounts = [("quantri@smart.local", "12345678", "SYSTEM_ADMIN")]
+    showcase.bootstrap_accounts_via_postgres("pg-test", accounts, reset_passwords=False)
+    showcase.bootstrap_accounts_via_postgres("pg-test", accounts, reset_passwords=True)
+
+    assert len(captured_sql) == 2
+    assert "UPDATE password_credentials" not in captured_sql[0]
+    assert "UPDATE password_credentials" in captured_sql[1]
+    assert "GREATEST(created_at, CURRENT_TIMESTAMP)" in captured_sql[1]
+    assert "version = version + 1" in captured_sql[1]

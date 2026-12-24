@@ -1,0 +1,139 @@
+{
+  "note": "Downloaded public company brand assets and office photography for local recruitment showcase. Copyright and trademarks remain with their respective owners. Sources are recorded per asset; this is not a claim of affiliation.",
+  "assets": [
+    {
+      "company": "mb-bank",
+      "page": "https://www.mbbank.com.vn/",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/2/25/Logo_MB_new.png",
+      "logoFile": "mb-bank-logo.webp"
+    },
+    {
+      "company": "haravan-commerce",
+      "page": "https://www.haravan.com/",
+      "logo": "https://avatars.githubusercontent.com/u/11992767?v=4",
+      "logoFile": "haravan-commerce-logo.webp",
+      "cover": "https://theme.hstatic.net/1000001117/1001120712/14/sharefb-haravan.png",
+      "coverFile": "haravan-commerce-cover.webp"
+    },
+    {
+      "company": "elsa-corp",
+      "page": "https://elsaspeak.com/",
+      "logo": "https://vn.elsaspeak.com/wp-content/uploads/2020/09/LOGO-ELSA.svg",
+      "logoFile": "elsa-corp-logo.svg",
+      "cover": "https://images.unsplash.com/photo-1524758631624-e2822e304c36?fit=crop&w=1200&h=480&fm=webp&q=82",
+      "coverFile": "elsa-corp-cover.webp",
+      "coverLicense": "https://unsplash.com/license"
+    },
+    {
+      "company": "amanotes-studio",
+      "page": "https://amanotes.com/",
+      "logo": "https://static.wixstatic.com/media/ccbb9c_001df7be0836457782154abbbccab0fc%7Emv2.png",
+      "logoFile": "amanotes-studio-logo.webp",
+      "cover": "https://images.unsplash.com/photo-1571624436279-b272aff752b5?fit=crop&w=1200&h=480&fm=webp&q=82",
+      "coverFile": "amanotes-studio-cover.webp",
+      "coverLicense": "https://unsplash.com/license"
+    },
+    {
+      "company": "base-enterprise",
+      "page": "https://base.vn/",
+      "logo": "https://base.vn/brand/logo/logo-base.png",
+      "logoFile": "base-enterprise-logo.webp",
+      "cover": "https://base.vn/brand/social/thumbnail-home.png",
+      "coverFile": "base-enterprise-cover.webp"
+    },
+    {
+      "company": "enouvo-it-solutions",
+      "page": "https://enouvo.com/",
+      "logo": "https://enouvo.com/images/enouvo-icon.png",
+      "logoFile": "enouvo-it-solutions-logo.webp",
+      "cover": "https://enouvo.com/opengraph-image",
+      "coverFile": "enouvo-it-solutions-cover.webp"
+    },
+    {
+      "company": "misa-jsc",
+      "page": "https://www.misa.vn/",
+      "logo": "https://www.misa.vn/wp-content/uploads/2021/03/logo.svg",
+      "logoFile": "misa-jsc-logo.svg",
+      "cover": "https://www.misa.vn/wp-content/uploads/2020/08/thumnail.png",
+      "coverFile": "misa-jsc-cover.webp"
+    },
+    {
+      "company": "kms-technology",
+      "page": "https://kms-technology.com/",
+      "logo": "https://www.google.com/s2/favicons?domain=kms-technology.com&sz=256",
+      "logoFile": "kms-technology-logo.webp",
+      "cover": "https://images.unsplash.com/photo-1497366811353-6870744d04b2?fit=crop&w=1200&h=480&fm=webp&q=82",
+      "coverFile": "kms-technology-cover.webp",
+      "coverLicense": "https://unsplash.com/license"
+    },
+    {
+      "company": "nashtech-vietnam",
+      "page": "https://www.nashtechglobal.com/",
+      "logo": "https://www.nashtechglobal.com/hubfs/Website/NashTech%20Logo/nashtech-logo-red.svg",
+      "logoFile": "nashtech-vietnam-logo.svg",
+      "cover": "https://images.unsplash.com/photo-1497366754035-f200968a6e72?fit=crop&w=1200&h=480&fm=webp&q=82",
+      "coverFile": "nashtech-vietnam-cover.webp",
+      "coverLicense": "https://unsplash.com/license"
+    },
+    {
+      "company": "tma-solutions",
+      "page": "https://www.tma.vn/",
+      "logo": "https://www.tma.vn/logo-menu.webp",
+      "logoFile": "tma-solutions-logo.webp",
+      "cover": "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?fit=crop&w=1200&h=480&fm=webp&q=82",
+      "coverFile": "tma-solutions-cover.webp",
+      "coverLicense": "https://unsplash.com/license"
+    },
+    {
+      "company": "sun-asterisk",
+      "page": "https://sun-asterisk.vn/",
+      "logo": "https://sun-asterisk.vn/wp-content/uploads/2020/10/logo-sun@2x.png",
+      "logoFile": "sun-asterisk-logo.webp",
+      "cover": "https://images.unsplash.com/photo-1531972111231-7482a960e109?fit=crop&w=1200&h=480&fm=webp&q=82",
+      "coverFile": "sun-asterisk-cover.webp",
+      "coverLicense": "https://unsplash.com/license"
+    },
+    {
+      "company": "rikkeisoft",
+      "page": "https://rikkeisoft.com/",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Rikkeisoft-Logo.png",
+      "logoFile": "rikkeisoft-logo.webp",
+      "cover": "https://images.unsplash.com/photo-1525896544042-354764aa27e6?fit=crop&w=1200&h=480&fm=webp&q=82",
+      "coverFile": "rikkeisoft-cover.webp",
+      "coverLicense": "https://unsplash.com/license"
+    },
+    {
+      "company": "one-mount-group",
+      "page": "https://onemount.com/",
+      "logo": "https://onemount.com/assets/logo-big.svg",
+      "logoFile": "one-mount-group-logo.svg",
+      "cover": "https://onemount.com/website-template-OG.webp",
+      "coverFile": "one-mount-group-cover.webp"
+    },
+    {
+      "company": "tiki-corporation",
+      "page": "https://tuyendung.tiki.vn/",
+      "logo": "https://tuyendung.tiki.vn/images/logo1.png",
+      "logoFile": "tiki-corporation-logo.webp",
+      "cover": "https://tuyendung.tiki.vn/images/banner-og.png",
+      "coverFile": "tiki-corporation-cover.webp"
+    },
+    {
+      "company": "zalopay",
+      "page": "https://zalopay.vn/",
+      "logo": "https://simg.zalopay.com.vn/zlp-website/assets/new_logo_6c5db2d21b.svg",
+      "logoFile": "zalopay-logo.svg",
+      "cover": "https://simg.zalopay.com.vn/zlp-website/assets/Thumb_LP_1280x720_f6ae4a9381.png",
+      "coverFile": "zalopay-cover.webp"
+    },
+    {
+      "company": "ntq-solution",
+      "page": "https://ntq.com.vn/",
+      "logo": "https://ntq.com.vn/wp-content/themes/ntq_branding/assets/images/logo-ntq-blue.svg",
+      "logoFile": "ntq-solution-logo.svg",
+      "cover": "https://images.unsplash.com/photo-1554469384-e58fac16e23a?fit=crop&w=1200&h=480&fm=webp&q=82",
+      "coverFile": "ntq-solution-cover.webp",
+      "coverLicense": "https://unsplash.com/license"
+    }
+  ]
+}
